@@ -5,7 +5,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { deskDir, fixState, glowWords, readPictures, readPrepared, type FixRecord, type PictureTake, type PrepareResult } from "./core";
+import { deskDir, editState, fixState, glowWords, readPictures, readPrepared, type EditRecord, type FixRecord, type PictureTake, type PrepareResult } from "./core";
 
 export interface DeskEntry {
   folder: string;
@@ -23,6 +23,8 @@ export interface DeskEntry {
   library?: { path: string; version: number };
   /** Its mesh fixed (Fix Mesh), while Undo Fix Mesh can put it back. */
   fixed?: FixRecord;
+  /** Edited in Blender: its saves taken, and whether Undo Blender Edits can put it back. */
+  edited?: { record?: EditRecord; undo: boolean; blend?: string };
 }
 
 /** Reads the asset folders on the Desk, newest first. */
@@ -41,7 +43,9 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const model = [prepared?.view, path.join(raw, "view.glb"), path.join(raw, "original.glb")].find((f): f is string => !!f && fs.existsSync(f));
       const picture = readPictures(raw)?.takes.at(-1);
       const fixed = prepared ? fixState(folder) : undefined;
-      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, library: asset.library, fixed, at: fs.statSync(folder).mtimeMs });
+      const state = prepared ? editState(folder) : undefined;
+      const edited = state && (state.edited || state.record?.saves) ? { record: state.record, undo: state.edited, blend: state.blend } : undefined;
+      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, library: asset.library, fixed, edited, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -101,6 +105,11 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
         const levels = [...new Set(p.glow.map((g) => glowWords(g.strength)))].join(", ");
         lines.push({ kind: "line", label: `Glows ${how}`, detail: levels, icon: "lightbulb", tooltip: p.glow.map((g) => `${g.material}: colour ${g.color.map((c) => c.toFixed(2)).join(", ")}, strength ${g.strength}${g.painted ? ", from its painted lights" : ""}`).join("\n") });
       }
+      const saves = entry.edited?.record?.saves ?? 0;
+      if (saves) {
+        const when = entry.edited?.record?.date ? new Date(entry.edited.record.date).toLocaleString() : "";
+        lines.push({ kind: "line", label: `Edited in Blender, ${saves} save${saves === 1 ? "" : "s"}`, detail: when ? `last ${when}` : undefined, icon: "edit", tooltip: [entry.edited?.blend ? `Its Blender file: ${entry.edited.blend}` : "", entry.edited?.undo ? "Undo Blender Edits puts it back as it was before." : ""].filter(Boolean).join("\n") || undefined });
+      }
       for (const note of p.notes) lines.push({ kind: "line", label: note, icon: "info", tooltip: note });
     }
     if (entry.library) lines.push({ kind: "line", label: `In the Library, version ${entry.library.version}`, detail: entry.library.path, icon: "library", tooltip: `${entry.library.path}
@@ -130,8 +139,8 @@ Add to Library again updates it there, one version up.` });
     t.tooltip = new vscode.MarkdownString(`**${entry.title}**\n\n${entry.folder}`);
     // "picture" for a picture waiting for Make 3D; "desk" for a model, with what it has: .preview for Tripo's
     // picture, .glow when it glows, .views when it has four views to make again from, .fixed when Undo Fix Mesh can
-    // put its mesh back (package.json's menus match these).
-    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}`;
+    // put its mesh back, .edited when Undo Blender Edits can (package.json's menus match these).
+    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}`;
     t.resourceUri = vscode.Uri.file(entry.folder);
     if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
     else if (entry.picture) t.command = { command: "edgefab.openPicture", title: "Open the Pictures", arguments: [item] };

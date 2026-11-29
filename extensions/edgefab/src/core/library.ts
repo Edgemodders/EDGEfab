@@ -22,6 +22,8 @@ import { execFileSync } from "node:child_process";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { addToProject, readItem, type Collision, type ProjectFolders } from "./addToProject";
 import { deskDir, readSettings, renameFolder, slug, writeSettings } from "./config";
+import { EditScratch } from "./edit";
+import { BeforeFix } from "./fix";
 import type { AssetRecord } from "./make";
 
 export class LibraryError extends Error {}
@@ -311,8 +313,12 @@ function copyOwnFiles(from: string, to: string, name: string): void {
   fs.mkdirSync(to, { recursive: true });
   fs.copyFileSync(path.join(from, "asset.json"), path.join(to, "asset.json"));
   const raw = path.join(from, "source", "raw", name);
-  const kept = path.join(raw, "before_fix");
-  fs.cpSync(raw, path.join(to, "source", "raw", name), { recursive: true, filter: (src) => path.resolve(src) !== path.resolve(kept) });
+  // Undo's copies and an edit's scratch files stay on the Desk; the Blender file and the edited model go along.
+  const left = new Set([BeforeFix, ...EditScratch].map((f) => path.resolve(raw, f).toLowerCase()));
+  fs.cpSync(raw, path.join(to, "source", "raw", name), {
+    recursive: true,
+    filter: (src) => !left.has(path.resolve(src).toLowerCase()) && !(path.dirname(path.resolve(src)) === path.resolve(raw) && path.basename(src).startsWith(".edit-")),
+  });
 }
 
 const filesUnder = (dir: string): string[] =>

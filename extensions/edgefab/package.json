@@ -137,6 +137,23 @@
         "icon": "$(discard)"
       },
       {
+        "command": "edgefab.editInBlender",
+        "title": "Edit in Blender",
+        "category": "EDGEfab",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "edgefab.undoEdit",
+        "title": "Undo Blender Edits...",
+        "category": "EDGEfab",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "edgefab.stopEdit",
+        "title": "Stop Watching Blender",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.setTripoKey",
         "title": "Set Tripo Key",
         "category": "EDGEfab"
@@ -434,6 +451,16 @@
           "group": "1@7"
         },
         {
+          "command": "edgefab.editInBlender",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "group": "1@8"
+        },
+        {
+          "command": "edgefab.undoEdit",
+          "when": "view == edgefab.desk && viewItem =~ /\\.edited/",
+          "group": "1@9"
+        },
+        {
           "command": "edgefab.addToLibrary",
           "when": "view == edgefab.desk && viewItem =~ /^desk/",
           "group": "1@0"
@@ -547,6 +574,18 @@
         },
         {
           "command": "edgefab.undoFix",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.editInBlender",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.undoEdit",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.stopEdit",
           "when": "false"
         },
         {

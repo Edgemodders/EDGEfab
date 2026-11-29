@@ -103,7 +103,8 @@ function plainName(s: string): string {
 /**
  * A few pieces with their own names and materials (a model from Blender: body, lid, pipe): one part per
  * material, named by its object, else by its material. Pieces that share a material are one part, so a part is
- * still one material. Undefined when there is one material, or a part would have no name of its own.
+ * still one material. A part with no name of its own (Blender's "Cube" with "Material", added in Edit in Blender)
+ * has name "", for groupParts to name by where it sits. Undefined when there is one material, or no part has a name.
  */
 function ownGroups(prims: Primitive[], nodeNames: string[]): Group[] | undefined {
   const byMaterial = new Map<Material | null, number[]>();
@@ -111,17 +112,21 @@ function ownGroups(prims: Primitive[], nodeNames: string[]): Group[] | undefined
   if (byMaterial.size < 2) return undefined;
   const groups: Group[] = [];
   for (const [material, members] of byMaterial) {
-    const name = [...members.map((i) => nodeNames[i]), material?.getName() ?? ""].map(plainName).find(Boolean);
-    if (!name) return undefined;
+    const name = [...members.map((i) => nodeNames[i]), material?.getName() ?? ""].map(plainName).find(Boolean) ?? "";
     groups.push({ members, cluster: false, kind: material?.getAlphaMode() ?? "OPAQUE", name });
   }
+  return groups.some((g) => g.name) ? groups : undefined;
+}
+
+/** Names unique: the second of a name gets _2, and so on. */
+function unique(names: string[]): string[] {
   const seen = new Map<string, number>();
-  for (const g of groups) {
-    const k = (seen.get(g.name!) ?? 0) + 1;
-    seen.set(g.name!, k);
-    if (k > 1) g.name = `${g.name}_${k}`;
-  }
-  return groups;
+  return names.map((n) => {
+    let k = (seen.get(n) ?? 0) + 1;
+    while (k > 1 && names.includes(`${n}_${k}`)) k++;
+    seen.set(n, k);
+    return k === 1 ? n : `${n}_${k}`;
+  });
 }
 
 /** The pieces in at most MaxParts groups. */
@@ -438,7 +443,11 @@ export function groupParts(doc: Document, notes: string[], opts: { nameFew?: boo
   const pieces = prims.map(pieceOf);
   // Largest first, so the largest of parts named alike gets the plain name (top, then top_2...).
   const groups = (own ?? (few ? pieces.map((p, i): Group => ({ members: [i], cluster: false, kind: p.kind })) : groupPieces(pieces))).sort((a, b) => areaOf(pieces, b.members) - areaOf(pieces, a.members));
-  const names = own ? groups.map((g) => g.name!) : nameGroups(pieces, groups);
+  // Own names, and where a part has none, a name by where it sits.
+  const placed = !own || groups.some((g) => !g.name) ? nameGroups(pieces, groups) : [];
+  // (nameGroups numbers its names among every part; here only the unnamed ones take them, so the numbers go first.)
+  const names = own ? unique(groups.map((g, i) => g.name || placed[i].replace(/_\d+$/, ""))) : placed;
+  const unnamed = own ? names.filter((_, i) => !groups[i].name) : [];
   const total = pieces.reduce((s, p) => s + p.area, 0);
   const order = groups.map((_, i) => i).sort((a, b) => areaOf(pieces, groups[b].members) - areaOf(pieces, groups[a].members));
   const parts: PreparedPart[] = [];
@@ -457,7 +466,7 @@ export function groupParts(doc: Document, notes: string[], opts: { nameFew?: boo
   }
   for (const m of oldMaterials) m.dispose();
   for (const t of root.listTextures()) if (!root.listMaterials().some((m) => [m.getBaseColorTexture(), m.getMetallicRoughnessTexture(), m.getNormalTexture(), m.getOcclusionTexture(), m.getEmissiveTexture()].includes(t))) t.dispose();
-  notes.push(own ? `Its ${parts.length} parts keep the model's own names, each with its own material: ${parts.map((p) => p.name).join(", ")}.` : few ? `Its ${parts.length} parts were named by where they sit, each with its own material: ${parts.map((p) => p.name).join(", ")}.` : `Its ${pieces.length} pieces were grouped into ${parts.length} parts, each with its own material: ${parts.map((p) => p.name).join(", ")}.`);
+  notes.push(own ? `Its ${parts.length} parts keep the model's own names, each with its own material: ${parts.map((p) => p.name).join(", ")}.${unnamed.length ? ` ${unnamed.length === 1 ? "One had" : `${unnamed.length} had`} no name of its own, so ${unnamed.length === 1 ? "it was" : "they were"} named by where ${unnamed.length === 1 ? "it sits" : "they sit"}: ${unnamed.join(", ")}.` : ""}` : few ? `Its ${parts.length} parts were named by where they sit, each with its own material: ${parts.map((p) => p.name).join(", ")}.` : `Its ${pieces.length} pieces were grouped into ${parts.length} parts, each with its own material: ${parts.map((p) => p.name).join(", ")}.`);
   return parts;
 }
 

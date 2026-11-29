@@ -8,8 +8,8 @@
 // - near-flat ripples pressed flat: regions of faces within `angle` of their first face, nearly flat as a whole,
 //   their inner vertices put on the region's plane, so the edges between regions and the creases stay; then the
 //   flattened regions' faces dissolved at 1° and triangulated.
-// It always starts from the item's source model (Tripo's original.glb, or Blender's from_blender.glb), so fixing
-// again doesn't stack. The model as it was before the first fix is kept in before_fix/, for Undo Fix. No VS Code.
+// It always starts from the item's source model (the last save from Edit in Blender, else Tripo's original.glb or
+// Blender's from_blender.glb), so fixing again doesn't stack. The model as it was before the first fix is kept in before_fix/, for Undo Fix. No VS Code.
 
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
@@ -65,7 +65,7 @@ export interface FixRecord {
 
 export class FixError extends Error {}
 
-const BeforeFix = "before_fix";
+export const BeforeFix = "before_fix";
 
 // blender --background --factory-startup --disable-autoexec --python <this> -- <in.glb> <out.glb> <report> <angle>
 const Script = String.raw`
@@ -454,6 +454,19 @@ function levelTriangles(p: PrepareResult): Map<number, number> {
 }
 
 /**
+ * The game model's triangles per level of detail (back faces and all), before and now, as the Desk shows them; for
+ * Fix Mesh's and Edit in Blender's messages. Undefined when no level changed.
+ */
+export function describeLevels(was: PrepareResult, now: PrepareResult): string | undefined {
+  const before = levelTriangles(was), after = levelTriangles(now);
+  const lods = [...after.keys()];
+  const list = (m: Map<number, number>) => lods.map((l) => (m.get(l) ?? 0).toLocaleString("en-US")).join(" / ");
+  // A farther level can come out heavier: it is made again, keeping to the texture's charts, which a prop
+  // prepared before 2026-11-14 didn't (testing.md, "F3b: Fix Mesh", run 2).
+  return lods.some((l) => before.get(l) !== after.get(l)) ? `Triangles per level of detail (${lods.join(" / ")}): ${list(before)} before, ${list(after)} now.` : undefined;
+}
+
+/**
  * The report in plain sentences, for the Desk's message and fab_fix. With the prepared model before and after, the
  * triangles are counted per level of detail of the game model (back faces and all), not Blender's count of the source.
  */
@@ -466,44 +479,43 @@ export function describeFix(r: FixReport, levels?: { before: PrepareResult; afte
   if (r.loose) did.push(`dropped ${count(r.loose, "loose bit")} (${count(r.looseFaces, "face")})`);
   const lines = [did.length ? `${did.join(", ").replace(/^./, (c) => c.toUpperCase())}.` : "Its mesh was clean: nothing to fix."];
   if (levels) {
-    const before = levelTriangles(levels.before), after = levelTriangles(levels.after);
-    const lods = [...after.keys()];
-    const list = (m: Map<number, number>) => lods.map((l) => (m.get(l) ?? 0).toLocaleString("en-US")).join(" / ");
-    if (lods.some((l) => before.get(l) !== after.get(l))) {
-      // A farther level can come out heavier: it is made again, keeping to the texture's charts, which a prop
-      // prepared before 2026-11-14 didn't (testing.md, "F3b: Fix Mesh", run 2).
-      lines.push(`Triangles per level of detail (${lods.join(" / ")}): ${list(before)} before, ${list(after)} now.`);
-    }
+    const line = describeLevels(levels.before, levels.after);
+    if (line) lines.push(line);
   } else if (r.trianglesBefore !== r.trianglesAfter) lines.push(`${r.trianglesBefore.toLocaleString("en-US")} triangles became ${r.trianglesAfter.toLocaleString("en-US")}.`);
   return lines;
 }
 
-interface Item {
+// The helpers below are shared with Edit in Blender (core/edit.ts); not in the package's index.
+
+export interface Item {
   folder: string;
   name: string;
   raw: string;
 }
 
-function itemOf(folder: string): Item {
+export function itemOf(folder: string): Item {
   const base = path.basename(folder);
   if (!base.endsWith(".prop.asset") || !fs.existsSync(path.join(folder, "asset.json"))) throw new FixError(`${folder} is not a Desk prop (a <name>.prop.asset folder).`);
   const name = base.slice(0, -".prop.asset".length);
   return { folder, name, raw: path.join(folder, "source", "raw", name) };
 }
 
-/** The model a Desk prop was made from, before prepare: Blender's export for a .blend, .fbx or .obj, else the original. */
-function sourceOf(raw: string): string | undefined {
-  return ["from_blender.glb", "original.glb", "original.gltf"].map((f) => path.join(raw, f)).find((f) => fs.existsSync(f));
+/**
+ * The model a Desk prop's shape comes from, before prepare: the last save from Blender (Edit in Blender), else
+ * Blender's export for a .blend, .fbx or .obj, else the original.
+ */
+export function sourceOf(raw: string): string | undefined {
+  return ["edited.glb", "from_blender.glb", "original.glb", "original.gltf"].map((f) => path.join(raw, f)).find((f) => fs.existsSync(f));
 }
 
 /** The files of a prepared model in the item: its game GLB, view.glb, textures and glow maps, and prepared.json. */
-function preparedFiles(raw: string, p: PrepareResult): string[] {
+export function preparedFiles(raw: string, p: PrepareResult): string[] {
   const here = (f: string) => path.join(raw, path.basename(f));
   const files = [p.glb, p.view, ...p.textures.map((t) => t.file), ...p.glow.map((g) => g.texture)].filter((f): f is string => !!f).map(here);
   return [...new Set([...files, path.join(raw, "prepared.json")])].filter((f) => fs.existsSync(f));
 }
 
-function addHistory(folder: string, did: string, version: string): void {
+export function addHistory(folder: string, did: string, version: string): void {
   const f = path.join(folder, "asset.json");
   const asset = JSON.parse(fs.readFileSync(f, "utf8")) as AssetRecord;
   asset.history = [...(asset.history ?? []), { tool: `EDGEfab ${version}`, did, date: new Date().toISOString() }];

@@ -12,12 +12,13 @@ F1's tests come first, then F0's checks.
 
 ## At a glance
 
-Last updated 2026-11-29. Each row links to its test. **F3b Fix Mesh built 2026-11-28:** part A passed offline (35 checks since 2026-11-29). Its VS Code steps 1 to 4 ran by script on 2026-11-28, as expected; the message's triangle count then changed to per level of detail, so step 1's message is to see again, and step 5 is the owner's. **F3a:** step 2 seen again on 2026-11-28 with the part names and the turn forward, as expected; only step 5, the owner's, is left. **F3 started 2026-11-26:** F3a (Blender files onto the Desk) passed part A offline. Its VS Code steps 1 to 4 ran by script on 2026-11-27 and found the parts unnamed, fixed on 2026-11-28 (part A 37 checks, the smoke test passed). The same day, at the owner's word, Blender models and GLBs from anywhere are turned to face forward (part A 47 checks with `--add`, the facing check 3 of 3, the smoke test passed). **0.2.1, 2026-11-25:** the release tests passed on its build (the core package, the smoke test, the typecheck, both keys checks, the bridge check and the package check: 11 files, no PowerShell, the fix in the bundled server), and the one test since 0.2.0 passed (EDGEFAB_REDBRIDGE reaches the game bridge). **0.2.0, 2026-11-22:** the release tests passed on its build (the core package, the smoke test, the typecheck, both keys checks and the package check: 11 files, no PowerShell), and every test since 0.1.0 has passed (the keys test, all 6 steps). **Every test for 0.1.0 has passed; the release waits for part materials in EDGEmat's UI** (EDGEmat #12; the owner, 2026-11-18). The Pictures tab passed (offline, and the owner's 11 VS Code steps), and the three release tests (the smoke test, the core package, the keys test's package check) passed again on main `af59fb8` on 2026-11-18 (after Add to Project learned to keep what didn't change), with that change's own check, Rename's check and the Pictures tab's offline check. They run once more on the build that is released. A failed rename's message naming another window's 3D view, and its closed tabs put back, was seen in VS Code on 2026-11-25 (the Pictures tab's Run 3, scripted by the EDGEweb session on 0.2.1): passed.
+Last updated 2026-11-29. Each row links to its test. **F3c Edit in Blender built 2026-11-29:** part A passed offline (51 checks, and Blender's window by timer); its VS Code steps wait. **F3b Fix Mesh built 2026-11-28:** part A passed offline (35 checks since 2026-11-29). Its VS Code steps 1 to 4 ran by script on 2026-11-28, as expected; the message's triangle count then changed to per level of detail, so step 1's message is to see again, and step 5 is the owner's. **F3a:** step 2 seen again on 2026-11-28 with the part names and the turn forward, as expected; only step 5, the owner's, is left. **F3 started 2026-11-26:** F3a (Blender files onto the Desk) passed part A offline. Its VS Code steps 1 to 4 ran by script on 2026-11-27 and found the parts unnamed, fixed on 2026-11-28 (part A 37 checks, the smoke test passed). The same day, at the owner's word, Blender models and GLBs from anywhere are turned to face forward (part A 47 checks with `--add`, the facing check 3 of 3, the smoke test passed). **0.2.1, 2026-11-25:** the release tests passed on its build (the core package, the smoke test, the typecheck, both keys checks, the bridge check and the package check: 11 files, no PowerShell, the fix in the bundled server), and the one test since 0.2.0 passed (EDGEFAB_REDBRIDGE reaches the game bridge). **0.2.0, 2026-11-22:** the release tests passed on its build (the core package, the smoke test, the typecheck, both keys checks and the package check: 11 files, no PowerShell), and every test since 0.1.0 has passed (the keys test, all 6 steps). **Every test for 0.1.0 has passed; the release waits for part materials in EDGEmat's UI** (EDGEmat #12; the owner, 2026-11-18). The Pictures tab passed (offline, and the owner's 11 VS Code steps), and the three release tests (the smoke test, the core package, the keys test's package check) passed again on main `af59fb8` on 2026-11-18 (after Add to Project learned to keep what didn't change), with that change's own check, Rename's check and the Pictures tab's offline check. They run once more on the build that is released. A failed rename's message naming another window's 3D view, and its closed tabs put back, was seen in VS Code on 2026-11-25 (the Pictures tab's Run 3, scripted by the EDGEweb session on 0.2.1): passed.
 
 **Lip sync's six tests moved to REDcode on 2026-11-22**, with the Lip Sync editor (the owner: EDGEfab covers props and clothing only): FL1, the spikes LS1, LS2 and A2F, the head in the tab, and Add a Line, each with every run, are in REDcode's branch `lipsync`, `lipsync/docs/testing.md`. None of them counts for EDGEfab's release gate now.
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [F3c: Edit in Blender](#f3c-edit-in-blender) | Offline by Claude, Blender in the background, in its window by timer, and REDbridge; VS Code steps by the owner (or scripted) | F3 | 2026-11-29 | Part A **pass** (51 checks with `--add` and a Tripo prop; Blender's window check; `fab_edit` through the MCP server). Part B **not run** |
 | [F3b: Fix Mesh](#f3b-fix-mesh) | Offline by Claude, Blender in the background and REDbridge; VS Code steps by the owner (or scripted) | F3 | 2026-11-29 | Part A **pass** (35 checks with `--library` and a Tripo prop; normals kept; `fab_fix` through the MCP server). Part B **partly run**: steps 1 to 4 as expected on `903b317` (EDGEweb, 2026-11-28), the message's triangle count changed after (per level of detail), so step 1's message to see again; step 5 not run |
 | [F3a: Blender files onto the Desk](#f3a-blender-files-onto-the-desk) | Offline by Claude, Blender in the background and REDbridge; VS Code steps 1 to 4 by script (EDGEweb), step 5 by the owner | F3 | 2026-11-28 | Part A **pass** (47 checks with `--add`, after a fix: part names; the facing check 3 of 3, after the turn forward). Part B **partly run**: steps 1 to 4 as expected (EDGEweb: `e38806c` on 2026-11-27, the parts unnamed and fixed after; step 2 again on `903b317` on 2026-11-28, named and facing forward); step 5 not run |
 | [EDGEFAB_REDBRIDGE reaches the game bridge (EDGEchat #5)](#edgefab_redbridge-reaches-the-game-bridge-edgechat-5) | Offline by Claude, against the real REDbridge | After 0.2.0 | 2026-11-25 | **Pass** (3 checks) |
@@ -48,6 +49,74 @@ Last updated 2026-11-29. Each row links to its test. **F3b Fix Mesh built 2026-1
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## F3c: Edit in Blender
+
+F3's third stage ([plan, "F3 Blender sources, in stages"](plan.html#f3-blender-sources-in-stages-started-2026-11-26)): core `edit.ts`, EDGEfab's own Edit in Blender (the owner, 2026-11-29). Blender's window opens a Desk prop; each save there comes back onto the Desk.
+
+| What | How |
+|---|---|
+| What Blender opens | Level of detail 1 of the prepared model (`view.glb`, with its textures): one object per part, named by the part, its material named the same; real size; turned half round so its front is on Blender's front (-Y, glTF's +Z); the back faces prepare added left out (a triangle that is another's corners wound the other way, on double-sided materials); the painted glow taken off. Written as `edit_start.glb` each time; a new Blender file (`edit.blend`, kept in the item) is started from it |
+| Each save | Edit in Blender's script in Blender exports the visible meshes (the same export as Import a Model) to `edit_saved.glb` and says so on its output; EDGEfab prepares it as a Blender model (turned half round to face forward, its objects' names as parts) beside the item first, so a refused save leaves the prop as it was; then it takes the old model's place, is kept as `edited.glb` (the source Fix Mesh starts from), and the painted glow goes back on |
+| Out of date | The Blender file is out of date when the prop changed since its last save (Fix Mesh, Set Size, Undo): EDGEfab asks, as you left it or start again from the prop |
+| Fix Mesh in between | A fix made after the Blender file was started is lost by the next save from it, and the message says so |
+| Undo Blender Edits | The prop as it was before the first save (fixed, if it was), from `before_edit\`; the Blender file goes |
+| A part with no name | Blender's `Cube` with `Material` says nothing, so that part is named by where it sits (`left`, `top`); the others keep theirs. Before, one such part made every part lose its name |
+| The Library | Takes the Blender file and the edited model; leaves `before_edit\` and the edit's scratch files on the Desk |
+
+### Part A, offline
+
+**Steps.** `npm run build`, then in `extensions/edgefab`:
+
+- `node scripts/edit-check.mjs --add --item "<a Desk prop>"`. On a scratch Desk, the crate from `blender-fixture.py`, opened as Edit in Blender opens it, with Blender in the background as the modder: Edit in Blender's own script, then a script that changes the scene and saves, as Ctrl+S would. `--item` copies a real Desk prop (only read) through Blender and back with no change. `--add` adds a crate to a scratch project before and after an edit, through REDbridge (needs the game's files).
+- `node scripts/edit-window-check.mjs`: the session as the extension runs it (`openInBlender`), in **Blender's window** (it shows for a few seconds), with a timer in Blender raising the lid and saving twice, then quitting.
+
+**Expected.** On the crate:
+
+- Blender opens one object per part by the part's name, level of detail 1, its front at glTF +Z;
+- a handle added on the lid and the lid 5 cm up come back: a sixth part, `handle`, the others by name, the body where it was to the millimetre, the lid 5 cm up and nowhere else, still facing forward, the body's color texture the same pixels; the edited model kept, the model before kept for Undo, the record and the history;
+- the Blender file opens as it was left next time; the handle deleted and Blender's Cube with a new `Material` added: `handle` gone, the cube named by where it sits, the others keep their names;
+- Fix Mesh after an edit starts from the edited model and still faces forward; the Blender file is then out of date, and a save from it says the fix is gone;
+- a save with a part without UVs is refused in plain words, and the prop is as it was;
+- a model taken from an FBX (an assistant's way, F3d) comes in through Blender;
+- Undo puts every file back byte for byte, leaves no Blender file, edited model or `before_edit\`; again, it is refused; edited, renamed, then undone, the model takes the new name.
+
+On the real prop: the back faces and the painted glow left out of what Blender opens; back from Blender unchanged, its parts, size, every part's place (within 2 mm), painted glow, level of detail 1 (within 2%) and color textures (the same pixels) kept; Undo puts it back. With `--add`: the second Add to Project makes the handle's material and keeps the others'.
+
+In Blender's window: Blender starts the file and says both saves, both come back, the record counts 2, the model is 4 cm taller, the Blender file is kept.
+
+### Run 1, 2026-11-29: part A passed
+
+Blender 5.3.0 (Steam, `L:`). The real prop: a copy of `neon_vending_box2`.
+
+| What | Result |
+|---|---|
+| `edit-check.mjs --add --item` | **51 of 51**, after the fixes below |
+| The crate | About 1 s a save taken. "Took your save from Blender 5.3.0: 6 parts, added: handle. Now 1.03 m tall (it was 0.88 m). Triangles per level of detail (1 / 2 / 4): 268 / 268 / 268 before, 280 / 280 / 280 now." The body 0.00 mm from where it was, the lid up 50.00 mm. Then "6 parts, added: left, gone: handle" |
+| The vending machine, through Blender and back | 4.1 s. 16,413 of LOD 1's 26,569 triangles opened (the rest are prepare's back faces), no painted glow in Blender. Back: its 6 parts, 2.200 m, every part 0.00 mm from where it was, the painted glow on 5 parts at 3, LOD 1 26,567 triangles, its 5 PNG color textures the same pixels. LOD 2 and 4 made today's way (19,767 and 17,644; see "F3b: Fix Mesh", Run 2) |
+| Add to Project before and after an edit | First 5 materials; after a handle, 6, with the 5 unchanged ones kept |
+| `edit-window-check.mjs` | **All passed**, 12.4 s: Blender's window started the file, two saves came back, the record counts 2, the lid 4 cm up |
+| `fab_edit` through the built MCP server (a crate on a scratch Desk) | `files` gave the GLB to start from and the Blender file; `take` with the crate's FBX came in through Blender ("5 parts, gone: handle", what was left aside, the missing texture); `fab_desk` shows `edited` (2 saves, Undo); `undo` put it back; a second `undo` and a `take` without a file refused in plain words. `open` not tried here: it opens Blender's window for the modder (part B) |
+| The earlier checks on the same build | `fix-check.mjs --library --item` 35 of 35 (Fix Mesh now starts from an edited model when there is one), `blender-check.mjs --add` 47 of 47, `front-check.mjs` 3 of 3, the smoke test `ok`, `rename-check.mjs` all passed; typecheck clean (extension and MCP server); the core package builds |
+
+**Found while building it, fixed the same day:**
+
+- The painted glow was lost: the old model's files, its glow maps among them, went before the glow was put back. They now go after, as in Fix Mesh.
+- `fab_edit`'s `files` named a starting model that was only written for a new Blender file. It is written each time now, the prop as it is.
+- **Blender's own names took every part's name away.** A modder's new `Cube` with `Material` has no name of its own, and one such part made the whole model fall back to `crate_00` and so on. Found writing part B's steps; now that part is named by where it sits. This changes Import a Model too: a few named pieces with one unnamed keep their names.
+
+**Unverified:** a modder's own add-ons in Blender's window (EDGEfab opens Blender with the modder's preferences, not factory settings, and the file's own scripts off); a Blender file made with another Blender version; Blender's window on another PC.
+
+### Part B, in VS Code
+
+Use an Extension Development Host with REDcode, on a prop of your own on the Desk: one made from a `.blend` (F3a), and a Tripo prop with painted lights glowing.
+
+1. Right-click the prop, **Edit in Blender**. Blender opens with the prop: one object per part, by its part's name, with its textures, at its real size; in Front view (numpad 1) you see its front. The status bar says **Blender:** and the prop's name.
+2. Add a cube on top (Shift+A, Mesh, Cube), give it a new material, move one part up a little, and save (Ctrl+S). A message says what came back ("added: ..."), with **Open in 3D**. The Desk says "Edited in Blender, 1 save". Open in 3D: the cube and the moved part are there, the rest as it was, with its textures.
+3. Close Blender. Right-click the prop, **Edit in Blender** again: Blender opens your file as you left it. Delete the cube, save. The message says it's gone. Close Blender.
+4. On the Tripo prop: Edit in Blender, save without changing anything, close Blender. Open in 3D: it looks as it did, glow and all.
+5. **Undo Blender Edits...** on the first prop: it asks first; then it is as it was, and the menu no longer offers Undo.
+6. Edit in Blender, add the cube again and save, then **Add to Project**, then Pack and Play: the prop stands in the game with the cube, every other part with its own material, as before.
 
 ## F3b: Fix Mesh
 

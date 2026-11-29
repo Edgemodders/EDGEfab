@@ -21,7 +21,7 @@ import {
   addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
-  describeReport, findBlender, needsBlender, fixMesh, undoFix,
+  describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, openInBlender, takeEdit, undoEdit, type EditSession,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -257,6 +257,90 @@ server.registerTool(
   },
 );
 
+/** Desk props open in Blender's window from fab_edit, by folder: their saves come back while this server runs. */
+const editing = new Map<string, EditSession & { saves: number; last?: string }>();
+
+server.registerTool(
+  "fab_edit",
+  {
+    description:
+      "Edit in Blender on a Desk prop (the extension's Edit in Blender). The prop opens in Blender as the game gets it: one object per part, " +
+      "named by the part, with its materials and textures, at its real size, its front on Blender's front view (-Y). Each save of that " +
+      "Blender file comes back as the prop's new shape: prepared again (levels of detail, back faces, facing), its objects' names as its " +
+      "parts (a new object with its own material is a new part), the painted glow put back. Actions: 'open' opens Blender on the user's " +
+      "screen for them to edit by hand, and takes each save while this server runs; 'files' answers the GLB to start from (`start`) and " +
+      "the prop's Blender file, for an assistant driving Blender through a Blender MCP server; 'take' takes a model file back as the " +
+      "prop's shape (a .glb, .gltf, .blend, .fbx or .obj, such as the one an assistant exported from Blender); 'undo' puts the prop back " +
+      "as it was before its first edit and removes the Blender file. A part without UVs is refused, and the prop stays as it was. Needs " +
+      "Blender (not for 'files' or 'undo'). A prop already added to a project needs fab_add again, which keeps the materials of parts that didn't change.",
+    inputSchema: {
+      prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
+      action: z.enum(["open", "files", "take", "undo"]).describe("open: Blender on the user's screen; files: where to start from; take: a model file back as its shape; undo: back as it was."),
+      file: z.string().optional().describe("For 'take': the model file to take, an absolute path."),
+      fresh: z.boolean().default(false).describe("For 'open' and 'files': start the Blender file again from the prop as it is now, replacing the old one (its edits are lost)."),
+    },
+  },
+  async ({ prop, action, file, fresh }) => {
+    try {
+      const folder = deskItem(prop);
+      const blender = async () => {
+        const b = await findBlender(process.env.EDGEFAB_BLENDER || readSettings().blender);
+        if (!b) throw new Error("Blender isn't found, and EDGEfab edits props with it. Ask the user to install Blender (blender.org or Steam), or set EDGEFAB_BLENDER to blender.exe.");
+        return b;
+      };
+      if (action === "undo") {
+        if (editing.has(folder.toLowerCase())) throw new Error("The prop is open in Blender from fab_edit: ask the user to close Blender first.");
+        const p = await undoEdit(folder, { version: __VERSION__ });
+        return text({ undone: true, size: p.size, parts: p.parts?.map((x) => x.name), notes: p.notes });
+      }
+      if (action === "files") {
+        const f = await editFiles(folder, { fresh });
+        return text({
+          start: f.start, blend: f.blend, started: f.started, stale: f.stale,
+          next: "Import `start` into Blender (glTF 2.0, Merge Vertices on) or open `blend` if it exists; change it; export the visible meshes as a GLB; then fab_edit with action 'take' and that file.",
+          ...(f.stale ? { warning: "The prop changed since its Blender file was last saved (Fix Mesh, Set Size or Undo): pass fresh: true to start again from the prop as it is now." } : {}),
+        });
+      }
+      if (action === "take") {
+        if (!file) throw new Error("'take' needs `file`: the model to take back as the prop's shape.");
+        const r = await takeEdit(folder, path.resolve(file), { version: __VERSION__, blender: needsBlender(file) ? await blender() : undefined });
+        const lods = (lod: number) => r.prepared.submeshes.filter((s) => s.lod === lod).reduce((a, s) => a + s.triangles, 0);
+        return text({ taken: r.said, parts: r.parts, notes: r.notes, size: r.prepared.size, triangles: { lod1: lods(1), lod2: lods(2), lod4: lods(4) }, view: r.prepared.view, undo: "fab_edit with action 'undo'" });
+      }
+      // open
+      const open = editing.get(folder.toLowerCase());
+      if (open) return text({ open: true, saves: open.saves, last: open.last, note: "Already open in Blender: each save there comes back." });
+      const b = await blender();
+      const before = editState(folder);
+      const s = await openInBlender(folder, {
+        version: __VERSION__,
+        blender: b,
+        fresh,
+        onTaken: (r) => {
+          const w = editing.get(folder.toLowerCase());
+          if (w) {
+            w.saves++;
+            w.last = r.said.join(" ");
+          }
+          log(`Edit in Blender: ${r.said.join(" ")}`);
+        },
+        onFailed: (m) => log(`Edit in Blender: ${m}`),
+        onExit: () => editing.delete(folder.toLowerCase()),
+        log: (line) => log(`blender | ${line}`),
+      });
+      editing.set(folder.toLowerCase(), Object.assign(s, { saves: 0 }));
+      return text({
+        open: true, blend: s.blend, started: s.started,
+        ...(s.stale ? { warning: "The prop changed since its Blender file was last saved, and the file opened as it was left: its next save replaces those changes. fab_edit with fresh: true starts again from the prop." } : {}),
+        saves: before.record?.saves ?? 0,
+        next: "Tell the user Blender is opening the prop: change it there and save (Ctrl+S); each save comes back to the Desk (fab_desk shows it).",
+      });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
 server.registerTool(
   "fab_desk",
   {
@@ -287,6 +371,10 @@ server.registerTool(
             size: prepared?.size, sizeUnknown: prepared?.sizeUnknown, parts: prepared?.parts?.map((x: { name: string; material: string }) => ({ name: x.name, material: x.material })),
             submeshes: prepared?.submeshes?.length, view: prepared?.view, glow: prepared?.glow?.length ? prepared.glow : undefined, notes: prepared?.notes,
             library: asset?.library ? { path: asset.library.path, version: asset.library.version, note: "In the Library: fab_library_add again updates it there" } : undefined,
+            edited: (() => {
+              const s = prepared ? editState(folder) : undefined;
+              return s?.record?.saves ? { saves: s.record.saves, last: s.record.date, blend: s.blend, undo: s.edited ? "fab_edit with action 'undo'" : undefined, open: editing.has(folder.toLowerCase()) } : undefined;
+            })(),
           };
         }),
       });

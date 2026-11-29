@@ -18,6 +18,7 @@ import { entryOf, listDesk, DeskView, type DeskEntry } from "./deskView";
 import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryView";
 import { askForKey, clearKey, getKey, hasKeyStore, initKeys, keyOrAsk, keysPlace, knowsWhy, noKeyWhy, setKey, showNoKeyWhy } from "./keys";
 import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks } from "./pictureTab";
+import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
 
 declare const __VERSION__: string;
 
@@ -955,6 +956,22 @@ export function activate(context: vscode.ExtensionContext): void {
       const entry = entryOf(item);
       if (entry) await undoDeskFix(entry, view);
     }),
+    vscode.commands.registerCommand("edgefab.editInBlender", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (!entry?.prepared) return;
+      await editInBlender(entry, {
+        version,
+        blender: () => blenderOrSay("EDGEfab edits props in Blender"),
+        log,
+        refresh: () => view.refresh(),
+        openIn3D: (glb) => openIn3D(glb),
+      });
+    }),
+    vscode.commands.registerCommand("edgefab.undoEdit", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry) await undoBlenderEdits(entry, { version, log, refresh: () => view.refresh() });
+    }),
+    vscode.commands.registerCommand("edgefab.stopEdit", (folder?: string) => stopEditing(typeof folder === "string" ? folder : undefined)),
     vscode.commands.registerCommand("edgefab.setOpenAIKey", async () => {
       if (await setKey("openai")) void vscode.window.showInformationMessage(`EDGEfab: the OpenAI key is set, ${await keysPlace()}.`);
     }),
@@ -1042,6 +1059,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.rename", async (item: unknown) => {
       const entry = entryOf(item);
       if (!entry) return;
+      if (inBlender(entry.folder)) {
+        void vscode.window.showWarningMessage(`EDGEfab: ${entry.title} is open in Blender, which saves into its folder. Close Blender (or stop watching it, on the status bar) first, then rename it.`);
+        return;
+      }
       const title = (await vscode.window.showInputBox({
         title: `EDGEfab: rename ${entry.title}`,
         prompt: "Its name on the Desk. Its files take it too, lowercase with no spaces; in a project, after Add to Project again.",
@@ -1074,6 +1095,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.delete", async (item: unknown) => {
       const entry = entryOf(item);
       if (!entry) return;
+      if (inBlender(entry.folder)) {
+        void vscode.window.showWarningMessage(`EDGEfab: ${entry.title} is open in Blender. Close Blender (or stop watching it, on the status bar) first, then delete it.`);
+        return;
+      }
       const go = await vscode.window.showWarningMessage(`Delete ${entry.title}?`, { modal: true, detail: `Its folder goes, with the model and its textures: ${entry.folder}` }, "Delete");
       if (go !== "Delete") return;
       await releaseFolder(entry.folder);
@@ -1084,4 +1109,6 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 }
 
-export function deactivate(): void {}
+export function deactivate(): void {
+  stopEditing(undefined, true);
+}

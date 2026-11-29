@@ -80,96 +80,38 @@ export interface BlenderReport {
 
 export class BlenderError extends Error {}
 
-// The script Blender runs: blender --background --factory-startup --disable-autoexec --python <this> -- <in> <glb> <report>.
+// The Python both of EDGEfab's Blender scripts share (this one in the background, Edit in Blender's in Blender's
+// window, core/edit.ts): what the scene holds, in a report, and its visible meshes exported as one GLB.
 // Plain Python, no f-strings with braces that TypeScript would read; keywords this Blender's exporter lacks are dropped.
-const Script = String.raw`
-import bpy, json, os, sys
+export const ExportPython = String.raw`
+class EdgefabError(Exception):
+    pass
 
-args = sys.argv[sys.argv.index("--") + 1:]
-src, out, report_path = args[0], args[1], args[2]
-ext = os.path.splitext(src)[1].lower()
-report = {"blender": bpy.app.version_string.split(" ")[0], "meshes": [], "leftAside": [], "noPicture": [], "missingTextures": []}
-
-def fail(message):
-    report["error"] = message
-    with open(report_path, "w", encoding="utf-8") as f:
-        json.dump(report, f)
-    sys.exit(0)
-
-try:
-    if ext == ".blend":
-        bpy.ops.wm.open_mainfile(filepath=src, load_ui=False)
-    else:
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        if ext == ".fbx":
-            bpy.ops.import_scene.fbx(filepath=src)
-        elif ext == ".obj":
-            if hasattr(bpy.ops.wm, "obj_import"):
-                bpy.ops.wm.obj_import(filepath=src)
-            else:
-                bpy.ops.import_scene.obj(filepath=src)
-except Exception as e:
-    fail("Blender could not open the file: " + str(e).strip().splitlines()[-1] if str(e).strip() else "Blender could not open the file.")
-
-scene = bpy.context.scene
-layer = bpy.context.view_layer
-def shown(o):
-    try:
-        return o.visible_get(view_layer=layer) and not o.hide_render
-    except Exception:
-        return not o.hide_render
-
-counts = {}
-def aside(what):
-    counts[what] = counts.get(what, 0) + 1
-
-meshes = []
-for o in scene.objects:
-    if o.type == "MESH":
-        if not shown(o):
-            aside("hidden object")
+def edgefab_context():
+    # A window, its screen, a 3D view and its main region, for operators run from a handler in Blender's window.
+    wm = bpy.context.window_manager or (bpy.data.window_managers[0] if bpy.data.window_managers else None)
+    for win in (wm.windows if wm else []):
+        screen = win.screen
+        if not screen or not screen.areas:
             continue
-        meshes.append(o)
-        if o.data.shape_keys and len(o.data.shape_keys.key_blocks) > 1:
-            aside("shape keys")
-        if o.animation_data and o.animation_data.action:
-            aside("animation")
-    elif o.type == "ARMATURE":
-        aside("armature")
-    elif o.type in ("CURVE", "SURFACE", "FONT", "META"):
-        if shown(o):
-            aside("curve or text (convert it to a mesh in Blender to keep it)")
-    elif o.type == "CAMERA":
-        aside("camera")
-    elif o.type == "LIGHT":
-        aside("light")
-    elif o.type in ("GPENCIL", "GREASEPENCIL"):
-        aside("grease pencil drawing")
+        area = next((a for a in screen.areas if a.type == "VIEW_3D"), screen.areas[0])
+        ctx = {"window": win, "screen": screen, "area": area}
+        region = next((r for r in area.regions if r.type == "WINDOW"), None)
+        if region:
+            ctx["region"] = region
+        return ctx
+    return None
 
-if not meshes:
-    fail("The file has no visible mesh to make a prop from.")
+def edgefab_run(op, **kwargs):
+    ctx = edgefab_context()
+    if ctx is None or not hasattr(bpy.context, "temp_override"):
+        return op(**kwargs)
+    with bpy.context.temp_override(**ctx):
+        return op(**kwargs)
 
-depsgraph = bpy.context.evaluated_depsgraph_get()
-used = {}
-for o in meshes:
-    ev = o.evaluated_get(depsgraph)
-    tris = 0
-    try:
-        m = ev.to_mesh()
-        m.calc_loop_triangles()
-        tris = len(m.loop_triangles)
-        ev.to_mesh_clear()
-    except Exception:
-        pass
-    names = []
-    for slot in o.material_slots:
-        if slot.material:
-            names.append(slot.material.name)
-            used[slot.material.name] = slot.material
-    report["meshes"].append({"name": o.name, "triangles": tris, "materials": names})
-
-def color_has_picture(mat):
-    if not mat.use_nodes or not mat.node_tree:
+def edgefab_color_has_picture(mat):
+    # Blender 5 materials always use nodes (use_nodes goes in Blender 6); before, a material could have none.
+    if not mat.node_tree or (bpy.app.version < (5, 0, 0) and not mat.use_nodes):
         return False
     bsdf = [n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"]
     if not bsdf:
@@ -190,40 +132,149 @@ def color_has_picture(mat):
                 todo.append(l.from_node)
     return False
 
-for name, mat in used.items():
-    if not color_has_picture(mat):
-        report["noPicture"].append(name)
+def edgefab_export(out):
+    """The scene's visible meshes as one GLB at out. Answers the report; raises EdgefabError in plain words."""
+    report = {"blender": bpy.app.version_string.split(" ")[0], "meshes": [], "leftAside": [], "noPicture": [], "missingTextures": []}
+    scene = bpy.context.scene
+    layer = bpy.context.view_layer
+    def shown(o):
+        try:
+            return o.visible_get(view_layer=layer) and not o.hide_render
+        except Exception:
+            return not o.hide_render
+    counts = {}
+    def aside(what):
+        counts[what] = counts.get(what, 0) + 1
+    meshes = []
+    for o in scene.objects:
+        if o.type == "MESH":
+            if not shown(o):
+                aside("hidden object")
+                continue
+            meshes.append(o)
+            if o.data.shape_keys and len(o.data.shape_keys.key_blocks) > 1:
+                aside("shape keys")
+            if o.animation_data and o.animation_data.action:
+                aside("animation")
+        elif o.type == "ARMATURE":
+            aside("armature")
+        elif o.type in ("CURVE", "SURFACE", "FONT", "META"):
+            if shown(o):
+                aside("curve or text (convert it to a mesh in Blender to keep it)")
+        elif o.type == "CAMERA":
+            aside("camera")
+        elif o.type == "LIGHT":
+            aside("light")
+        elif o.type in ("GPENCIL", "GREASEPENCIL"):
+            aside("grease pencil drawing")
+    if not meshes:
+        raise EdgefabError("The file has no visible mesh to make a prop from.")
 
-for img in bpy.data.images:
-    if img.source == "FILE" and not img.packed_file and img.users:
-        p = bpy.path.abspath(img.filepath, library=img.library)
-        if p and not os.path.exists(p):
-            report["missingTextures"].append(os.path.basename(p) or img.name)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    used = {}
+    for o in meshes:
+        ev = o.evaluated_get(depsgraph)
+        tris = 0
+        try:
+            m = ev.to_mesh()
+            m.calc_loop_triangles()
+            tris = len(m.loop_triangles)
+            ev.to_mesh_clear()
+        except Exception:
+            pass
+        names = []
+        for slot in o.material_slots:
+            if slot.material:
+                names.append(slot.material.name)
+                used[slot.material.name] = slot.material
+        report["meshes"].append({"name": o.name, "triangles": tris, "materials": names})
+    for name, mat in used.items():
+        if not edgefab_color_has_picture(mat):
+            report["noPicture"].append(name)
+    for img in bpy.data.images:
+        if img.source == "FILE" and not img.packed_file and img.users:
+            p = bpy.path.abspath(img.filepath, library=img.library)
+            if p and not os.path.exists(p):
+                report["missingTextures"].append(os.path.basename(p) or img.name)
+    for what, n in sorted(counts.items()):
+        report["leftAside"].append(what if n == 1 else what + " (" + str(n) + ")")
 
-for what, n in sorted(counts.items()):
-    report["leftAside"].append(what if n == 1 else what + " (" + str(n) + ")")
-
-for o in scene.objects:
+    # The meshes selected for the export, the modder's selection put back after.
+    was_selected = []
+    for o in scene.objects:
+        try:
+            if o.select_get():
+                was_selected.append(o)
+        except RuntimeError:
+            pass
+    was_active = layer.objects.active
+    for o in scene.objects:
+        try:
+            o.select_set(o in meshes)
+        except RuntimeError:
+            pass  # not in the view layer: not exported
+    wanted = {
+        "filepath": out, "export_format": "GLB", "use_selection": True, "use_active_scene": True,
+        "export_apply": True, "export_yup": True, "export_texcoords": True, "export_normals": True,
+        "export_tangents": True, "export_materials": "EXPORT", "export_image_format": "AUTO",
+        "export_animations": False, "export_skins": False, "export_morph": False,
+        "export_cameras": False, "export_lights": False, "export_extras": False,
+    }
+    known = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
+    kwargs = dict((k, v) for k, v in wanted.items() if k in known)
     try:
-        o.select_set(o in meshes)
-    except RuntimeError:
-        pass  # not in the view layer: not exported
+        edgefab_run(bpy.ops.export_scene.gltf, **kwargs)
+    except Exception as e:
+        raise EdgefabError("Blender could not export the GLB: " + str(e).strip().splitlines()[-1])
+    finally:
+        for o in scene.objects:
+            try:
+                o.select_set(o in was_selected)
+            except RuntimeError:
+                pass
+        try:
+            layer.objects.active = was_active
+        except Exception:
+            pass
+    if not os.path.exists(out):
+        raise EdgefabError("Blender wrote no GLB.")
+    return report
+`;
 
-wanted = {
-    "filepath": out, "export_format": "GLB", "use_selection": True, "use_active_scene": True,
-    "export_apply": True, "export_yup": True, "export_texcoords": True, "export_normals": True,
-    "export_tangents": True, "export_materials": "EXPORT", "export_image_format": "AUTO",
-    "export_animations": False, "export_skins": False, "export_morph": False,
-    "export_cameras": False, "export_lights": False, "export_extras": False,
-}
-known = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
-kwargs = dict((k, v) for k, v in wanted.items() if k in known)
+// The script Blender runs: blender --background --factory-startup --disable-autoexec --python <this> -- <in> <glb> <report>.
+const Script = String.raw`
+import bpy, json, os, sys
+` + ExportPython + String.raw`
+args = sys.argv[sys.argv.index("--") + 1:]
+src, out, report_path = args[0], args[1], args[2]
+ext = os.path.splitext(src)[1].lower()
+
+def fail(message):
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump({"error": message}, f)
+    sys.exit(0)
+
 try:
-    bpy.ops.export_scene.gltf(**kwargs)
+    if ext == ".blend":
+        bpy.ops.wm.open_mainfile(filepath=src, load_ui=False)
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        if ext == ".fbx":
+            bpy.ops.import_scene.fbx(filepath=src)
+        elif ext == ".obj":
+            if hasattr(bpy.ops.wm, "obj_import"):
+                bpy.ops.wm.obj_import(filepath=src)
+            else:
+                bpy.ops.import_scene.obj(filepath=src)
+        elif ext in (".glb", ".gltf"):
+            bpy.ops.import_scene.gltf(filepath=src, merge_vertices=True)
 except Exception as e:
-    fail("Blender could not export the GLB: " + str(e).strip().splitlines()[-1])
-if not os.path.exists(out):
-    fail("Blender wrote no GLB.")
+    fail("Blender could not open the file: " + str(e).strip().splitlines()[-1] if str(e).strip() else "Blender could not open the file.")
+
+try:
+    report = edgefab_export(out)
+except EdgefabError as e:
+    fail(str(e))
 
 with open(report_path, "w", encoding="utf-8") as f:
     json.dump(report, f)

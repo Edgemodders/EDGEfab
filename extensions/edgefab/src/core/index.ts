@@ -12,6 +12,10 @@ export {
 } from "./prepare";
 export { blenderToGlb, describeReport, findBlender, needsBlender, BlenderError, BlenderExtensions, ModelExtensions, type BlenderReport } from "./blender";
 export { blenderFix, describeFix, fixMesh, fixState, undoFix, DefaultFixAngle, FixError, type FixRecord, type FixReport, type FixResult } from "./fix";
+export {
+  blenderEditArgs, editFiles, editState, openInBlender, takeEdit, undoEdit, writeEditScript, EditError, EditFiles, EditScript,
+  type EditRecord, type EditResult, type EditSession,
+} from "./edit";
 export { drawPicture, makeModel, renameItem, setSize, type AssetRecord, type FromPictureRequest, type MadeModel, type MakeRequest } from "./make";
 export {
   addToProject, deskItem, entityJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,
