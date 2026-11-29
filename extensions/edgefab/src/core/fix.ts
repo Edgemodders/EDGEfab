@@ -446,8 +446,18 @@ export async function blenderFix(input: string, output: string, opts: { blender?
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const length = (m: number) => (m >= 0.01 ? `${Math.round(m * 1000) / 10} cm` : `${Math.max(0.1, Math.round(m * 10000) / 10)} mm`);
 
-/** The report in plain sentences, for the Desk's message and fab_fix. */
-export function describeFix(r: FixReport): string[] {
+/** Triangles per level of detail (1, 2, 4, ...), from a prepared model. */
+function levelTriangles(p: PrepareResult): Map<number, number> {
+  const per = new Map<number, number>();
+  for (const s of [...p.submeshes].sort((a, b) => a.lod - b.lod)) per.set(s.lod, (per.get(s.lod) ?? 0) + s.triangles);
+  return per;
+}
+
+/**
+ * The report in plain sentences, for the Desk's message and fab_fix. With the prepared model before and after, the
+ * triangles are counted per level of detail of the game model (back faces and all), not Blender's count of the source.
+ */
+export function describeFix(r: FixReport, levels?: { before: PrepareResult; after: PrepareResult }): string[] {
   const did: string[] = [];
   if (r.merged) did.push(`merged ${count(r.merged, "doubled vertex", "doubled vertices")}`);
   if (r.flattened) did.push(`flattened ${count(r.flattened, "rippled area")} (${count(r.moved, "vertex", "vertices")} moved, at most ${length(r.largestMove)})`);
@@ -455,7 +465,16 @@ export function describeFix(r: FixReport): string[] {
   if (r.holes) did.push(`filled ${count(r.holes, "small hole")}`);
   if (r.loose) did.push(`dropped ${count(r.loose, "loose bit")} (${count(r.looseFaces, "face")})`);
   const lines = [did.length ? `${did.join(", ").replace(/^./, (c) => c.toUpperCase())}.` : "Its mesh was clean: nothing to fix."];
-  if (r.trianglesBefore !== r.trianglesAfter) lines.push(`${r.trianglesBefore.toLocaleString("en-US")} triangles became ${r.trianglesAfter.toLocaleString("en-US")}.`);
+  if (levels) {
+    const before = levelTriangles(levels.before), after = levelTriangles(levels.after);
+    const lods = [...after.keys()];
+    const list = (m: Map<number, number>) => lods.map((l) => (m.get(l) ?? 0).toLocaleString("en-US")).join(" / ");
+    if (lods.some((l) => before.get(l) !== after.get(l))) {
+      // A farther level can come out heavier: it is made again, keeping to the texture's charts, which a prop
+      // prepared before 2026-11-14 didn't (testing.md, "F3b: Fix Mesh", run 2).
+      lines.push(`Triangles per level of detail (${lods.join(" / ")}): ${list(before)} before, ${list(after)} now.`);
+    }
+  } else if (r.trianglesBefore !== r.trianglesAfter) lines.push(`${r.trianglesBefore.toLocaleString("en-US")} triangles became ${r.trianglesAfter.toLocaleString("en-US")}.`);
   return lines;
 }
 
@@ -558,7 +577,7 @@ export async function fixMesh(folder: string, opts: { version: string; blender?:
   }
   // Its size notes as they were (prepare's own says "as asked").
   if (scaled && !old.sizeUnknown) prepared.notes = [...prepared.notes.filter((n) => !/^Scaled to /.test(n)), ...old.notes.filter((n) => /^Scaled to /.test(n))];
-  const said = describeFix(report);
+  const said = describeFix(report, { before: old, after: prepared });
   prepared.notes = [...prepared.notes, `Mesh fixed: ${said.join(" ")}`];
   fs.writeFileSync(path.join(raw, "prepared.json"), JSON.stringify(prepared, null, 2));
   const notes = await keepPaintedGlow(folder, old.glow.filter((g) => g.painted));

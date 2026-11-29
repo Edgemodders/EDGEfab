@@ -134,6 +134,12 @@ check("the 3 turned squares (6 triangles) turned back, and no more", r.flipped =
 check("the hole filled, and only it", r.holes === 1, `${r.holes}`);
 check("the speck dropped, and only it", r.loose === 1 && r.looseFaces === 1, `${r.loose} (${r.looseFaces} faces)`);
 check("the ripples flattened, by at most their 3 mm", r.flattened >= 1 && r.largestMove > 0.0015 && r.largestMove <= 0.0035, `${r.flattened} areas, ${r.moved} vertices, largest ${(r.largestMove * 1000).toFixed(2)} mm`);
+{
+  // The message counts the game model's triangles per level of detail, as the Desk shows them (EDGEweb's run 2).
+  const per = (p) => [1, 2, 4].map((l) => p.submeshes.filter((s) => s.lod === l).reduce((n, s) => n + s.triangles, 0).toLocaleString("en-US")).join(" / ");
+  const line = `Triangles per level of detail (1 / 2 / 4): ${per(made.prepared)} before, ${per(fixed.prepared)} now.`;
+  check("the message counts triangles per level of detail, before and now", fixed.said.includes(line), fixed.said.at(-1));
+}
 
 const g = await new NodeIO().read(path.join(raw, "fixed.glb"));
 const positions = (name) => {
