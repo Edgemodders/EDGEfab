@@ -544,7 +544,13 @@ export async function prepareModel(input: string, outDir: string, name: string, 
     const missing = ["POSITION", "NORMAL", "TEXCOORD_0", "TANGENT"].filter((a) => !p.getAttribute(a));
     if (missing.length) throw new PrepareError(`${s.name} lacks ${missing.join(", ")} after preparing (an EDGEfab bug: please report it).`);
     s.attributes = p.listSemantics();
-    if (s.vertices > MaxSubmeshVertices) throw new PrepareError(`${s.name} has ${s.vertices} vertices after tangents; the game takes ${MaxSubmeshVertices}.`);
+    if (s.vertices > MaxSubmeshVertices) {
+      // Simplified under the limit above, but its UV seams and tangents split vertices again (F3d's check: a body
+      // subdivided five times came to 99,946). In plain words, with the part's name.
+      const part = parts?.find((x) => x.material === s.material)?.name;
+      const which = part ? `Part ${part}` : `Part ${Number(/submesh_(\d+)/.exec(s.name)?.[1] ?? 0) + 1}`;
+      throw new PrepareError(`${which} is too detailed for the game: ${s.vertices.toLocaleString("en-US")} vertices, and the game takes ${MaxSubmeshVertices.toLocaleString("en-US")} per part. Make it lighter (a lower subdivision level, or Blender's Decimate modifier) and try again.`);
+    }
   }
   const glb = path.join(outDir, `${name}.glb`);
   await io.write(glb, doc);

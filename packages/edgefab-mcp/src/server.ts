@@ -21,7 +21,7 @@ import {
   addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
-  describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, openInBlender, takeEdit, undoEdit, type EditSession,
+  describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -268,14 +268,20 @@ server.registerTool(
       "named by the part, with its materials and textures, at its real size, its front on Blender's front view (-Y). Each save of that " +
       "Blender file comes back as the prop's new shape: prepared again (levels of detail, back faces, facing), its objects' names as its " +
       "parts (a new object with its own material is a new part), the painted glow put back. Actions: 'open' opens Blender on the user's " +
-      "screen for them to edit by hand, and takes each save while this server runs; 'files' answers the GLB to start from (`start`) and " +
-      "the prop's Blender file, for an assistant driving Blender through a Blender MCP server; 'take' takes a model file back as the " +
-      "prop's shape (a .glb, .gltf, .blend, .fbx or .obj, such as the one an assistant exported from Blender); 'undo' puts the prop back " +
-      "as it was before its first edit and removes the Blender file. A part without UVs is refused, and the prop stays as it was. Needs " +
-      "Blender (not for 'files' or 'undo'). A prop already added to a project needs fab_add again, which keeps the materials of parts that didn't change.",
+      "screen and takes each save while this server runs; 'last' answers the last save from that window (taken or refused, what changed, " +
+      "EDGEfab's checks); 'files' answers the GLB to start from (`start`) and the prop's Blender file; 'take' takes a model file back as the " +
+      "prop's shape (a .glb, .gltf, .blend, .fbx or .obj); 'undo' puts the prop back as it was before its first edit and removes the " +
+      "Blender file. A part without UVs is refused, and the prop stays as it was. Checks after each save (taken all the same): a part that " +
+      "doesn't touch the rest, many more triangles, a big change of size. " +
+      "With a Blender MCP server (its tools run Python in Blender, such as execute_blender_code): 'open', then in that Blender check " +
+      "bpy.data.filepath is the `blend` answered (another Blender can hold the MCP server's port: if so, ask the user to close it), change " +
+      "the objects (a part is the objects sharing a material, named by the first: a new part needs its own material, and UVs; metres; " +
+      "the front facing -Y), save with " +
+      "bpy.ops.wm.save_mainfile(), then 'last' (a few seconds later: `waiting` while it is being taken). Needs Blender (not for 'files', " +
+      "'last' or 'undo'). A prop already added to a project needs fab_add again, which keeps the materials of parts that didn't change.",
     inputSchema: {
       prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
-      action: z.enum(["open", "files", "take", "undo"]).describe("open: Blender on the user's screen; files: where to start from; take: a model file back as its shape; undo: back as it was."),
+      action: z.enum(["open", "last", "files", "take", "undo"]).describe("open: Blender on the user's screen; last: the last save from it; files: where to start from; take: a model file back as its shape; undo: back as it was."),
       file: z.string().optional().describe("For 'take': the model file to take, an absolute path."),
       fresh: z.boolean().default(false).describe("For 'open' and 'files': start the Blender file again from the prop as it is now, replacing the old one (its edits are lost)."),
     },
@@ -305,7 +311,20 @@ server.registerTool(
         if (!file) throw new Error("'take' needs `file`: the model to take back as the prop's shape.");
         const r = await takeEdit(folder, path.resolve(file), { version: __VERSION__, blender: needsBlender(file) ? await blender() : undefined });
         const lods = (lod: number) => r.prepared.submeshes.filter((s) => s.lod === lod).reduce((a, s) => a + s.triangles, 0);
-        return text({ taken: r.said, parts: r.parts, notes: r.notes, size: r.prepared.size, triangles: { lod1: lods(1), lod2: lods(2), lod4: lods(4) }, view: r.prepared.view, undo: "fab_edit with action 'undo'" });
+        return text({ taken: r.said, parts: r.parts, notes: r.notes, checks: r.checks, size: r.prepared.size, triangles: { lod1: lods(1), lod2: lods(2), lod4: lods(4) }, view: r.prepared.view, undo: "fab_edit with action 'undo'" });
+      }
+      if (action === "last") {
+        const l = lastEdit(folder);
+        const state = editState(folder);
+        const openHere = editing.has(folder.toLowerCase());
+        if (!l) return text({ none: true, open: openHere, blend: state.blend, note: "No save from Blender's window yet." });
+        return text({
+          ...l,
+          open: openHere,
+          blend: state.blend,
+          ...(l.taken ? { undo: "fab_edit with action 'undo'" } : l.said.length ? { note: "Refused: the prop is as it was. Change it in Blender and save again." } : {}),
+          ...(l.waiting ? { note: openHere ? "Blender saved after this: that save is being taken. Ask again in a few seconds." : "Blender saved after this, and this server isn't watching that Blender (the user's VS Code may be: ask again in a few seconds). If it stays waiting, nothing is watching: close that Blender and use 'open'." } : {}),
+        });
       }
       // open
       const open = editing.get(folder.toLowerCase());
@@ -333,7 +352,8 @@ server.registerTool(
         open: true, blend: s.blend, started: s.started,
         ...(s.stale ? { warning: "The prop changed since its Blender file was last saved, and the file opened as it was left: its next save replaces those changes. fab_edit with fresh: true starts again from the prop." } : {}),
         saves: before.record?.saves ?? 0,
-        next: "Tell the user Blender is opening the prop: change it there and save (Ctrl+S); each save comes back to the Desk (fab_desk shows it).",
+        next: "Tell the user Blender is opening the prop: change it there and save (Ctrl+S); each save comes back to the Desk (fab_desk shows it). " +
+          "With a Blender MCP server: once Blender is up, check bpy.data.filepath is `blend`, change it, save with bpy.ops.wm.save_mainfile(), then fab_edit 'last'.",
       });
     } catch (e) {
       return failure(e);

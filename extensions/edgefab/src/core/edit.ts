@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { NodeIO, type Primitive } from "@gltf-transform/core";
+import { NodeIO, getBounds, type Primitive } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { compactPrimitive, prune } from "@gltf-transform/functions";
 import { BlenderError, ExportPython, blenderToGlb, describeReport, findBlender, needsBlender, type BlenderReport } from "./blender";
@@ -44,10 +44,13 @@ export const EditFiles = {
   record: "edit.json",
   /** The model before the first save, for Undo Blender Edits. */
   before: "before_edit",
+  /** The last save from Blender's window: taken (what EDGEfab said and checked) or refused (why). For an assistant
+   *  that changed the prop through a Blender MCP server and can't see VS Code's message (F3d). */
+  last: "edit_last.json",
 } as const;
 
 /** Files of an edit that stay out of the Library (the Library keeps the Blender file and the edited model). */
-export const EditScratch = [EditFiles.before, EditFiles.start, EditFiles.saved, EditFiles.report, "edit.blend1"];
+export const EditScratch = [EditFiles.before, EditFiles.start, EditFiles.saved, EditFiles.report, EditFiles.last, "edit.blend1"];
 
 export interface EditRecord {
   /** When this Blender file was started from the prop. */
@@ -72,7 +75,22 @@ export interface EditResult {
   /** Saves taken from Blender since the first one (the Desk's count). */
   saves: number;
   parts: { now: string[]; added: string[]; gone: string[] };
+  /** What may be wrong with the new shape, in plain sentences (checkEdit): taken all the same, for the modder or the
+   *  assistant to look at. */
+  checks: string[];
   report?: BlenderReport;
+}
+
+/** The last save from Blender's window, taken or refused (EditFiles.last). */
+export interface LastEdit {
+  date: string;
+  taken: boolean;
+  /** Taken: what changed. Refused: why, and that the prop is as it was. */
+  said: string[];
+  notes: string[];
+  checks: string[];
+  parts?: { now: string[]; added: string[]; gone: string[] };
+  saves?: number;
 }
 
 export class EditError extends Error {}
@@ -219,6 +237,90 @@ export async function editFiles(folder: string, opts: { fresh?: boolean } = {}):
   return { folder, name, raw, blend, start: file(EditFiles.start), saved: file(EditFiles.saved), report: file(EditFiles.report), stale, started };
 }
 
+type Box = { min: number[]; max: number[] };
+
+/** Each part's box at full detail (level 1), from the prepared game model: its submesh_NN_LOD_1 nodes, by material. */
+async function partBoxes(p: PrepareResult): Promise<Map<string, Box>> {
+  const boxes = new Map<string, Box>();
+  if (!p.parts?.length || !fs.existsSync(p.glb)) return boxes;
+  const partOf = new Map(p.parts.map((x) => [x.material, x.name]));
+  const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(p.glb);
+  for (const node of doc.getRoot().listNodes()) {
+    if (!node.getMesh() || !/_LOD_1$/.test(node.getName())) continue;
+    const material = node.getMesh()!.listPrimitives()[0]?.getMaterial()?.getName();
+    const part = material ? partOf.get(material) : undefined;
+    if (!part) continue;
+    const b = getBounds(node);
+    const had = boxes.get(part);
+    boxes.set(part, had ? { min: had.min.map((v, i) => Math.min(v, b.min[i])), max: had.max.map((v, i) => Math.max(v, b.max[i])) } : { min: [...b.min], max: [...b.max] });
+  }
+  return boxes;
+}
+
+/** How far apart two boxes are (0 when they touch or overlap). */
+const gapOf = (a: Box, b: Box) => Math.hypot(...[0, 1, 2].map((i) => Math.max(0, a.min[i] - b.max[i], b.min[i] - a.max[i])));
+
+/** Each part's gap to the nearest other part, and that part. */
+function gaps(boxes: Map<string, Box>): Map<string, { gap: number; nearest: string }> {
+  const out = new Map<string, { gap: number; nearest: string }>();
+  for (const [name, box] of boxes) {
+    let best = { gap: Infinity, nearest: "" };
+    for (const [other, b] of boxes) if (other !== name) {
+      const g = gapOf(box, b);
+      if (g < best.gap) best = { gap: g, nearest: other };
+    }
+    if (best.nearest) out.set(name, best);
+  }
+  return out;
+}
+
+const fullDetail = (p: PrepareResult) => p.submeshes.filter((s) => s.lod === 1).reduce((a, s) => a + s.triangles, 0);
+const cm = (m: number) => (m < 1 ? `${Math.round(m * 100)} cm` : `${m.toFixed(2)} m`);
+
+/**
+ * What may be wrong with a prop's new shape, in plain sentences, from the prepared model before and after (F3d: an
+ * assistant changing a prop through a Blender MCP server can't see it as the modder does, so EDGEfab looks for the
+ * usual slips). Nothing here refuses the save: prepare already refuses what the game can't take (a part without UVs).
+ * - A part that doesn't touch the rest, when it is new or touched it before: a handle that ended up beside the prop.
+ * - Much heavier: over three times the triangles at full detail and over 50,000 (a subdivision left on).
+ * - Much bigger or smaller: under 0.8 or over 1.25 times as tall (a size slip in metres and centimetres).
+ */
+export async function checkEdit(old: PrepareResult, now: PrepareResult, boxesBefore?: Map<string, Box>): Promise<string[]> {
+  const checks: string[] = [];
+  const before = gaps(boxesBefore ?? (await partBoxes(old).catch(() => new Map<string, Box>())));
+  const after = gaps(await partBoxes(now).catch(() => new Map<string, Box>()));
+  const apart = Math.max(0.01, 0.01 * now.size.height);
+  for (const [part, g] of after) {
+    if (g.gap <= apart) continue;
+    const was = before.get(part);
+    if (was && was.gap > apart) continue; // apart before too: meant so
+    checks.push(`${part} doesn't touch the rest: it is ${cm(g.gap)} from ${g.nearest}. If it should be attached, move it in Blender and save again.`);
+  }
+  const t0 = fullDetail(old), t1 = fullDetail(now);
+  if (t0 && t1 > 3 * t0 && t1 > 50_000) checks.push(`It has ${(t1 / t0).toFixed(1)} times the triangles it had at full detail (${t0.toLocaleString("en-US")} to ${t1.toLocaleString("en-US")}): check nothing was subdivided by mistake.`);
+  const ratio = now.size.height / old.size.height;
+  if (ratio > 1.25 || ratio < 0.8) checks.push(`It is ${now.size.height.toFixed(2)} m tall now, ${ratio.toFixed(2)} times what it was (${old.size.height.toFixed(2)} m): check the size is meant (Blender works in metres).`);
+  return checks;
+}
+
+/** The last save from Blender's window, taken or refused, as an assistant asks for it (fab_edit 'last'). `waiting`:
+ *  Blender saved after it, and that save is still being taken (or nothing is watching that Blender). */
+export function lastEdit(folder: string): (LastEdit & { waiting: boolean }) | undefined {
+  const { raw } = itemOf(folder);
+  const last = readJson<LastEdit>(path.join(raw, EditFiles.last));
+  const saved = path.join(raw, EditFiles.saved);
+  const savedAt = fs.existsSync(saved) ? fs.statSync(saved).mtimeMs : 0;
+  if (!last) return savedAt ? { date: new Date(savedAt).toISOString(), taken: false, said: [], notes: [], checks: [], waiting: true } : undefined;
+  return { ...last, waiting: savedAt > Date.parse(last.date) };
+}
+
+/** Records a save from Blender's window that wasn't taken: why, and that the prop is as it was. */
+export function recordRefused(folder: string, message: string): void {
+  const { raw } = itemOf(folder);
+  const last: LastEdit = { date: new Date().toISOString(), taken: false, said: [message], notes: [], checks: [] };
+  fs.writeFileSync(path.join(raw, EditFiles.last), JSON.stringify(last, null, 2));
+}
+
 /** The prepared files moved from `from` into `raw` (prepare wrote them beside each other), their record pointing there. */
 function moveIn(from: string, raw: string): void {
   for (const f of fs.readdirSync(from)) {
@@ -241,6 +343,8 @@ export async function takeEdit(folder: string, file: string, opts: { version: st
   if (!old) throw new EditError(`${name} isn't a model yet: make it first.`);
   if (!fs.existsSync(file)) throw new EditError(`There is no file at ${file}.`);
   const p = (f: string) => path.join(raw, f);
+  // Where each part sat, read before the new model's files take the old ones' place (for checkEdit).
+  const boxesBefore = await partBoxes(old).catch(() => new Map<string, Box>());
 
   // A .blend, .fbx or .obj through Blender first, as Import a Model does.
   let glb = file;
@@ -328,11 +432,14 @@ export async function takeEdit(folder: string, file: string, opts: { version: st
     const levels = describeLevels(old, now);
     if (levels) said.push(levels);
     if (report) said.push(...describeReport(report).slice(1));
+    const checks = await checkEdit(old, now, boxesBefore);
 
     const next: EditRecord = { started: record?.started ?? new Date().toISOString(), date: new Date().toISOString(), saves: (record?.saves ?? 0) + 1, shape: shapeOf(now), ...(report?.blender ? { blender: report.blender } : {}) };
     fs.writeFileSync(p(EditFiles.record), JSON.stringify(next, null, 2));
-    addHistory(folder, `Edited in ${blender}: ${said.join(" ")}`, opts.version);
-    return { folder, name, said, prepared: now, notes, saves: next.saves, parts: { now: parts, added, gone }, ...(report ? { report } : {}) };
+    const last: LastEdit = { date: new Date().toISOString(), taken: true, said, notes, checks, parts: { now: parts, added, gone }, saves: next.saves };
+    fs.writeFileSync(p(EditFiles.last), JSON.stringify(last, null, 2));
+    addHistory(folder, `Edited in ${blender}: ${said.join(" ")}${checks.length ? ` Check: ${checks.join(" ")}` : ""}`, opts.version);
+    return { folder, name, said, prepared: now, notes, saves: next.saves, parts: { now: parts, added, gone }, checks, ...(report ? { report } : {}) };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -348,7 +455,7 @@ export async function undoEdit(folder: string, opts: { version: string }): Promi
   if (!fs.existsSync(path.join(before, "prepared.json"))) throw new EditError(`${name} hasn't been edited in Blender, so there is nothing to undo.`);
   const now = readPrepared(raw);
   for (const f of now ? preparedFiles(raw, now) : []) fs.rmSync(f, { force: true });
-  for (const f of [EditFiles.edited, EditFiles.blend, "edit.blend1", EditFiles.record, EditFiles.start, EditFiles.saved, EditFiles.report, "fixed.glb", "fix.json"]) fs.rmSync(path.join(raw, f), { force: true });
+  for (const f of [EditFiles.edited, EditFiles.blend, "edit.blend1", EditFiles.record, EditFiles.start, EditFiles.saved, EditFiles.report, EditFiles.last, "fixed.glb", "fix.json"]) fs.rmSync(path.join(raw, f), { force: true });
   fs.rmSync(path.join(raw, BeforeFix), { recursive: true, force: true });
   for (const f of fs.readdirSync(before)) fs.renameSync(path.join(before, f), path.join(raw, f));
   fs.rmSync(before, { recursive: true, force: true });
@@ -450,6 +557,14 @@ export async function openInBlender(
   let watching = true;
   let busy = false;
   let again = false;
+  // A refused save is recorded for fab_edit 'last' too: an assistant driving this Blender can't see the message.
+  const refused = (m: string) => {
+    try {
+      recordRefused(folder, m);
+    } catch {
+      // the item was moved or deleted meanwhile: nothing to record into
+    }
+  };
   const take = async (): Promise<void> => {
     if (busy) {
       again = true;
@@ -463,7 +578,9 @@ export async function openInBlender(
         try {
           opts.onTaken?.(await takeEdit(folder, files.saved, { version: opts.version, blender, report }));
         } catch (e) {
-          opts.onFailed?.(e instanceof Error ? e.message : String(e));
+          const m = e instanceof Error ? e.message : String(e);
+          refused(m);
+          opts.onFailed?.(m);
         }
       } while (again && watching);
     } finally {
@@ -481,7 +598,11 @@ export async function openInBlender(
       opts.log?.(said);
       if (!watching) continue;
       if (said.startsWith("EDGEfab: saved ")) void take();
-      else if (said.startsWith("EDGEfab: not saved: ")) opts.onFailed?.(`Blender couldn't export your save: ${said.slice("EDGEfab: not saved: ".length)}`);
+      else if (said.startsWith("EDGEfab: not saved: ")) {
+        const m = `Blender couldn't export your save: ${said.slice("EDGEfab: not saved: ".length)} The prop is as it was.`;
+        refused(m);
+        opts.onFailed?.(m);
+      }
     }
   };
   child.stdout?.on("data", relay);

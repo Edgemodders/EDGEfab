@@ -263,6 +263,8 @@ if (real) {
   const turned = (n) => n.filter((x) => x.startsWith("Turned "));
   const scaledTo = (n) => n.filter((x) => x.startsWith("Scaled to "));
   check("its notes keep where it came from (its facing turn and size)", turned(took.prepared.notes).join() === turned(was.notes).join() && scaledTo(took.prepared.notes).join() === scaledTo(was.notes).join(), [...turned(took.prepared.notes), ...scaledTo(took.prepared.notes)].join(" ") || "none");
+  // F3d's checks after a save: nothing to say about a prop that came back as it was (parts apart before stay unsaid).
+  check("EDGEfab's checks after the save find nothing", took.checks.length === 0, took.checks.join(" "));
   const tris = took.prepared.submeshes.filter((x) => x.lod === 1).reduce((n, x) => n + x.triangles, 0);
   check("level of detail 1 within 2% of its triangles (back faces again)", Math.abs(tris - lod1) <= lod1 * 0.02, `${lod1.toLocaleString("en-US")} → ${tris.toLocaleString("en-US")}`);
   let samePixels = 0, colors = 0;

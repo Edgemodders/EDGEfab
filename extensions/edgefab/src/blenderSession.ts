@@ -62,11 +62,13 @@ export async function editInBlender(entry: DeskEntry, hooks: SessionHooks): Prom
     watching.saves++;
     hooks.log(`Edit in Blender, ${entry.title}: ${r.said.join(" ")}`);
     for (const n of r.notes) hooks.log(`  Note: ${n}`);
+    for (const c of r.checks) hooks.log(`  Check: ${c}`);
     hooks.refresh();
     // The Desk's count (every save since the first), so the two agree when Blender was opened more than once.
     status.text = `$(edit) Blender: ${entry.title}, ${r.saves} save${r.saves === 1 ? "" : "s"}`;
-    const pick = await (r.notes.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
-      `EDGEfab took ${entry.title}'s save from Blender: ${r.said.join(" ")}${r.notes.length ? ` ${r.notes.join(" ")}` : ""} If it's in a project already, Add to Project again to carry it over.`,
+    const also = [...r.notes, ...r.checks];
+    const pick = await (also.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
+      `EDGEfab took ${entry.title}'s save from Blender: ${r.said.join(" ")}${also.length ? ` ${also.join(" ")}` : ""} If it's in a project already, Add to Project again to carry it over.`,
       "Open in 3D",
     );
     if (pick === "Open in 3D") await hooks.openIn3D(r.prepared.view);

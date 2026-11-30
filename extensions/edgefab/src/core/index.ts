@@ -13,8 +13,8 @@ export {
 export { blenderToGlb, describeReport, findBlender, needsBlender, BlenderError, BlenderExtensions, ModelExtensions, type BlenderReport } from "./blender";
 export { blenderFix, describeFix, fixMesh, fixState, undoFix, DefaultFixAngle, FixError, type FixRecord, type FixReport, type FixResult } from "./fix";
 export {
-  blenderEditArgs, editFiles, editState, openInBlender, takeEdit, undoEdit, writeEditScript, EditError, EditFiles, EditScript,
-  type EditRecord, type EditResult, type EditSession,
+  blenderEditArgs, checkEdit, editFiles, editState, lastEdit, openInBlender, recordRefused, takeEdit, undoEdit, writeEditScript, EditError, EditFiles, EditScript,
+  type EditRecord, type EditResult, type EditSession, type LastEdit,
 } from "./edit";
 export { drawPicture, makeModel, renameItem, setSize, type AssetRecord, type FromPictureRequest, type MadeModel, type MakeRequest } from "./make";
 export {
