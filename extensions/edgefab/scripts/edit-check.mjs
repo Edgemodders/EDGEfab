@@ -154,7 +154,7 @@ check("still facing forward (the marker at glTF -Z)", markerNow.hi[2] < 0, `z ${
 }
 check("the handle's material made", took1.prepared.materials.includes(`${name}_handle`), took1.prepared.materials.join(", "));
 check("the edited model kept as the source, the model before for Undo", fs.existsSync(path.join(raw, "edited.glb")) && fs.existsSync(path.join(raw, "before_edit", "prepared.json")));
-check("the record counts the save", core.editState(item).record?.saves === 1 && core.editState(item).edited);
+check("the record counts the save", core.editState(item).record?.saves === 1 && core.editState(item).edited && took1.saves === 1);
 check("the history says so", JSON.parse(fs.readFileSync(path.join(item, "asset.json"), "utf8")).history.at(-1).did.startsWith("Edited in Blender"));
 
 // 3. The same Blender file again: it opens as left; the handle deleted, Blender's own Cube with a new Material
@@ -259,6 +259,10 @@ if (real) {
   check("every part where it was (within 2 mm)", worst < 0.002, mm(worst));
   const painted = was.glow.filter((g) => g.painted).map((g) => `${g.material}:${g.strength}`).sort().join(",");
   check("its painted glow kept", took.prepared.glow.filter((g) => g.painted).map((g) => `${g.material}:${g.strength}`).sort().join(",") === painted, painted);
+  // EDGEweb's run, 2026-11-29: the notes said "Turned half round" and lost the size it was scaled to.
+  const turned = (n) => n.filter((x) => x.startsWith("Turned "));
+  const scaledTo = (n) => n.filter((x) => x.startsWith("Scaled to "));
+  check("its notes keep where it came from (its facing turn and size)", turned(took.prepared.notes).join() === turned(was.notes).join() && scaledTo(took.prepared.notes).join() === scaledTo(was.notes).join(), [...turned(took.prepared.notes), ...scaledTo(took.prepared.notes)].join(" ") || "none");
   const tris = took.prepared.submeshes.filter((x) => x.lod === 1).reduce((n, x) => n + x.triangles, 0);
   check("level of detail 1 within 2% of its triangles (back faces again)", Math.abs(tris - lod1) <= lod1 * 0.02, `${lod1.toLocaleString("en-US")} → ${tris.toLocaleString("en-US")}`);
   let samePixels = 0, colors = 0;

@@ -69,6 +69,8 @@ export interface EditResult {
   prepared: PrepareResult;
   /** Things to know: glow that couldn't be kept, a fix that is gone. */
   notes: string[];
+  /** Saves taken from Blender since the first one (the Desk's count). */
+  saves: number;
   parts: { now: string[]; added: string[]; gone: string[] };
   report?: BlenderReport;
 }
@@ -295,6 +297,12 @@ export async function takeEdit(folder: string, file: string, opts: { version: st
     if (prepared.view) prepared.view = here(prepared.view);
     prepared.textures = prepared.textures.map((t) => ({ ...t, file: here(t.file) }));
     prepared.glow = prepared.glow.map((g) => (g.texture ? { ...g, texture: here(g.texture) } : g));
+    // Where the prop came from stays in its notes: the half turn this prepare made only undoes the start GLB's
+    // (EDGEfab's own round trip), and the size it was scaled to holds while Blender kept it.
+    const facing = (n: string) => n.startsWith("Turned ");
+    const scaled = (n: string) => n.startsWith("Scaled to ");
+    const sameSize = Math.abs(prepared.size.height - old.size.height) <= 0.01 * old.size.height;
+    prepared.notes = [...(old.notes ?? []).filter(facing), ...(sameSize ? (old.notes ?? []).filter(scaled) : []), ...prepared.notes.filter((n) => !facing(n))];
     if (old.sizeUnknown) {
       prepared.sizeUnknown = true;
       prepared.notes = [...prepared.notes, "It has no real size yet (Tripo gives none for models in parts): set its size before adding it to a project."];
@@ -324,7 +332,7 @@ export async function takeEdit(folder: string, file: string, opts: { version: st
     const next: EditRecord = { started: record?.started ?? new Date().toISOString(), date: new Date().toISOString(), saves: (record?.saves ?? 0) + 1, shape: shapeOf(now), ...(report?.blender ? { blender: report.blender } : {}) };
     fs.writeFileSync(p(EditFiles.record), JSON.stringify(next, null, 2));
     addHistory(folder, `Edited in ${blender}: ${said.join(" ")}`, opts.version);
-    return { folder, name, said, prepared: now, notes, parts: { now: parts, added, gone }, ...(report ? { report } : {}) };
+    return { folder, name, said, prepared: now, notes, saves: next.saves, parts: { now: parts, added, gone }, ...(report ? { report } : {}) };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
