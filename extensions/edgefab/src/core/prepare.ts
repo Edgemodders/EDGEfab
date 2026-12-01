@@ -490,8 +490,10 @@ export async function prepareModel(input: string, outDir: string, name: string, 
       for (let i = 0; i < 6 && vertexCount(prim) > budget; i++) {
         simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: (budget * 0.95) / vertexCount(prim), error: 1 });
       }
-      if (vertexCount(prim) > budget) throw new PrepareError(`Part ${index + 1} has too many vertices for the game (over ${MaxSubmeshVertices}) even simplified. Reduce it in a 3D tool, or ask Tripo for fewer faces.`);
-      notes.push(`Part ${index + 1} was simplified from ${before} to ${triangleCount(prim)} triangles to stay under the game's ${MaxSubmeshVertices} vertices per part.`);
+      const n = (x: number) => x.toLocaleString("en-US");
+      const which = parts?.find((x) => x.material === material)?.name ?? `${index + 1}`;
+      if (vertexCount(prim) > budget) throw new PrepareError(`Part ${which} has too many vertices for the game (over ${n(MaxSubmeshVertices)}) even simplified. Reduce it in a 3D tool, or ask Tripo for fewer faces.`);
+      notes.push(`Part ${which} was simplified from ${n(before)} to ${n(triangleCount(prim))} triangles to stay under the game's ${n(MaxSubmeshVertices)} vertices per part.`);
     }
     // Each level is made from the one before, so a farther level is never heavier; every level keeps to the texels
     // the original covers.

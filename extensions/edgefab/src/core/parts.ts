@@ -212,7 +212,7 @@ function groupPieces(pieces: Piece[]): Group[] {
 
 /** Plain names: the largest is the body; see-through parts are glass; small pieces together inside the body are
  *  "inside"; the rest by where they are (glTF's axes after the turn: front -Z, up +Y, the prop's right +X). */
-function nameGroups(pieces: Piece[], groups: Group[]): string[] {
+function nameGroups(pieces: Piece[], groups: Group[], beside = false): string[] {
   const all = pieces.map((p) => p.box).reduce(union);
   const centre = [0, 1, 2].map((i) => (all.min[i] + all.max[i]) / 2);
   const half = [0, 1, 2].map((i) => Math.max(1e-6, (all.max[i] - all.min[i]) / 2));
@@ -231,7 +231,12 @@ function nameGroups(pieces: Piece[], groups: Group[]): string[] {
     // Small pieces spread over much of the body (trims, panels, feet on several sides): its details.
     if (g.cluster && [0, 1, 2].filter((k) => box.max[k] - box.min[k] > 0.5 * (bodyBox.max[k] - bodyBox.min[k])).length >= 2) return "details";
     const d = c.map((v, k) => (v - centre[k]) / half[k]);
-    const axis = [0, 1, 2].reduce((a, k) => (Math.abs(d[k]) > Math.abs(d[a]) ? k : a), 0);
+    // A modder's new piece among named ones (beside): when it lies wholly off the rest of the prop on some axes, it
+    // is named by that side, so a box set on the floor to the right of a tall prop is "right", not "base".
+    const others = beside ? groups.filter((_, j) => j !== i).map((o) => boxOf(pieces, o.members)) : [];
+    const rest = others.length ? others.reduce(union) : undefined;
+    const off = rest ? [0, 1, 2].filter((k) => box.min[k] >= rest.max[k] || box.max[k] <= rest.min[k]) : [];
+    const axis = (off.length ? off : [0, 1, 2]).reduce((a, k) => (Math.abs(d[k]) > Math.abs(d[a]) ? k : a));
     if (Math.abs(d[axis]) < 0.25) return "middle";
     return axis === 1 ? (d[1] > 0 ? "top" : "base") : axis === 2 ? (d[2] < 0 ? "front" : "back") : d[0] > 0 ? "right" : "left";
   });
@@ -444,7 +449,7 @@ export function groupParts(doc: Document, notes: string[], opts: { nameFew?: boo
   // Largest first, so the largest of parts named alike gets the plain name (top, then top_2...).
   const groups = (own ?? (few ? pieces.map((p, i): Group => ({ members: [i], cluster: false, kind: p.kind })) : groupPieces(pieces))).sort((a, b) => areaOf(pieces, b.members) - areaOf(pieces, a.members));
   // Own names, and where a part has none, a name by where it sits.
-  const placed = !own || groups.some((g) => !g.name) ? nameGroups(pieces, groups) : [];
+  const placed = !own || groups.some((g) => !g.name) ? nameGroups(pieces, groups, !!own) : [];
   // (nameGroups numbers its names among every part; here only the unnamed ones take them, so the numbers go first.)
   const names = own ? unique(groups.map((g, i) => g.name || placed[i].replace(/_\d+$/, ""))) : placed;
   const unnamed = own ? names.filter((_, i) => !groups[i].name) : [];
