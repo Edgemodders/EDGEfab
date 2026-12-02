@@ -16,7 +16,7 @@ import * as path from "node:path";
 import { Document, NodeIO, type Mesh, type Node, type Primitive, type Texture } from "@gltf-transform/core";
 import { quiet } from "./quiet";
 import { ALL_EXTENSIONS, type EmissiveStrength } from "@gltf-transform/extensions";
-import { clearNodeTransform, cloneDocument, compactPrimitive, flatten, getBounds, normals, prune, simplifyPrimitive, tangents, unweld, weld } from "@gltf-transform/functions";
+import { clearNodeTransform, cloneDocument, compactPrimitive, flatten, getBounds, prune, simplifyPrimitive, tangents, unweld, weld } from "@gltf-transform/functions";
 // meshoptimizer is an ES module and this package is CommonJS: esbuild bundles it either way, and TypeScript
 // only objects to the module kind.
 // @ts-expect-error TS1479
@@ -152,6 +152,105 @@ function cloneDeep(doc: Document, prim: Primitive): Primitive {
   const indices = copy.getIndices();
   if (indices) copy.setIndices(indices.clone().setArray(indices.getArray()!.slice()));
   return copy;
+}
+
+/** Where normals made for a model without them turn sharp: Blender's Auto Smooth default. */
+const SharpAngle = 30;
+
+/**
+ * Normals for an unwelded triangle list without them, as Blender's Auto Smooth makes them: an edge whose two
+ * triangles turn more than `degrees` is sharp; the triangles around a point joined by smooth edges are one fan, and
+ * every corner of a fan takes the same normal, the fan's area-weighted sum. So curved surfaces come out smooth, a
+ * box's edges stay sharp, and the corners of a fan are identical, which weld joins.
+ */
+function smoothNormals(doc: Document, prim: Primitive, degrees: number): void {
+  const pos = prim.getAttribute("POSITION");
+  if (!pos || prim.getMode() !== 4 || prim.getIndices()) return;
+  const count = pos.getCount();
+  const tris = Math.floor(count / 3);
+  const p = new Float64Array(count * 3);
+  const v = [0, 0, 0];
+  for (let i = 0; i < count; i++) {
+    pos.getElement(i, v);
+    p.set(v, i * 3);
+  }
+  // Each corner's point, to the micrometre (copies of a point an exporter computed twice can differ in the last bits).
+  const ids = new Map<string, number>();
+  const id = new Uint32Array(tris * 3);
+  const um = (x: number) => Math.round(x * 1e6);
+  for (let i = 0; i < tris * 3; i++) {
+    const key = `${um(p[i * 3])},${um(p[i * 3 + 1])},${um(p[i * 3 + 2])}`;
+    let k = ids.get(key);
+    if (k === undefined) ids.set(key, (k = ids.size));
+    id[i] = k;
+  }
+  // Each triangle's normal, its length twice its area, and its direction.
+  const face = new Float64Array(tris * 3);
+  const unit = new Float64Array(tris * 3);
+  for (let t = 0; t < tris; t++) {
+    const a = t * 9;
+    const ux = p[a + 3] - p[a], uy = p[a + 4] - p[a + 1], uz = p[a + 5] - p[a + 2];
+    const wx = p[a + 6] - p[a], wy = p[a + 7] - p[a + 1], wz = p[a + 8] - p[a + 2];
+    const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx;
+    const len = Math.hypot(x, y, z);
+    // A sliver with two corners on one point has no real direction: it counts as no area.
+    const sliver = id[t * 3] === id[t * 3 + 1] || id[t * 3 + 1] === id[t * 3 + 2] || id[t * 3] === id[t * 3 + 2];
+    if (len > 0 && !sliver) {
+      face.set([x, y, z], t * 3);
+      unit.set([x / len, y / len, z / len], t * 3);
+    }
+  }
+  // Fans: corners at the same point joined across smooth edges (a triangle with no area joins whatever it touches).
+  const up = Uint32Array.from({ length: tris * 3 }, (_, i) => i);
+  const find = (i: number): number => {
+    while (up[i] !== i) i = up[i] = up[up[i]];
+    return i;
+  };
+  const join = (a: number, b: number) => {
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) up[Math.max(ra, rb)] = Math.min(ra, rb);
+  };
+  const limit = Math.cos((degrees * Math.PI) / 180);
+  const smooth = (s: number, t: number) => {
+    const d = unit[s * 3] * unit[t * 3] + unit[s * 3 + 1] * unit[t * 3 + 1] + unit[s * 3 + 2] * unit[t * 3 + 2];
+    const flat = (u: number) => unit[u * 3] === 0 && unit[u * 3 + 1] === 0 && unit[u * 3 + 2] === 0;
+    return d >= limit || flat(s) || flat(t);
+  };
+  const edges = new Map<string, number[]>(); // the corners at each end, in point order, per triangle
+  for (let t = 0; t < tris; t++) {
+    for (let k = 0; k < 3; k++) {
+      let a = t * 3 + k, b = t * 3 + ((k + 1) % 3);
+      if (id[a] === id[b]) continue;
+      if (id[a] > id[b]) [a, b] = [b, a];
+      const key = `${id[a]},${id[b]}`;
+      const list = edges.get(key);
+      if (!list) {
+        edges.set(key, [a, b]);
+        continue;
+      }
+      for (let j = 0; j < list.length; j += 2) {
+        if (!smooth(Math.floor(list[j] / 3), t)) continue;
+        join(list[j], a);
+        join(list[j + 1], b);
+      }
+      list.push(a, b);
+    }
+  }
+  const sum = new Float64Array(tris * 9);
+  for (let i = 0; i < tris * 3; i++) {
+    const r = find(i), t = Math.floor(i / 3);
+    sum[r * 3] += face[t * 3];
+    sum[r * 3 + 1] += face[t * 3 + 1];
+    sum[r * 3 + 2] += face[t * 3 + 2];
+  }
+  const out = new Float32Array(count * 3);
+  for (let i = 0; i < tris * 3; i++) {
+    const r = find(i);
+    const x = sum[r * 3], y = sum[r * 3 + 1], z = sum[r * 3 + 2];
+    const len = Math.hypot(x, y, z);
+    out.set(len > 0 ? [x / len, y / len, z / len] : [0, 1, 0], i * 3);
+  }
+  prim.setAttribute("NORMAL", doc.createAccessor().setType("VEC3").setArray(out).setBuffer(pos.getBuffer()));
 }
 
 /**
@@ -417,10 +516,13 @@ export async function prepareModel(input: string, outDir: string, name: string, 
   if (size.height > 50 || size.width > 50 || size.depth > 50) notes.push(`It is ${Math.round(Math.max(size.height, size.width, size.depth))} m across: check its scale (glTF is in metres).`);
   if (Math.max(size.height, size.width, size.depth) < 0.02) notes.push("It is under 2 cm across: check its scale (glTF is in metres).");
 
-  // normals() unwelds every mesh, even ones that have normals, so it runs only when a part lacks them.
+  // Smooth normals, sharp past 30° (glTF-Transform's normals() makes flat ones: every triangle its own three
+  // vertices, which weld can't join and the simplifier can't reduce, so a part over about 16,000 triangles was
+  // refused). The weld below joins what this unwelds.
   if (prims.some((p) => !p.getAttribute("NORMAL"))) {
-    await doc.transform(normals({ overwrite: false }));
-    notes.push("Normals were missing and were made.");
+    await doc.transform(unweld());
+    for (const p of prims) if (!p.getAttribute("NORMAL")) smoothNormals(doc, p, SharpAngle);
+    notes.push(`Normals were missing and were made: smooth, with edges sharper than ${SharpAngle}° kept sharp.`);
   }
   // Many pieces into a few named parts (Tripo's generate_parts).
   const parts = options.parts === false ? undefined : groupParts(doc, notes, { nameFew: byTripo });

@@ -25,6 +25,10 @@ With the rename, write the section's **Nexus summary** under its heading: an HTM
 - **Models from Blender, and GLBs from anywhere, are turned to face forward.** Their front (the side Blender's Front view shows, glTF's own front) used to land at the back of the game's object, so a placed prop showed its back. EDGEfab now turns them half round, and says so. A game mesh exported by WolvenKit or REDcode, also after an edit in Blender, already faces the game's way and is left as it is. Tripo's models are turned a quarter, as before.
 - **A part too detailed for the game is named, in plain words.** A model with a part over the game's 65,535 vertices used to be refused with `submesh_00_LOD_1 has 99946 vertices after tangents`. Now it says which part is too detailed, by how much, and how to make it lighter (a lower subdivision level, or Blender's Decimate modifier). The Desk's note on a part simplified to fit names the part too ("Part front was simplified from 150,216 to 69,238 triangles..."), where it said "Part 1" and wrote its numbers without separators.
 
+**Fixed**
+
+- **A model without normals comes out smooth, and a dense one is no longer refused.** For a GLB that carries no normals, EDGEfab made flat ones: every triangle its own three corners, so curved surfaces looked faceted and a part over about 16,000 triangles was refused as too detailed, since its corners couldn't be joined or simplified. Now it makes them as Blender's Auto Smooth does: smooth, with edges sharper than 30° kept sharp (a box stays a box), and a dense part is simplified to fit like any other.
+
 
 ## 0.2.1 (2026-11-25)
 
