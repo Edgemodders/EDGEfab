@@ -22,6 +22,7 @@ import {
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
+  readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherPresets,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -429,6 +430,56 @@ server.registerTool(
       if (action === "off") return text(await glowOff(item, { material, version }));
       if (strength === undefined) throw new Error("Pass strength: 0.25 is a deep color, 1 a soft glow, 8 white-hot.");
       return text(await setGlowStrength(item, strength, { material, version }));
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "fab_weather",
+  {
+    description:
+      "Weathering on a part of a Desk prop, as a new look (the extension's Weather...). The original look stays as it is. " +
+      "Each kind is a game surface (rust, grime, dust, worn steel) and where it goes, worked out from the part's shape: worn edges and corners, " +
+      "grime where surfaces meet and in hollows, dust on faces looking up and not under things, streaks running down from edges, patches. " +
+      "EDGEfab bakes one mask per kind into the part's UVs (512x512, as the game's .mlmask holds them) and a preview model: `view` is the GLB to open in REDcode's 3D view, " +
+      "the part's own colors tinted where each kind goes (a preview; the game's look comes from the surfaces). " +
+      `Kinds: ${WeatherPresets.map((r) => `'${r.id}' (${r.detail.toLowerCase()})`).join("; ")}. ` +
+      `amount 0 to 1: ${WeatherAmounts.map((a) => `${a.amount} ${a.label.toLowerCase()}`).join(", ")}. seed: another number, another pattern. ` +
+      "Several kinds on one part are layers in that order; weathering a part again in the same look replaces its layers; other parts can join the same look. " +
+      "action 'list' shows the prop's looks; 'remove' takes a look off, or one part of it. Offline and free, seconds for a small prop, up to a minute for a big one. " +
+      "Not yet in the game: the layered material is EDGEmat's to write (EDGEmat #22), so fab_add doesn't carry a look yet; the look stays on the Desk.",
+    inputSchema: {
+      prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
+      action: z.enum(["weather", "list", "remove"]).default("weather"),
+      part: z.string().optional().describe("The part, by its name (fab_desk lists a prop's parts) or its material. Needed for 'weather'; for 'remove', only that part."),
+      kinds: z.array(z.string()).optional().describe("For 'weather': the kinds, by id or label, in layer order. Default ['rusty-edges']."),
+      look: z.string().optional().describe("The look's name; default 'weathered'. Its appearance in the game is <prop>_<look>."),
+      amount: z.number().min(0.05).max(1).optional(),
+      seed: z.number().int().min(1).optional(),
+    },
+  },
+  async ({ prop, action, part, kinds, look, amount, seed }) => {
+    try {
+      const item = deskItem(prop);
+      const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
+      const version = __VERSION__;
+      if (action === "list") return text(readWeather(raw));
+      if (action === "remove") {
+        if (!look) throw new Error("Pass look: the look to take off (action 'list' shows them).");
+        return text(removeWeather(item, look, part, version));
+      }
+      if (!part) throw new Error("Pass part: the part to weather (fab_desk lists a prop's parts).");
+      const r = await weatherPart({ item, part, recipes: kinds?.length ? kinds : ["rusty-edges"], look, amount, seed, version });
+      return text({
+        look: r.look.appearance,
+        part: r.part.name,
+        layers: r.look.parts[r.part.material].layers.map((l) => ({ kind: l.recipe, surface: l.surface, covers: `${Math.round(l.coverage * 100)}% of the part` })),
+        view: r.look.view ? path.join(raw, r.look.view) : undefined,
+        masks: r.masklist,
+        notes: r.notes,
+      });
     } catch (e) {
       return failure(e);
     }

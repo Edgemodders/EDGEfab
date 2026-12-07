@@ -10,6 +10,7 @@ import {
   addFromLibrary, addToLibrary, assetById, editOnDesk, gameFolder, isInside, libraryFolders, libraryRoot, modderFolder, propGameFolder, readAsset, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot,
   setModderFolder, suggestedLibraryRoot, LibraryError, describeReport, findBlender, needsBlender, ModelExtensions, fixMesh, undoFix,
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
+  removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherPresets,
   type AssetRecord, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -219,6 +220,74 @@ async function undoDeskFix(entry: DeskEntry, view: DeskView): Promise<void> {
     await undoFix(entry.folder, { version: __VERSION__ });
     view.refresh();
     void vscode.window.showInformationMessage(`EDGEfab: ${entry.title}'s mesh is as it was before Fix Mesh. If it's in a project already, Add to Project again to carry it over.`);
+  } catch (e) {
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+
+/** Weather a Part: a part, the kinds of weathering, how much, and the look's name; then the masks and a preview. */
+async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> {
+  const p = entry.prepared;
+  if (!p) return;
+  const parts = p.parts?.length ? p.parts.map((x) => ({ label: x.name, description: `${Math.round(x.share * 100)}% of its surface`, part: x.name })) : p.materials.map((m) => ({ label: m, description: "", part: m }));
+  const part = parts.length === 1 ? parts[0] : await vscode.window.showQuickPick(parts, { title: `EDGEfab: which part of ${entry.title} to weather?`, ignoreFocusOut: true });
+  if (!part) return;
+  const kinds = await vscode.window.showQuickPick(
+    WeatherPresets.map((r) => ({ label: r.label, detail: r.detail, id: r.id, picked: r.id === "rusty-edges" })),
+    { title: `EDGEfab: what weathering on ${part.label}? (one layer each, in this order)`, canPickMany: true, ignoreFocusOut: true },
+  );
+  if (!kinds?.length) return;
+  const amount = await vscode.window.showQuickPick(
+    WeatherAmounts.map((a) => ({ label: a.label, amount: a.amount as number, picked: a.amount === DefaultWeatherAmount })),
+    { title: "EDGEfab: how much?", ignoreFocusOut: true },
+  );
+  if (!amount) return;
+  const looks = entry.looks ?? [];
+  const lookName = (a: string) => a.slice(entry.name.length + 1);
+  let look: string | undefined = "weathered";
+  if (looks.length) {
+    const pick = await vscode.window.showQuickPick(
+      [...looks.map((l) => ({ label: lookName(l.appearance), description: `${Object.keys(l.parts).length} part${Object.keys(l.parts).length === 1 ? "" : "s"} weathered` })), { label: "A new look...", description: "" }],
+      { title: "EDGEfab: into which look? (the original stays as it is)", ignoreFocusOut: true },
+    );
+    if (!pick) return;
+    look = pick.label === "A new look..." ? await vscode.window.showInputBox({ title: "EDGEfab: the new look's name", value: "rusty", ignoreFocusOut: true }) : pick.label;
+    if (!look) return;
+  }
+  try {
+    const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `EDGEfab: weathering ${entry.title}'s ${part.label}` }, () =>
+      weatherPart({ item: entry.folder, part: part.part, recipes: kinds.map((k) => k.id), look, amount: amount.amount, version: __VERSION__ }),
+    );
+    view.refresh();
+    const layers = r.look.parts[r.part.material].layers.map((l) => `${l.label} on ${Math.round(l.coverage * 100)}%`).join(", ");
+    log(`Weathered ${entry.title}'s ${r.part.name} in ${r.look.appearance}: ${layers}. Masks: ${r.masklist}`);
+    for (const n of r.notes) log(`  Note: ${n}`);
+    const warn = r.notes.filter((n) => !n.startsWith("The game material"));
+    const pick = await (warn.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
+      `EDGEfab weathered ${entry.title}'s ${r.part.name} as the look ${lookName(r.look.appearance)}: ${layers} of it.${warn.length ? ` ${warn.join(" ")}` : ""} The original look stays. In the game it needs EDGEmat's layered material, still to come: the look waits on the Desk.`,
+      "Open in 3D",
+    );
+    if (pick === "Open in 3D" && r.look.view) await openIn3D(path.join(r.folder, "..", "..", r.look.view));
+  } catch (e) {
+    log(`Weathering failed: ${message(e)}`);
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+
+async function removeDeskWeather(entry: DeskEntry, view: DeskView): Promise<void> {
+  const looks = entry.looks ?? [];
+  if (!looks.length) return;
+  const lookName = (a: string) => a.slice(entry.name.length + 1);
+  const picks = looks.flatMap((l) => [
+    { label: lookName(l.appearance), description: "the whole look", look: lookName(l.appearance), part: undefined as string | undefined },
+    ...(Object.keys(l.parts).length > 1 ? Object.keys(l.parts).map((m) => ({ label: `${lookName(l.appearance)}: ${m.slice(entry.name.length + 1) || m}`, description: "this part only", look: lookName(l.appearance), part: m as string | undefined })) : []),
+  ]);
+  const pick = await vscode.window.showQuickPick(picks, { title: `EDGEfab: take which weathering off ${entry.title}?`, ignoreFocusOut: true });
+  if (!pick) return;
+  try {
+    removeWeather(entry.folder, pick.look, pick.part, __VERSION__);
+    view.refresh();
+    void vscode.window.showInformationMessage(`EDGEfab: ${pick.part ? `${pick.label} is` : `the look ${pick.look} is`} gone from ${entry.title}. Its original look was never changed.`);
   } catch (e) {
     void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
   }
@@ -955,6 +1024,17 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.undoFix", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry) await undoDeskFix(entry, view);
+    }),
+    vscode.commands.registerCommand("edgefab.weather", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.prepared) await weatherDeskPart(entry, view);
+    }),
+    vscode.commands.registerCommand("edgefab.removeWeather", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry) await removeDeskWeather(entry, view);
+    }),
+    vscode.commands.registerCommand("edgefab.openLook", (glb: unknown) => {
+      if (typeof glb === "string") void openIn3D(glb);
     }),
     vscode.commands.registerCommand("edgefab.editInBlender", async (item: unknown) => {
       const entry = entryOf(item);

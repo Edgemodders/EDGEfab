@@ -229,6 +229,22 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.weather",
+        "title": "Weather a Part...",
+        "category": "EDGEfab",
+        "icon": "$(paintcan)"
+      },
+      {
+        "command": "edgefab.removeWeather",
+        "title": "Remove Weathering...",
+        "category": "EDGEfab"
+      },
+      {
+        "command": "edgefab.openLook",
+        "title": "Open a Look in 3D",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.glowOff",
         "title": "Stop the Glow",
         "category": "EDGEfab"
@@ -451,6 +467,16 @@
           "group": "1@7"
         },
         {
+          "command": "edgefab.weather",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "group": "1@10"
+        },
+        {
+          "command": "edgefab.removeWeather",
+          "when": "view == edgefab.desk && viewItem =~ /\\.weathered/",
+          "group": "1@11"
+        },
+        {
           "command": "edgefab.editInBlender",
           "when": "view == edgefab.desk && viewItem =~ /^desk/",
           "group": "1@8"
@@ -546,6 +572,18 @@
         },
         {
           "command": "edgefab.glowStrength",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.weather",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.removeWeather",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.openLook",
           "when": "false"
         },
         {

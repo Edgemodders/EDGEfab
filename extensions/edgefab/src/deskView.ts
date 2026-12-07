@@ -5,7 +5,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { deskDir, editState, fixState, glowWords, readPictures, readPrepared, type EditRecord, type FixRecord, type PictureTake, type PrepareResult } from "./core";
+import { deskDir, editState, fixState, glowWords, readPictures, readPrepared, readWeather, type EditRecord, type FixRecord, type PictureTake, type PrepareResult, type WeatherLook } from "./core";
 
 export interface DeskEntry {
   folder: string;
@@ -25,6 +25,8 @@ export interface DeskEntry {
   fixed?: FixRecord;
   /** Edited in Blender: its saves taken, and whether Undo Blender Edits can put it back. */
   edited?: { record?: EditRecord; undo: boolean; blend?: string };
+  /** Weathered looks (FMa), the original look kept. */
+  looks?: WeatherLook[];
 }
 
 /** Reads the asset folders on the Desk, newest first. */
@@ -45,7 +47,8 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const fixed = prepared ? fixState(folder) : undefined;
       const state = prepared ? editState(folder) : undefined;
       const edited = state && (state.edited || state.record?.saves) ? { record: state.record, undo: state.edited, blend: state.blend } : undefined;
-      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, library: asset.library, fixed, edited, at: fs.statSync(folder).mtimeMs });
+      const looks = prepared ? readWeather(raw).looks : [];
+      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, library: asset.library, fixed, edited, looks, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -53,7 +56,7 @@ export function listDesk(base = deskDir()): DeskEntry[] {
   return entries.sort((a, b) => b.at - a.at);
 }
 
-type Item = { kind: "desk"; entry: DeskEntry } | { kind: "line"; label: string; detail?: string; icon: string; tooltip?: string };
+type Item = { kind: "desk"; entry: DeskEntry } | { kind: "line"; label: string; detail?: string; icon: string; tooltip?: string; open?: string };
 
 const metres = (n: number) => (n >= 1 ? `${n.toFixed(2)} m` : `${Math.round(n * 100)} cm`);
 
@@ -110,6 +113,18 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
         const when = entry.edited?.record?.date ? new Date(entry.edited.record.date).toLocaleString() : "";
         lines.push({ kind: "line", label: `Edited in Blender, ${saves} save${saves === 1 ? "" : "s"}`, detail: when ? `last ${when}` : undefined, icon: "edit", tooltip: [entry.edited?.blend ? `Its Blender file: ${entry.edited.blend}` : "", entry.edited?.undo ? "Undo Blender Edits puts it back as it was before." : ""].filter(Boolean).join("\n") || undefined });
       }
+      for (const look of entry.looks ?? []) {
+        const raw = path.join(entry.folder, "source", "raw", entry.name);
+        const parts = Object.entries(look.parts).map(([m, x]) => `${m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m}: ${x.layers.map((l) => l.label.toLowerCase()).join(", ")}`);
+        lines.push({
+          kind: "line",
+          label: `Look ${look.appearance.slice(entry.name.length + 1)}, weathered`,
+          detail: parts.join("; "),
+          icon: "paintcan",
+          tooltip: `${parts.join("\n")}\n\nClick to see a preview in 3D (the part's colors tinted where each layer goes). The original look stays as it is. In the game it needs EDGEmat's layered material, still to come.`,
+          open: look.view ? path.join(raw, look.view) : undefined,
+        });
+      }
       for (const note of p.notes) lines.push({ kind: "line", label: note, icon: "info", tooltip: note });
     }
     if (entry.library) lines.push({ kind: "line", label: `In the Library, version ${entry.library.version}`, detail: entry.library.path, icon: "library", tooltip: `${entry.library.path}
@@ -130,6 +145,7 @@ Add to Library again updates it there, one version up.` });
       t.description = item.detail;
       t.iconPath = new vscode.ThemeIcon(item.icon);
       t.tooltip = item.tooltip;
+      if (item.open) t.command = { command: "edgefab.openLook", title: "Open in 3D", arguments: [item.open] };
       return t;
     }
     const { entry } = item;
@@ -139,8 +155,8 @@ Add to Library again updates it there, one version up.` });
     t.tooltip = new vscode.MarkdownString(`**${entry.title}**\n\n${entry.folder}`);
     // "picture" for a picture waiting for Make 3D; "desk" for a model, with what it has: .preview for Tripo's
     // picture, .glow when it glows, .views when it has four views to make again from, .fixed when Undo Fix Mesh can
-    // put its mesh back, .edited when Undo Blender Edits can (package.json's menus match these).
-    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}`;
+    // put its mesh back, .edited when Undo Blender Edits can, .weathered when it has a weathered look (package.json's menus match these).
+    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.looks?.length ? ".weathered" : ""}`;
     t.resourceUri = vscode.Uri.file(entry.folder);
     if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
     else if (entry.picture) t.command = { command: "edgefab.openPicture", title: "Open the Pictures", arguments: [item] };

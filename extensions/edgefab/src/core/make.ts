@@ -13,6 +13,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { drawViews, readPictures, takeWhat, type PictureCall, type PictureTake } from "./picture";
 import { generateModel, type TextToModel, type TripoCall, type TripoTask } from "./tripo";
 import { blenderToGlb, ModelExtensions, needsBlender, type BlenderReport } from "./blender";
+import { renameWeather } from "./weather";
 
 /** Tripo's settings for a model from an item's pictures (the words and views come from the item). */
 export type FromPictureRequest = Omit<TextToModel, "prompt" | "views">;
@@ -333,6 +334,8 @@ export async function renameInside(raw: string, name: string): Promise<void> {
   };
   const preparedFile = path.join(raw, "prepared.json");
   fs.writeFileSync(preparedFile, JSON.stringify(fix(JSON.parse(fs.readFileSync(preparedFile, "utf8"))), null, 2));
+  // Weathered looks name their appearance and parts by the prop too.
+  renameWeather(raw, was, name);
 }
 
 /**

@@ -32,4 +32,8 @@ export {
 export {
   glowOff, glowWords, lightsMap, percent, paintedLightsGlow, setGlowStrength, DefaultGlowStrength, DefaultLightsAmount, GlowError, GlowLevels, type GlowResult,
 } from "./glow";
+export {
+  bakeMask, loadWeatherModel, partOf, readWeather, removeWeather, weatherPart, weatherRecipe, DefaultMaskSize, DefaultWeatherAmount, WeatherAmounts, WeatherError, WeatherPresets,
+  type BakedMask, type MaskOptions, type WeatherLayer, type WeatherLook, type WeatherModel, type WeatherRecipe, type WeatherRecord, type WeatherRequest, type WeatherResult, type WeatherWhere,
+} from "./weather";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
