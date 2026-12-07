@@ -105,9 +105,9 @@ FM's first stage ([plan, "FM in stages"](plan.html#fm-in-stages-started-2026-12-
 No game and no key. Use an Extension Development Host with REDcode, and a Tripo prop in parts on the Desk (a vending machine).
 
 1. Right-click the prop, **Weather a Part...**: pick its body, **Rusty edges** and **Grime in the corners**, **Medium**. A progress note, then a message: "EDGEfab weathered ...'s body as the look weathered: Rusty edges on ...%, Grime in the corners on ...% of it ... In the game it needs EDGEmat's layered material, still to come", with **Open in 3D**. Under the prop on the Desk: a line "Look weathered, weathered" with "body: rusty edges, grime in the corners".
-2. **Open in 3D** (the message's, or a click on the look's line): REDcode's 3D view shows the prop with the body rust-brown on its edges and corners and dark in its hollows; the other parts as they were.
+2. **Open in 3D** (the message's, or a click on the look's line): REDcode's 3D view shows the prop with the body rust-brown on its edges and corners and dark in its hollows; the other parts as they were. **Look:** a picture from a front corner. Ask: "Does the rust sit where a real machine would rust (edges, corners, vent grilles) and the grime in its hollows, with the flat panels mostly clean?"
 3. **Weather a Part...** on another part, into the look **weathered**: the look's line lists both parts.
-4. **Weather a Part...**, **A new look...** named `dusty`, **Dust on top**, **Heavy**, on its top part: a second look line.
+4. **Weather a Part...**, **A new look...** named `dusty`, **Dust on top**, **Heavy**, on its top part: a second look line. **Look:** its look line opened in 3D, a picture from above a front corner. Ask: "Is the dust only on faces that look up, and none on the sides?"
 5. **Remove Weathering...**: `dusty`, the whole look. Its line goes; `weathered` stays. Click the prop itself: Open in 3D shows it as it was, unweathered.
 6. **Rename...** the prop: its look line follows, and still opens in 3D.
 
