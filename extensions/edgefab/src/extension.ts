@@ -832,14 +832,22 @@ async function addDeskToLibraryOnce(entry: DeskEntry): Promise<void> {
     if (existing) await releaseFolder(existing.folder);
     const gameDir = await gameFolder();
     const r = await withBridge(`EDGEfab: ${existing ? "updating" : "adding"} ${entry.title} ${existing ? "in" : "to"} the Library`, (call, step) =>
-      addToLibrary({ item: entry.folder, root, folder: place.folder, useGamePath: place.useGamePath, modder, call, collision: collisionSetting(), tool: `EDGEfab ${__VERSION__}`, gameDir, log: step }),
+      addToLibrary({ item: entry.folder, root, folder: place.folder, useGamePath: place.useGamePath, modder, call, collision: collisionSetting(), tool: `EDGEfab ${__VERSION__}`, gameDir, layerPartFor: (p) => edgematLayers(p.dir), log: step }),
     );
     if (!existing) writeSettings({ libraryFolder: place.folder, useGamePath: place.useGamePath });
     log(`${r.updated ? "Updated" : "Added"} ${entry.title} in the Library: ${r.rel}, version ${r.version}, ${r.files} game files`);
     for (const n of r.notes) log(`  Note: ${n}`);
+    for (const l of r.looks) for (const s of l.skipped) log(`  Look ${l.appearance}: ${s.part} left as it is: ${s.why}`);
     deskView.refresh();
     libraryView.refresh();
-    const pick = await vscode.window.showInformationMessage(`EDGEfab: ${entry.title} is in the Library${r.updated ? `, version ${r.version}` : ""}: ${r.rel}`, "Add to Project", "Reveal");
+    // Its weathered looks go with it, each its own entity; one that couldn't says why.
+    const lookWords = r.looks
+      .map((l) => {
+        const name = l.appearance.slice(path.win32.basename(r.main, ".ent").length + 1);
+        return l.parts.length ? ` With the look ${name}${l.skipped.length ? ` (${l.skipped.length} part${l.skipped.length > 1 ? "s" : ""} left as before, see the log)` : ""}.` : ` The look ${name} stayed on the Desk: ${l.skipped[0]?.why ?? "nothing to weather"}.`;
+      })
+      .join("");
+    const pick = await vscode.window.showInformationMessage(`EDGEfab: ${entry.title} is in the Library${r.updated ? `, version ${r.version}` : ""}: ${r.rel}.${lookWords}`, "Add to Project", "Reveal");
     if (pick === "Reveal") void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(r.folder));
     if (pick === "Add to Project") {
       const a = readAsset(root, r.folder);

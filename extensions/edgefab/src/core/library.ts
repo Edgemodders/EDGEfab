@@ -20,7 +20,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
-import { addToProject, readItem, type Collision, type ProjectFolders } from "./addToProject";
+import { addToProject, readItem, type AddedLook, type Collision, type LayerPartCall, type ProjectFolders } from "./addToProject";
 import { deskDir, readSettings, renameFolder, slug, writeSettings } from "./config";
 import { EditScratch } from "./edit";
 import { BeforeFix } from "./fix";
@@ -289,6 +289,11 @@ export interface LibraryAddRequest {
   tool: string;
   /** The game's folder, so a Library inside it is refused. */
   gameDir?: string;
+  /**
+   * EDGEmat's layerPart for the item being built (a folder with source\archive, as a project), so the prop's
+   * weathered looks go into the Library item as they go into a project. Without it the looks stay on the Desk.
+   */
+  layerPartFor?: (project: ProjectFolders) => LayerPartCall | undefined | Promise<LayerPartCall | undefined>;
   log?: (line: string) => void;
 }
 
@@ -304,6 +309,8 @@ export interface LibraryAddResult {
   updated: boolean;
   /** Game files in the item. */
   files: number;
+  /** The prop's weathered looks, each its own appearance and entity in the item, and the parts left out with why. */
+  looks: AddedLook[];
   notes: string[];
 }
 
@@ -371,7 +378,8 @@ export async function addToLibrary(req: LibraryAddRequest): Promise<LibraryAddRe
     const project: ProjectFolders = { dir: building, name: modder, archive: path.join(building, "source", "archive"), raw: path.join(building, "source", "raw") };
     fs.mkdirSync(project.archive, { recursive: true });
     log(`Building ${gameName}'s game files into the Library item`);
-    const built = await addToProject({ item: building, project, call: req.call, name: gameName, mod: modder, collision: req.collision, log });
+    const layerPart = await req.layerPartFor?.(project);
+    const built = await addToProject({ item: building, project, call: req.call, name: gameName, mod: modder, collision: req.collision, layerPart, log });
 
     const version = existing ? (existing.version ?? 0) + 1 : asset.version;
     const { library: _onDesk, ...kept } = asset;
@@ -402,7 +410,7 @@ export async function addToLibrary(req: LibraryAddRequest): Promise<LibraryAddRe
     const rel = toRel(root, target);
     const desk = JSON.parse(fs.readFileSync(path.join(req.item, "asset.json"), "utf8")) as AssetRecord;
     fs.writeFileSync(path.join(req.item, "asset.json"), JSON.stringify({ ...desk, main: built.entity, version, history: [...desk.history, entry], library: { path: rel, version, date: entry.date } }, null, 2));
-    return { folder: target, rel, id: asset.id, version, main, updated: !!existing, files, notes: built.notes };
+    return { folder: target, rel, id: asset.id, version, main, updated: !!existing, files, looks: built.looks, notes: built.notes };
   } finally {
     fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }

@@ -18,7 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-07 | Part A **pass** (19 checks). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 as expected; step 3's Look: picture waits for the owner's answer). Part C **not run** (the game, the owner) |
+| [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-08 | Part A **pass** (25 checks, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 as expected; step 3's Look: picture waits for the owner's answer; step 5, Add to Library, added 2026-12-08, not run). Part C **not run** (the game, the owner) |
 | [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-08 | **Pass.** Part A (15 checks); part B by EDGEweb's script, all 7 steps, step 6 again after its fix (`9ac30c5`) |
 | [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-07 | **Pass**: part A (36 checks since 2026-12-07, after two fixes: the surface's bend instead of mesh edges, occlusion per texel) and part B (6 VS Code steps, EDGEweb by script, 2026-12-06; two findings fixed 2026-12-07). Its look pictures wait for the owner's yes or no. The game waits for Add to Project to carry a look (EDGEmat #22, built) |
 | [Check: FM's checks](#fm-checks) | Offline by Claude, through REDbridge and the sibling repos; one round's time in the game | FM | 2026-12-06 | **Done** for decals on props (the game's way read), masks (a new `.mlmask` round trip, within 1/255) and the 3D view (EDGEmat draws layers). One round's time **not run** (needs the game; with FMe) |
@@ -64,7 +64,7 @@ FMa's game side, built 2026-12-07 on EDGEmat's `layerPart` (EDGEmat #22, built 2
 - **Material:** EDGEmat's `layerPart` makes the part's layered material (its base surface, then each kind of weathering) and a new appearance `<name>_<look>`, a copy of the default with that part on the layered entry.
 - **Entity:** the look gets its own entity, `<name>_<look>.ent`, showing that appearance, to place beside the clean prop.
 
-The default look is untouched, and adding again replaces the look in place.
+The default look is untouched, and adding again replaces the look in place. **Add to Library** does the same in the Library's item (since 2026-12-08), so the Library's Add to Project brings the looks along.
 
 **A base surface.** A Desk prop's parts wear their own painted textures, and layers need a game surface underneath. So **Weather a Part...** now asks what the part is under the weathering (Painted metal, Fine paint, Car paint, Bare steel, Brushed aluminium, Tech plastic, or the game surface it already has in the project). `fab_weather` takes `base`. In the weathered look the painted texture gives way to that surface; the original look keeps the paint. A part with no base and no game surface is left as it is, and Add to Project's message says why.
 
@@ -83,6 +83,11 @@ The default look is untouched, and adding again replaces the look in place.
   - That entry's `.mi`, on `multilayered.mt`, names the mask and a setup of three layers: bare steel, rust, grime.
   - The look's entity shows `crate_rusty`.
 - **Adding again:** one `crate_rusty`, with the look in the record.
+- **Add to Library** (since 2026-12-08): the look goes into the Library's item (its entity, mask, and `crate_rusty` beside `default` in the item's mesh), the box left with why; the Library's **Add to Project** puts the look's entity in a second project; Add to Library again without layerPart updates the item and says why the look stayed on the Desk.
+
+### Run 2, 2026-12-08: part A passed, with Add to Library
+
+**25 of 25** (the 19, and 6 new for the Library), EDGEmat's checkout `9bd7a0e`'s core, its own library from its cache. Add to Library 0.3 s (the materials kept). Typecheck clean, extension and MCP server.
 
 ### Run 1, 2026-12-07: part A passed
 
@@ -96,6 +101,7 @@ No game and no key. Needs EDGEmat's main build (`EDGEmat\dist\edgemat-main-d6aca
 2. **Add to Project** into the scratch project. The message ends "The look weathered is neon_vending_box2_weathered.ent." In the project: `neon_vending_box2_weathered.ent`, and `weathering\weathered\neon_vending_box2_body.mlmask` beside the mesh.
 3. Open the mesh in REDcode's 3D view and pick the appearance `neon_vending_box2_weathered`: the body painted metal, rust on its edges and corners. **Look:** a picture from a front corner. Ask: "Is the body painted metal with rust on its edges and corners and grime in its hollows, and the other parts as in the default look?"
 4. **Weather a Part...** on the back, with **The game surface it has in my project**, into the same look; **Add to Project** again: the message says the back is left as it is, since it wears its own texture, and names a base surface as the way.
+5. (Since 2026-12-08, with a scratch Library.) **Add to Library** on the same Desk prop: the message ends "With the look weathered (1 part left as before, see the log)." The Library's item has `neon_vending_box2_weathered.ent`. Its **Add to Project** into a second scratch project: that project has `neon_vending_box2_weathered.ent` too.
 
 ### Part C, in the game (the owner)
 

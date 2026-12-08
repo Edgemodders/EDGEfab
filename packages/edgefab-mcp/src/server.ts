@@ -611,7 +611,8 @@ server.registerTool(
       "Add to Library: a prop on EDGEfab's Desk goes into the EDGE Library with its game files built in (mesh, materials, entity with collision; REDbridge, as fab_add), under the modder's own " +
       "game folder <modder>\\props\\<name>\\, so it is the same in every project. The same prop again (it keeps its id) updates the Library's item where it is, one version up; projects that took it see the newer " +
       "version with fab_refresh. folder: the modder's own folder under the Library (ask, or use the last one). useGamePath: put it in folders matching its game path under that folder, made if missing " +
-      "(the modder's choice, so the Library browses like the game's files). The prop needs its size known (fab_size). About as long as fab_add from the Desk.",
+      "(the modder's choice, so the Library browses like the game's files). Its weathered looks (fab_weather) go in as they do with fab_add, each its own appearance and entity, through EDGEmat's layerPart; `looks` says which went in and why a part didn't. " +
+      "The prop needs its size known (fab_size). About as long as fab_add from the Desk.",
     inputSchema: {
       prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
       folder: z.string().optional().describe("A folder under the Library, with /, such as Production/Meshes; default the last one used, else the top. Made if missing. Ignored when updating."),
@@ -627,8 +628,10 @@ server.registerTool(
       const settings = readSettings();
       const place = safeFolder(folder ?? settings.libraryFolder ?? "");
       const byPath = useGamePath ?? settings.useGamePath ?? false;
-      const { call } = await getBridge();
-      const r = await addToLibrary({ item: deskItem(prop), root, folder: place, useGamePath: byPath, modder, call, collision, tool: `EDGEfab ${__VERSION__}`, gameDir: await gameFolder(), log });
+      const { call, client } = await getBridge();
+      // Its weathered looks go in too, through EDGEmat's layerPart (edgemat-core 0.4.0 and later).
+      const layerPartFor = (p: { archive: string }) => layerPartFrom(edgematCore, client, p.archive);
+      const r = await addToLibrary({ item: deskItem(prop), root, folder: place, useGamePath: byPath, modder, call, collision, tool: `EDGEfab ${__VERSION__}`, gameDir: await gameFolder(), layerPartFor, log });
       writeSettings({ libraryFolder: place, useGamePath: byPath });
       return text({ ...r, next: `fab_add with from 'library' and prop '${r.rel}' puts it in a project.` });
     } catch (e) {

@@ -1,7 +1,8 @@
 // FMa into the project (docs/testing.md, "FMa: a weathered look into the project"): a crate weathered on the Desk, then
 // Add to Project with EDGEmat's layerPart: the masks become an .mlmask, the body a layered material in a new appearance,
 // the look its own entity, the default look as it was. A part on its own painted texture with no base surface is left
-// as it is, and says why. Needs REDbridge and the game's files (not the game running).
+// as it is, and says why. Then Add to Library carries the look into the Library's item, and the Library's Add to
+// Project brings it into a second project. Needs REDbridge and the game's files (not the game running).
 // layerPart comes from an edgemat-core with it: --edgemat <a bundle of EDGEmat's core> until 0.4.0 is on npm. EDGEmat's
 // Game Materials library is read from its cache (%LOCALAPPDATA%\EDGEmat) when there is one, else built in the scratch folder.
 // Usage (after npm run build): node scripts/look-add-check.mjs --edgemat <edgemat core .cjs>
@@ -147,6 +148,33 @@ try {
   check("adding again: one crate_rusty, the default kept", names2.filter((n) => n === "crate_rusty").length === 1 && names2.includes("default"), `${names2.join(", ")} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   const rec = JSON.parse(fs.readFileSync(again.record, "utf8"));
   check("the record lists the look", rec.looks?.[0]?.appearance === "crate_rusty" && rec.looks[0].entity === look.entity);
+
+  // ---- Add to Library carries the look, and the Library's Add to Project brings it along ------------------------
+  const root = path.join(data, "library");
+  fs.mkdirSync(root, { recursive: true });
+  t0 = Date.now();
+  const lib = await core.addToLibrary({
+    item: made.folder, root, modder: "look_check", call: bridge.call, tool: "EDGEfab check",
+    layerPartFor: (p) => core.layerPartFrom(edgemat, bridge.client, p.archive, libDir),
+  });
+  console.log(`     Add to Library ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const llook = lib.looks[0];
+  check("Add to Library: the look went in, the box on top left with why", llook?.appearance === "crate_rusty" && llook.parts.join(",") === "crate_body" && llook.skipped.length === 1, llook ? `${llook.appearance}: ${llook.parts.join(", ")}; ${llook.skipped.map((s) => s.part).join(", ")}` : "none");
+  const inItem = (gamePath) => path.join(lib.folder, "source", "archive", ...gamePath.split("\\"));
+  check("Add to Library: the look's entity, mask and layered material in the item", fs.existsSync(inItem(llook.entity)) && fs.existsSync(inItem(`${lib.main.slice(0, lib.main.lastIndexOf("\\"))}\\weathering\\rusty\\crate_body.mlmask`)), llook.entity);
+  const lmesh = JSON.parse((await bridge.call("cr2w.fileToJson", { file: inItem(lib.main.replace(/\.ent$/, ".mesh")) })).json).Data.RootChunk;
+  check("Add to Library: the item's mesh has crate_rusty and default", ["default", "crate_rusty"].every((n) => (lmesh.appearances ?? []).some((a) => cname(a.Data.name) === n)), (lmesh.appearances ?? []).map((a) => cname(a.Data.name)).join(", "));
+
+  const proj2 = path.join(data, "proj2");
+  fs.mkdirSync(path.join(proj2, "source", "archive"), { recursive: true });
+  fs.mkdirSync(path.join(proj2, "source", "raw"), { recursive: true });
+  const fromLib = core.addFromLibrary(core.readAsset(root, lib.folder), core.projectFolders(proj2), root);
+  const inProj2 = (gamePath) => path.join(proj2, "source", "archive", ...gamePath.split("\\"));
+  check("the Library's Add to Project: the look's entity in the project", fs.existsSync(inProj2(llook.entity)), `${fromLib.entity}; ${llook.entity}`);
+
+  // Without EDGEmat: the item goes in all the same, the look stays on the Desk and says why.
+  const bare = await core.addToLibrary({ item: made.folder, root, modder: "look_check", call: bridge.call, tool: "EDGEfab check" });
+  check("Add to Library without EDGEmat: updated, the look says why", bare.updated && bare.looks[0]?.parts.length === 0 && /EDGEmat/.test(bare.looks[0]?.skipped[0]?.why ?? ""), `v${bare.version}: ${bare.looks[0]?.skipped[0]?.why}`);
 } catch (e) {
   check("Add to Project with a look", false, e.stack ?? e.message);
 } finally {
