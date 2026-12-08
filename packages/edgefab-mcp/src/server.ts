@@ -468,7 +468,7 @@ server.registerTool(
       if (action === "list") return text(readWeather(raw));
       if (action === "remove") {
         if (!look) throw new Error("Pass look: the look to take off (action 'list' shows them).");
-        return text(removeWeather(item, look, part, version));
+        return text(await removeWeather(item, look, part, version));
       }
       if (!part) throw new Error("Pass part: the part to weather (fab_desk lists a prop's parts).");
       const r = await weatherPart({ item, part, recipes: kinds?.length ? kinds : ["rusty-edges"], look, amount, seed, version });

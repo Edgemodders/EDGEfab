@@ -969,15 +969,26 @@ async function drawPreview(prepared: PrepareResult, folder: string, look: Weathe
   await io.write(out, doc);
 }
 
-/** After Rename: the looks' appearances, parts and mask files take the prop's new name (they start with the old one). */
-export function renameWeather(raw: string, was: string, name: string): void {
+/** After Rename: the looks' appearances, parts and mask files take the prop's new name (they start with the old one),
+ *  and so do the names inside each look's preview model, which REDcode's 3D view lists. */
+export async function renameWeather(raw: string, was: string, name: string): Promise<void> {
   const record = readWeather(raw);
   if (!record.looks.length) return;
   const renamed = (s: string) => (s === was ? name : s.startsWith(`${was}_`) ? name + s.slice(was.length) : s);
   const top = path.join(raw, "weathering");
+  const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
   for (const look of fs.readdirSync(top, { withFileTypes: true })) {
     if (!look.isDirectory()) continue;
     const dir = path.join(top, look.name);
+    const view = path.join(dir, "view.glb");
+    if (fs.existsSync(view)) {
+      const doc = await io.read(view);
+      for (const m of doc.getRoot().listMaterials()) m.setName(renamed(m.getName()));
+      for (const t of doc.getRoot().listTextures()) t.setName(renamed(t.getName()));
+      for (const m of doc.getRoot().listMeshes()) m.setName(renamed(m.getName()));
+      for (const n of doc.getRoot().listNodes()) n.setName(renamed(n.getName()));
+      await io.write(view, doc);
+    }
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const to = renamed(e.name);
       if (e.isDirectory()) {
@@ -1000,7 +1011,7 @@ export function renameWeather(raw: string, was: string, name: string): void {
 }
 
 /** Removes a look, or one part from it. */
-export function removeWeather(item: string, look: string, part?: string, version?: string): WeatherRecord {
+export async function removeWeather(item: string, look: string, part?: string, version?: string): Promise<WeatherRecord> {
   const { name, raw, prepared } = itemOf(item);
   const appearance = look.startsWith(`${name}_`) ? look : `${name}_${lookSlug(look)}`;
   const record = readWeather(raw);
@@ -1016,6 +1027,9 @@ export function removeWeather(item: string, look: string, part?: string, version
   if (!part || Object.keys(entry.parts).length === 0) {
     record.looks = record.looks.filter((l) => l !== entry);
     fs.rmSync(folder, { recursive: true, force: true });
+  } else if (entry.view && prepared.view && fs.existsSync(prepared.view)) {
+    // The look stays with its other parts: its preview drawn again without this one.
+    await drawPreview(prepared, folder, entry, path.join(raw, entry.view));
   }
   fs.mkdirSync(path.dirname(weatherFile(raw)), { recursive: true });
   fs.writeFileSync(weatherFile(raw), JSON.stringify(record, null, 2));

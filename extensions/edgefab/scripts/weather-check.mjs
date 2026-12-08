@@ -153,9 +153,18 @@ check("a recipe that isn't there is refused in plain words", await core.weatherP
 // The other part in the same look, then taken off again.
 await core.weatherPart({ item: made.folder, part: "topbox", recipes: ["dust"], look: "rusty", version: "check" });
 check("a second part joins the same look", Object.keys(core.readWeather(path.join(made.folder, "source", "raw", made.name)).looks[0].parts).length === 2);
-core.removeWeather(made.folder, "rusty", "topbox", "check");
+const previewTextures = async (glb) => (await new NodeIO().read(glb)).getRoot().listTextures().map((t) => t.getName());
+const lookView = path.join(made.folder, "source", "raw", made.name, "weathering", "rusty", "view.glb");
+const tintedBoth = await previewTextures(lookView);
+await core.removeWeather(made.folder, "rusty", "topbox", "check");
 const after = core.readWeather(path.join(made.folder, "source", "raw", made.name));
 check("taking one part off keeps the look", after.looks.length === 1 && Object.keys(after.looks[0].parts).length === 1);
+const tintedAfter = await previewTextures(lookView);
+check(
+  "its preview is drawn again without that part",
+  tintedBoth.includes("crate_topbox_weathered") && !tintedAfter.includes("crate_topbox_weathered") && tintedAfter.includes("crate_body_weathered"),
+  `before: ${tintedBoth.filter((t) => t.endsWith("_weathered")).join(", ")}; after: ${tintedAfter.filter((t) => t.endsWith("_weathered")).join(", ")}`,
+);
 
 // Rename: the look follows the prop's new name, masks and all.
 const renamed = await core.renameItem(made.folder, "Old Crate", { version: "check" });
@@ -169,6 +178,9 @@ check(
   rlook?.appearance === "old_crate_rusty" && rpart === "old_crate_body" && rfiles.length === 4 && rfiles.every((f) => fs.existsSync(path.join(rraw, "weathering", "rusty", f))) && rlook.parts[rpart].layers.every((l) => fs.existsSync(path.join(rraw, "weathering", "rusty", l.mask))),
   `${rlook?.appearance}, ${rpart}, ${rfiles.join(" | ")}`,
 );
+const rdoc = await new NodeIO().read(path.join(rraw, "weathering", "rusty", "view.glb"));
+const rnames = rdoc.getRoot().listMaterials().map((m) => m.getName());
+check("Rename: the names inside the look's preview too", rnames.length > 0 && rnames.every((n) => n.startsWith("old_crate_")), rnames.join(", "));
 await core.renameItem(renamed.folder, "crate", { version: "check" });
 
 // ---- through the built MCP server, as an assistant asks --------------------------------------------------------

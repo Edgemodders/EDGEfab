@@ -285,7 +285,9 @@ async function removeDeskWeather(entry: DeskEntry, view: DeskView): Promise<void
   const pick = await vscode.window.showQuickPick(picks, { title: `EDGEfab: take which weathering off ${entry.title}?`, ignoreFocusOut: true });
   if (!pick) return;
   try {
-    removeWeather(entry.folder, pick.look, pick.part, __VERSION__);
+    // Its 3D tab first: the look's preview is deleted, or drawn again without the part.
+    await releaseFolder(path.join(entry.folder, "source", "raw", entry.name, "weathering", pick.look));
+    await removeWeather(entry.folder, pick.look, pick.part, __VERSION__);
     view.refresh();
     void vscode.window.showInformationMessage(`EDGEfab: ${pick.part ? `${pick.label} is` : `the look ${pick.look} is`} gone from ${entry.title}. Its original look was never changed.`);
   } catch (e) {

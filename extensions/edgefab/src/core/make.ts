@@ -335,7 +335,7 @@ export async function renameInside(raw: string, name: string): Promise<void> {
   const preparedFile = path.join(raw, "prepared.json");
   fs.writeFileSync(preparedFile, JSON.stringify(fix(JSON.parse(fs.readFileSync(preparedFile, "utf8"))), null, 2));
   // Weathered looks name their appearance and parts by the prop too.
-  renameWeather(raw, was, name);
+  await renameWeather(raw, was, name);
 }
 
 /**

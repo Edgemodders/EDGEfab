@@ -18,7 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-06 | Part A **pass** (34 checks, after two fixes: the surface's bend instead of mesh edges, occlusion per texel). Part B **not run** (6 VS Code steps, no game or key) |
+| [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-07 | **Pass**: part A (36 checks since 2026-12-07, after two fixes: the surface's bend instead of mesh edges, occlusion per texel) and part B (6 VS Code steps, EDGEweb by script, 2026-12-06; two findings fixed 2026-12-07). Its look pictures wait for the owner's yes or no. The game waits for Add to Project to carry a look (EDGEmat #22, built) |
 | [Check: FM's checks](#fm-checks) | Offline by Claude, through REDbridge and the sibling repos; one round's time in the game | FM | 2026-12-06 | **Done** for decals on props (the game's way read), masks (a new `.mlmask` round trip, within 1/255) and the 3D view (EDGEmat draws layers). One round's time **not run** (needs the game; with FMe) |
 | [F3d: Assistants in Blender](#f3d-assistants-in-blender) | Offline by Claude, in Blender's window with a stand-in assistant, and the MCP server; with a real assistant and Blender MCP server by the owner | F3 | 2026-11-30 | Part A **pass** (24 checks, after a fix: a part too fine for the game refused in plain words). Part B **not run** (needs a Blender MCP server installed by the owner) |
 | [F3c: Edit in Blender](#f3c-edit-in-blender) | Offline by Claude, Blender in the background, in its window by timer, and REDbridge; VS Code steps by the owner (or scripted) | F3 | 2026-11-30 | Part A **pass** (53 checks with `--add` and a Tripo prop since F3d, 2026-11-30; Blender's window check; `fab_edit` through the MCP server). Part B **partly run**: steps 1 to 5 as expected on `9bd95a9` (EDGEweb, 2026-11-29), two small findings fixed after (the status bar's save count, the notes after a save); steps 3 and 4 again and the save warning as expected on `2336986` (EDGEweb, 2026-11-30), two small findings fixed 2026-12-01 (a floor box named `base_2`, the simplify note; `names-check.mjs` passed), both seen fixed on `266349b` (EDGEweb, 2026-12-01); step 6 not run |
@@ -107,9 +107,24 @@ No game and no key. Use an Extension Development Host with REDcode, and a Tripo 
 1. Right-click the prop, **Weather a Part...**: pick its body, **Rusty edges** and **Grime in the corners**, **Medium**. A progress note, then a message: "EDGEfab weathered ...'s body as the look weathered: Rusty edges on ...%, Grime in the corners on ...% of it ... In the game it needs EDGEmat's layered material, still to come", with **Open in 3D**. Under the prop on the Desk: a line "Look weathered, weathered" with "body: rusty edges, grime in the corners".
 2. **Open in 3D** (the message's, or a click on the look's line): REDcode's 3D view shows the prop with the body rust-brown on its edges and corners and dark in its hollows; the other parts as they were. **Look:** a picture from a front corner. Ask: "Does the rust sit where a real machine would rust (edges, corners, vent grilles) and the grime in its hollows, with the flat panels mostly clean?"
 3. **Weather a Part...** on another part, into the look **weathered**: the look's line lists both parts.
-4. **Weather a Part...**, **A new look...** named `dusty`, **Dust on top**, **Heavy**, on its top part: a second look line. **Look:** its look line opened in 3D, a picture from above a front corner. Ask: "Is the dust only on faces that look up, and none on the sides?"
+4. **Weather a Part...**, **A new look...** named `dusty`, **Dust on top**, **Heavy**, on a part with faces looking up (the body, on the vending machine): a second look line. **Look:** its look line opened in 3D, a picture from above a front corner. Ask: "Is the dust only on faces that look up, and none on the sides?"
 5. **Remove Weathering...**: `dusty`, the whole look. Its line goes; `weathered` stays. Click the prop itself: Open in 3D shows it as it was, unweathered.
 6. **Rename...** the prop: its look line follows, and still opens in 3D.
+
+### Run 2, 2026-12-06: part B passed (EDGEweb, by script)
+
+The EDGEweb session's nightly run, on `dist\edgefab-0.2.1-f11e5c7.vsix`, with REDcode main `39a410b`, REDbridge 0.23.0, a trial EDGEkit and a scratch Desk with a copy of `neon_vending_box2` (the owner's Desk only read). No key, nothing paid. **All six steps as expected.** The two look pictures (steps 2 and 4) went to the owner's Looks to judge.
+
+| Step | Result |
+|---|---|
+| 1 | Body (26% of its surface), Rusty edges and Grime in the corners, Medium: "Rusty edges on 28%, Grime in the corners on 10% of it", the look's line as written |
+| 2 | The look's line opened `weathering\weathered\view.glb` in REDcode's 3D view (6 submeshes, 26,569 triangles). Picture taken |
+| 3 | The back into **weathered**: "Rusty edges on 41% of it"; the line reads "body: rusty edges, grime in the corners; back: rusty edges" |
+| 4 | The prop has no part called top (front, body, back, middle, base, details), so the body: "Look dusty" with dust on 19%. Picture taken. The step now says a part with faces looking up |
+| 5 | The picker offered each look whole and each part; dusty gone, weathered kept, the prop itself unweathered |
+| 6 | Renamed "Rusty Vendor": folder, masks and `weathering.json` renamed; the look line followed and opened from its new path |
+
+**Findings, fixed 2026-12-07** (`weather-check.mjs` 2 more checks, all passed): (a) after Remove Weathering the removed look's 3D tab stayed open on a deleted file: Remove Weathering now closes the look's tabs first, and taking one part off a look draws its preview again without that part; (b) after Rename the look's 3D view still listed the old names inside its `view.glb`: Rename now renames inside each look's preview too. (d) One click on the kinds picker's OK didn't take: the script's focus, no change.
 
 ## FM: checks
 
