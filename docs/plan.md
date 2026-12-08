@@ -524,11 +524,44 @@ The owner said go on 2026-12-06. The first two checks and the fourth ran offline
 
 **FM's phase test:** a game prop (the air conditioner) and a Desk prop each get rust as a new appearance, with a decal, seen in the game beside their clean look.
 
-**Asked of EDGEmat** ([EDGEmat #22](https://github.com/Edgemodders/EDGEmat/issues/22), filed 2026-12-06): a layered material of several layers with a given mask, written as a new appearance of a part, its API and MCP twin; until it ships, FMa's mask is checked alone.
+**Asked of EDGEmat** ([EDGEmat #22](https://github.com/Edgemodders/EDGEmat/issues/22), filed 2026-12-06): a layered material of several layers with a given mask, written as a new appearance of a part, its API and MCP twin. **Built and closed by EDGEmat the same day** (`d6acaff`, not released): core `layerPart`, the extension's API `layerPart({ project, ... })`, MCP `mat_layer_part`; files `<mesh folder>\materials\<part>__<appearance>.mlsetup` and `.mi`, the entry `<part>_<appearance>`, the appearance a copy of `from`; on npm with `@edgemodders/edgemat-core` 0.4.0, not yet published. Its check passed on a copy of a project with a mask made EDGEfab's way.
 
 ### FM in the order
 
-**Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a.
+**Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): buildings (FS, below) come right after FM.
+
+## Buildings (the owner, 2026-12-07)
+
+The owner, 2026-12-07: **EDGEfab will be responsible for making buildings from prompts and looks.** Asked the same day, the owner chose:
+
+- **Where in the order:** right after FM, since buildings reuse FM's looks (game surfaces, weathering). Order now **F0, F1, F3, FM, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**.
+- **The first build:** a **shell from the game's own kits**, laid out from the words, with game looks and weathering, placed with EDGEbuilder. AI-made details on it (a sign, a rooftop shack) and enterable interiors come later.
+
+**FS** is the phase's id, since F5 to F9, FA, FB, FM and FN are taken. Whether buildings join 1.0 (props, clothing and NPC looks) is still the owner's to say.
+
+### How the game builds a building (read 2026-12-07, game 2.5)
+
+Read through REDbridge. Only file names so far; the files themselves are read when FS starts.
+
+| What | Found |
+|---|---|
+| Kits per district and style | `base\environment\architecture\<district>\<area>\`, for example `watson\kabuki` (3,480 files under `watson` alone). A style is one building letter, such as `wat_kab_building_f`. Its pieces are separate meshes: `..._floor_w600_aa`, `..._balcony_w600_ae`, `..._balcony_stairs_l_aa`, `..._window_w600_aa_window_plane`, `..._facade_top_w600_corner_round_concave_broken_b`, `..._gf_round_w900_l900_ab` (ground floor), `..._ledge_broken_a`, `..._rooftop_01` |
+| A grid | Widths in centimetres in the names: 200, 300, 600 and 900; storeys 400 cm high (windows `1x1_h400_w300`, `2x1_h400_w600`) |
+| Windows | Their own materials by size and by what is behind them: `ent_apt`, `ent_ind`, `ent_off` (apartment, industrial, office; unverified: likely painted-in rooms behind the glass) |
+| Looks | Layered materials per style with mask sets and color variants (`ml_wat_kab_building_f_upper_floor_magenta.mi`, `_pink`, `_green`; `ml_wat_kab_building_f_masksset_upperfloor_white_destro.mlmask`); damaged variants end in `destro` or `broken` |
+| In the world | Buildings are world nodes in streaming sectors, not entities: EDGEbuilder's side. Unverified until FS: how a sector holds a building's pieces (one node per piece, or instanced), their collision and their far versions (proxies) |
+
+### Proposed stages (Claude, 2026-12-07; to agree when FS starts)
+
+| Stage | Builds |
+|---|---|
+| **FSa A kit read** | Each style's pieces read from the game into a kit index: piece, kind (ground floor, floor, window, balcony, corner, roof, ledge), size on the grid, its looks. Field names and values only, never the game's files |
+| **FSb A shell from words** | "A three-storey Kabuki apartment block with a noodle bar on the ground floor": a layout on the grid (width, depth, storeys, the corner and roof pieces, the ground floor's front), picked from one style's kit, put together as one building on the Desk. Seen in REDcode's 3D view; the layout changed by words or by hand |
+| **FSc Looks** | The style's own color variants, then FM's weathering on the whole building as a new look |
+| **FSd Into the world** | Handed to EDGEbuilder as a set of world nodes at the place the modder picks; collision as the game's pieces have it |
+| Later | AI-made details on the shell (Tripo), interiors to walk into |
+
+**FS's phase test (proposed):** a building made from words stands in a street in the game, with a look of its own and some weathering, solid to walk against.
 
 ## Phases
 
