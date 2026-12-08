@@ -121,7 +121,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
           label: `Look ${look.appearance.slice(entry.name.length + 1)}, weathered`,
           detail: parts.join("; "),
           icon: "paintcan",
-          tooltip: `${parts.join("\n")}\n\nClick to see a preview in 3D (the part's colors tinted where each layer goes). The original look stays as it is. In the game it needs EDGEmat's layered material, still to come.`,
+          tooltip: `${parts.join("\n")}\n\nClick to see a preview in 3D (the part's colors tinted where each layer goes). The original look stays as it is. Add to Project carries it into the game as its own appearance and entity (with EDGEmat 0.4 or later).`,
           open: look.view ? path.join(raw, look.view) : undefined,
         });
       }

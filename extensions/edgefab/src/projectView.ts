@@ -33,11 +33,11 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
   private project: OpenProject | undefined;
-  private watcher: vscode.FileSystemWatcher | undefined;
+  private watchers: vscode.FileSystemWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;
 
   constructor(private readonly context: vscode.ExtensionContext) {
-    context.subscriptions.push(this.changed, { dispose: () => this.watcher?.dispose() });
+    context.subscriptions.push(this.changed, { dispose: () => this.unwatch() });
     void this.setState();
     void this.connect();
   }
@@ -59,20 +59,30 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
 
   private follow(project: OpenProject | undefined): void {
     this.project = project;
-    this.watcher?.dispose();
-    this.watcher = undefined;
+    this.unwatch();
     if (project) {
-      // Records come and go with Add to Project and Delete; the Library's note with Add to Project from the Library.
-      this.watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(project.dir, "source/{raw/**/*.edgefab.json,library.json}"));
       const later = () => {
         if (this.timer) clearTimeout(this.timer);
         this.timer = setTimeout(() => this.refresh(), 300);
       };
-      this.watcher.onDidCreate(later);
-      this.watcher.onDidChange(later);
-      this.watcher.onDidDelete(later);
+      // Records come and go with Add to Project and Delete; the Library's note with Add to Project from the Library.
+      const records = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(project.dir, "source/{raw/**/*.edgefab.json,library.json}"));
+      records.onDidCreate(later);
+      records.onDidChange(later);
+      records.onDidDelete(later);
+      // A prop's folder deleted or moved in or out is reported as the folder alone, not the record inside it,
+      // so anything under source\raw (or source\raw itself) appearing or going reads the records again.
+      const folders = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(project.dir, "source/{raw,raw/**}"), false, true, false);
+      folders.onDidCreate(later);
+      folders.onDidDelete(later);
+      this.watchers = [records, folders];
     }
     this.refresh();
+  }
+
+  private unwatch(): void {
+    for (const w of this.watchers) w.dispose();
+    this.watchers = [];
   }
 
   /** The open project, for commands. */

@@ -18,8 +18,8 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-07 | Part A **pass** (19 checks). Part B **not run** (4 VS Code steps, EDGEmat's main build). Part C **not run** (the game, the owner) |
-| [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-07 | Part A **pass** (15 checks). Part B **not run** (7 VS Code steps, no game or key) |
+| [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-07 | Part A **pass** (19 checks). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 as expected; step 3's Look: picture waits for the owner's answer). Part C **not run** (the game, the owner) |
+| [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-07 | Part A **pass** (15 checks). Part B **partly run** (EDGEweb by script: all as expected but step 6's first half, a deleted or moved folder not noticed; fixed 2026-12-08, step 6 to run again) |
 | [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-07 | **Pass**: part A (36 checks since 2026-12-07, after two fixes: the surface's bend instead of mesh edges, occlusion per texel) and part B (6 VS Code steps, EDGEweb by script, 2026-12-06; two findings fixed 2026-12-07). Its look pictures wait for the owner's yes or no. The game waits for Add to Project to carry a look (EDGEmat #22, built) |
 | [Check: FM's checks](#fm-checks) | Offline by Claude, through REDbridge and the sibling repos; one round's time in the game | FM | 2026-12-06 | **Done** for decals on props (the game's way read), masks (a new `.mlmask` round trip, within 1/255) and the 3D view (EDGEmat draws layers). One round's time **not run** (needs the game; with FMe) |
 | [F3d: Assistants in Blender](#f3d-assistants-in-blender) | Offline by Claude, in Blender's window with a stand-in assistant, and the MCP server; with a real assistant and Blender MCP server by the owner | F3 | 2026-11-30 | Part A **pass** (24 checks, after a fix: a part too fine for the game refused in plain words). Part B **not run** (needs a Blender MCP server installed by the owner) |
@@ -92,7 +92,7 @@ The default look is untouched, and adding again replaces the look in place.
 
 No game and no key. Needs EDGEmat's main build (`EDGEmat\dist\edgemat-main-d6acaff.vsix` or newer, with `layerPart`), REDcode and REDbridge, and a scratch Desk with a copy of the vending machine and a scratch project.
 
-1. **Weather a Part...** on the vending machine's body: Rusty edges and Grime in the corners, Medium; a new question, what the body is under the weathering: **Painted metal**; the look `weathered`. The message ends "Add to Project carries it into the game (with EDGEmat 0.4 or later)."
+1. **Weather a Part...** on the vending machine's body: Rusty edges and Grime in the corners, Medium; a new question, what the body is under the weathering: **Painted metal**; the look's name (asked on a prop's first look since 2026-12-08), Enter keeps `weathered`. The message ends "Add to Project carries it into the game (with EDGEmat 0.4 or later)."
 2. **Add to Project** into the scratch project. The message ends "The look weathered is neon_vending_box2_weathered.ent." In the project: `neon_vending_box2_weathered.ent`, and `weathering\weathered\neon_vending_box2_body.mlmask` beside the mesh.
 3. Open the mesh in REDcode's 3D view and pick the appearance `neon_vending_box2_weathered`: the body painted metal, rust on its edges and corners. **Look:** a picture from a front corner. Ask: "Is the body painted metal with rust on its edges and corners and grime in its hollows, and the other parts as in the default look?"
 4. **Weather a Part...** on the back, with **The game surface it has in my project**, into the same look; **Add to Project** again: the message says the back is left as it is, since it wears its own texture, and names a base surface as the way.
@@ -101,6 +101,19 @@ No game and no key. Needs EDGEmat's main build (`EDGEmat\dist\edgemat-main-d6aca
 
 1. **Pack and Play** the project from part B, and place `neon_vending_box2.ent` and `neon_vending_box2_weathered.ent` side by side (EDGEbuilder, or spawn them).
 2. **Look:** the weathered one painted metal, rust on its edges, corners and vent grilles, grime in its hollows; the clean one as before; both solid. Ask: "Does the weathered machine look rusted where a real one would, and the clean one unchanged?"
+
+### Run 2, 2026-12-07: part B by script (EDGEweb), step 3 waits for the owner's answer
+
+On `edgefab-0.2.1-0e20365.vsix` with EDGEmat main `69c1045`, REDcode main `ea60d2f`, REDbridge 0.23.0, scratch data, no key; a copy of `neon_vending_box2`.
+
+| Step | Result |
+|---|---|
+| 1 | As expected: the new question lists Painted metal first; "Rusty edges on 28%, Grime in the corners on 10% of it ... Add to Project carries it into the game (with EDGEmat 0.4 or later)." |
+| 2 | As expected: the message ends "The look weathered is neon_vending_box2_weathered.ent."; the `.ent` and `weathering\weathered\neon_vending_box2_body.mlmask` in the project |
+| 3 | **Look:** pictures taken (weathered from a front and a back corner, default from the same front corner), on the owner's page with the question. EDGEweb saw the body as pale painted metal with rust on its edges, a vent grille and the base, the other parts as in the default. Waits for the owner's yes or no |
+| 4 | As expected: "back left as it is: it wears its own texture, not a game surface: pick a base surface for it (Weather a Part asks, or EDGEmat's Use a Game Surface)." |
+
+Rereads of FMa's part B findings held: Remove Weathering closed the open look's 3D tab; after a rename the look's `view.glb` names its parts by the new name. **Small things, fixed 2026-12-08:** the look line's tooltip on the Desk still said the game side was "still to come" (it now says Add to Project carries it, with EDGEmat 0.4 or later); a prop's first Weather a Part named its look `weathered` without asking (now it asks, `weathered` filled in). Also seen: a `body_red_paint.mlsetup` tab open in the project, probably from step 4's Open in EDGEmat in the Project view's test (EDGEmat's, not confirmed).
 
 ## The Project view
 
@@ -125,8 +138,24 @@ No game and no key. Needs REDcode (0.10.10 or later, for Reveal in REDcode) and 
 3. Click the row: REDcode's 3D view opens the prop's model.
 4. The row's inline icons: **Open in EDGEmat** (EDGEmat's Desk shows the mesh) and **Reveal in File Explorer** (Explorer opens on `vending_parts.ent`). Right-click: **Reveal in REDcode** selects the `.ent` in REDcode's Project tree; **Copy Entity Path** puts `edgefab_partmaterials\props\vending_parts\vending_parts.ent` on the clipboard.
 5. On the Desk, **Add to Project** a prop into this project: within a few seconds, without Refresh, Project shows **Props (2)**.
-6. Delete that prop's folder under `source\raw\edgefab_partmaterials\props\` in VS Code's Explorer: its row goes. Open a project with no EDGEfab props (a new empty one): Project says "This project has no props from EDGEfab yet. EDGEfab looks for ... `<name>.edgefab.json`, under `source\raw` ...".
+6. Delete that prop's folder under `source\raw\edgefab_partmaterials\props\` in VS Code's Explorer: its row goes. Move the folder out of the project and back from a shell: the row goes and comes back, without Refresh. Open a project with no EDGEfab props (a new empty one): Project says "This project has no props from EDGEfab yet. EDGEfab looks for ... `<name>.edgefab.json`, under `source\raw` ...".
 7. With a scratch Library holding a prop, the Library's **Add to Project** into the scratch project: it shows under **Props from the Library (1)**, "Library v1" beside it; its right-click has **Refresh Project from Library...**.
+
+### Run 2, 2026-12-07: part B by script (EDGEweb), step 6's first half differed, fixed
+
+On `edgefab-0.2.1-0e20365.vsix` with REDcode main `ea60d2f`, EDGEmat main `69c1045`, REDbridge 0.23.0, scratch data, no key.
+
+| Step | Result |
+|---|---|
+| 1 | As expected: Desk, Project, Library; "No REDcode project is open. The props EDGEfab adds to a project show here once one is open in REDcode." |
+| 2 | As expected: Props (1), `vending_parts`, beside it "from a battered cyberpunk vending machine wit..." (a longer cut than the step said); the tooltip gives entity, mesh, collision and the date added |
+| 3 | As expected: REDcode's 3D view opened `vending_parts.glb` |
+| 4 | As expected: Open in EDGEmat put the mesh on EDGEmat's Desk; File Explorer opened with `vending_parts.ent` selected; Reveal in REDcode selected the `.ent`; Copy Entity Path gave `edgefab_partmaterials\props\vending_parts\vending_parts.ent` |
+| 5 | As expected: Props (2) without Refresh (the add itself about 4 minutes) |
+| 6 | **First half differed:** after the prop's folder was deleted in VS Code's Explorer the row stayed (Props (2)) for the 15 s watched; moving the folder out or back from a shell wasn't noticed either (20 to 35 s); Refresh put it right each time. Second half as expected (the empty project's text) |
+| 7 | As expected: Props from the Library (1), "from Neon vending Box2, Library v1"; the menu has Refresh Project from Library...; Add to Library about 5 minutes |
+
+**Fixed 2026-12-08:** the view watched only the records (`*.edgefab.json`), and a folder deleted or moved is reported as the folder alone. A second watcher reads the records again when anything under `source\raw` appears or goes, and the view reads them again whenever it comes into sight. Step 6 to run again.
 
 ## FMa: Weathering on a part
 

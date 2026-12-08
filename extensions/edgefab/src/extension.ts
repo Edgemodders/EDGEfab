@@ -258,8 +258,12 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
   if (!base) return;
   const looks = entry.looks ?? [];
   const lookName = (a: string) => a.slice(entry.name.length + 1);
-  let look: string | undefined = "weathered";
-  if (looks.length) {
+  let look: string | undefined;
+  if (!looks.length) {
+    // The look's name becomes its game appearance (<prop>_<look>) and its entity's name.
+    look = await vscode.window.showInputBox({ title: "EDGEfab: the look's name (the original stays as it is)", value: "weathered", ignoreFocusOut: true });
+    if (!look) return;
+  } else {
     const pick = await vscode.window.showQuickPick(
       [...looks.map((l) => ({ label: lookName(l.appearance), description: `${Object.keys(l.parts).length} part${Object.keys(l.parts).length === 1 ? "" : "s"} weathered` })), { label: "A new look...", description: "" }],
       { title: "EDGEfab: into which look? (the original stays as it is)", ignoreFocusOut: true },
@@ -954,7 +958,12 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     output,
     vscode.window.registerTreeDataProvider("edgefab.desk", view),
-    vscode.window.registerTreeDataProvider("edgefab.project", projectView),
+    // Read again whenever the view comes into sight, in case a change went by unseen.
+    (() => {
+      const tree = vscode.window.createTreeView("edgefab.project", { treeDataProvider: projectView });
+      tree.onDidChangeVisibility((e) => e.visible && projectView.refresh());
+      return tree;
+    })(),
     vscode.window.registerTreeDataProvider("edgefab.library", libraryView),
     vscode.commands.registerCommand("edgefab.project.refresh", () => projectView.refresh()),
     vscode.commands.registerCommand("edgefab.revealInRedcode", async (item: unknown) => {
