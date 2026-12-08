@@ -16,6 +16,7 @@ import {
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
 import { entryOf, listDesk, DeskView, type DeskEntry } from "./deskView";
+import { projectPropOf, ProjectView } from "./projectView";
 import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryView";
 import { askForKey, clearKey, getKey, hasKeyStore, initKeys, keyOrAsk, keysPlace, knowsWhy, noKeyWhy, setKey, showNoKeyWhy } from "./keys";
 import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks } from "./pictureTab";
@@ -913,11 +914,25 @@ export function activate(context: vscode.ExtensionContext): void {
   libraryView = new LibraryView();
   libraryView.refresh();
 
+  const projectView = new ProjectView(context);
+
   installServer(context.extensionPath, log);
   context.subscriptions.push(
     output,
     vscode.window.registerTreeDataProvider("edgefab.desk", view),
+    vscode.window.registerTreeDataProvider("edgefab.project", projectView),
     vscode.window.registerTreeDataProvider("edgefab.library", libraryView),
+    vscode.commands.registerCommand("edgefab.project.refresh", () => projectView.refresh()),
+    vscode.commands.registerCommand("edgefab.revealInRedcode", async (item: unknown) => {
+      const prop = projectPropOf(item);
+      if (prop) await revealInProject(prop.entityFile);
+    }),
+    vscode.commands.registerCommand("edgefab.copyEntityPath", async (item: unknown) => {
+      const prop = projectPropOf(item);
+      if (!prop) return;
+      await vscode.env.clipboard.writeText(prop.entity);
+      void vscode.window.setStatusBarMessage(`EDGEfab: copied ${prop.entity}`, 4000);
+    }),
     vscode.commands.registerCommand("edgefab.addToLibrary", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry) await addDeskToLibrary(entry);
@@ -1069,11 +1084,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.refresh", () => view.refresh()),
     vscode.commands.registerCommand("edgefab.reveal", (item: unknown) => {
       const entry = entryOf(item);
-      if (entry) void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(entry.folder));
+      const prop = projectPropOf(item);
+      const file = entry?.folder ?? prop?.entityFile;
+      if (file) void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(file));
     }),
     vscode.commands.registerCommand("edgefab.view", (item: unknown) => {
       const entry = entryOf(item);
-      if (entry) void openIn3D(entry.model, entry.preview);
+      if (entry) return void openIn3D(entry.model, entry.preview);
+      const prop = projectPropOf(item);
+      if (prop) void openIn3D(prop.glb);
     }),
     vscode.commands.registerCommand("edgefab.addToProject", async (item: unknown) => {
       const entry = entryOf(item);
@@ -1081,6 +1100,8 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     // A prop's parts take game materials in EDGEmat, on its mesh in a project: straight there from the Desk.
     vscode.commands.registerCommand("edgefab.openInEdgemat", async (item: unknown) => {
+      const prop = projectPropOf(item);
+      if (prop) return openInEdgemat(prop.meshFile);
       const entry = entryOf(item);
       if (!entry) return;
       const project = await pickProject();

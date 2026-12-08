@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-07 | Part A **pass** (15 checks). Part B **not run** (7 VS Code steps, no game or key) |
 | [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-07 | **Pass**: part A (36 checks since 2026-12-07, after two fixes: the surface's bend instead of mesh edges, occlusion per texel) and part B (6 VS Code steps, EDGEweb by script, 2026-12-06; two findings fixed 2026-12-07). Its look pictures wait for the owner's yes or no. The game waits for Add to Project to carry a look (EDGEmat #22, built) |
 | [Check: FM's checks](#fm-checks) | Offline by Claude, through REDbridge and the sibling repos; one round's time in the game | FM | 2026-12-06 | **Done** for decals on props (the game's way read), masks (a new `.mlmask` round trip, within 1/255) and the 3D view (EDGEmat draws layers). One round's time **not run** (needs the game; with FMe) |
 | [F3d: Assistants in Blender](#f3d-assistants-in-blender) | Offline by Claude, in Blender's window with a stand-in assistant, and the MCP server; with a real assistant and Blender MCP server by the owner | F3 | 2026-11-30 | Part A **pass** (24 checks, after a fix: a part too fine for the game refused in plain words). Part B **not run** (needs a Blender MCP server installed by the owner) |
@@ -53,6 +54,32 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## The Project view
+
+Built 2026-12-07 at the owner's ask through EDGEweb (the EDGE tools' Project view convention, as EDGEwave's and EDGEdirector's): a **Project** view after Desk and before Library, listing the props EDGEfab put in the open REDcode project, grouped as **Props** and **Props from the Library**, each with a count. It reads each prop's record, `<name>.edgefab.json` beside its model under `source\raw` (core `projectProps.ts`); a prop is from the Library when `source\library.json` lists its record. The meshes, materials and textures stay REDcode's tree's to show. Three states: no project open; a project with no props (saying where it looks); rows. It follows REDcode's project (REDcode's API `project()` and `onDidChangeProject`) and watches the records, with a Refresh button. A row is labelled by its name in the project, with its Desk name beside it when that differs. Click: **Open in 3D** (the model beside the record); inline **Open in EDGEmat** and **Reveal in File Explorer**; in its menu also **Reveal in REDcode**, **Copy Entity Path** (its `.ent` game path), and **Refresh Project from Library...** on a Library prop.
+
+### Part A, offline
+
+**Steps.** `npm run build` in `extensions/edgefab`, then `node scripts/project-view-check.mjs`. A scratch project gets a prop from the Desk with its model, one from the Library (noted in `library.json`) without one, a broken record, a record with no mesh, and another tool's note.
+
+**Expected.** The two props, the broken and the meshless records left out, sorted by name. The Library's prop is marked with its path and version; another tool's note marks nothing. The model, entity and mesh are found on disk. The view sits between Desk and Library, with two welcome texts, the rows' inline and menu commands, the open-folder icon and a Refresh button.
+
+### Run 1, 2026-12-07: part A passed
+
+**15 of 15.** Read only on the real test projects: `EDGEfab_F1` 13 props, `EDGEfab_PartMaterials` 1, `EDGEfab_Collision` none. That showed five of F1's props share one Desk name (`a_v31_facelimit`) and one Desk name is a whole prompt, so rows are labelled by their names in the project, the Desk's name beside them. `weather-check.mjs` all passed on the same build, typecheck clean.
+
+### Part B, in VS Code (by script, or the owner)
+
+No game and no key. Needs REDcode (0.10.10 or later, for Reveal in REDcode) and REDbridge for step 5; EDGEmat for step 4's Open in EDGEmat. Use a scratch copy of `Projects\EDGEfab_PartMaterials` (one EDGEfab prop, `vending_parts`).
+
+1. With no REDcode project open: EDGEfab's side bar shows **Desk**, **Project**, **Library** in that order; Project says "No REDcode project is open..." 
+2. Open the scratch project in REDcode: Project shows **Props (1)** with `vending_parts`, beside it "from a battered cyberpunk vending ma...". Hovering shows its entity, mesh, collision and when it was added.
+3. Click the row: REDcode's 3D view opens the prop's model.
+4. The row's inline icons: **Open in EDGEmat** (EDGEmat's Desk shows the mesh) and **Reveal in File Explorer** (Explorer opens on `vending_parts.ent`). Right-click: **Reveal in REDcode** selects the `.ent` in REDcode's Project tree; **Copy Entity Path** puts `edgefab_partmaterials\props\vending_parts\vending_parts.ent` on the clipboard.
+5. On the Desk, **Add to Project** a prop into this project: within a few seconds, without Refresh, Project shows **Props (2)**.
+6. Delete that prop's folder under `source\raw\edgefab_partmaterials\props\` in VS Code's Explorer: its row goes. Open a project with no EDGEfab props (a new empty one): Project says "This project has no props from EDGEfab yet. EDGEfab looks for ... `<name>.edgefab.json`, under `source\raw` ...".
+7. With a scratch Library holding a prop, the Library's **Add to Project** into the scratch project: it shows under **Props from the Library (1)**, "Library v1" beside it; its right-click has **Refresh Project from Library...**.
 
 ## FMa: Weathering on a part
 

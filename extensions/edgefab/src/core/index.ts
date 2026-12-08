@@ -32,6 +32,7 @@ export {
 export {
   glowOff, glowWords, lightsMap, percent, paintedLightsGlow, setGlowStrength, DefaultGlowStrength, DefaultLightsAmount, GlowError, GlowLevels, type GlowResult,
 } from "./glow";
+export { projectProps, propRecords, ProjectPropsWhere, type ProjectProp } from "./projectProps";
 export {
   bakeMask, loadWeatherModel, partOf, readWeather, removeWeather, weatherPart, weatherRecipe, DefaultMaskSize, DefaultWeatherAmount, WeatherAmounts, WeatherError, WeatherPresets,
   type BakedMask, type MaskOptions, type WeatherLayer, type WeatherLook, type WeatherModel, type WeatherRecipe, type WeatherRecord, type WeatherRequest, type WeatherResult, type WeatherWhere,
