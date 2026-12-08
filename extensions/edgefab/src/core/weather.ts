@@ -140,7 +140,7 @@ export const DefaultMaskSize = 512;
 
 // ---- the model --------------------------------------------------------------------------------------
 
-interface Model {
+export interface Model {
   /** Welded points, x y z. */
   p: Float64Array;
   /** Triangles of the whole model at full detail, as point ids; back faces and repeats dropped. */
@@ -164,7 +164,13 @@ function full(prim: Primitive, meshName: string): boolean {
   return !m || m[1] === "1";
 }
 
-function readModel(doc: Document, material: string): Model {
+/** The whole model at full detail and which triangles are the part's (decal.ts too, with needUv false). */
+export async function readShape(glb: string, material: string, needUv = true): Promise<Model> {
+  const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
+  return readModel(await io.read(glb), material, needUv);
+}
+
+function readModel(doc: Document, material: string, needUv = true): Model {
   const points: number[] = [];
   const ids = new Map<string, number>();
   const id = (x: number, y: number, z: number) => {
@@ -250,7 +256,7 @@ function readModel(doc: Document, material: string): Model {
   }
   const uv = new Map<number, Float64Array>();
   uvs.forEach((row, t) => row && uv.set(t, Float64Array.from(row)));
-  if (uv.size === 0) throw new WeatherError(`The part ${material} has no UVs, so it can't take a mask.`);
+  if (uv.size === 0 && needUv) throw new WeatherError(`The part ${material} has no UVs, so it can't take a mask.`);
   return { p, tris: Uint32Array.from(tris), fn, inPart: Uint8Array.from(inPart), uv, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]), min, max };
 }
 
@@ -822,9 +828,32 @@ export interface WeatherLook {
   appearance: string;
   /** Per part (its material): the base surface (when one is chosen), then its weathering layers, in mask order. */
   parts: Record<string, { base?: string; layers: WeatherLayer[] }>;
+  /** Game decals placed on its parts (FMb, core decal.ts): each a patch of a part's surface, shown in this look only. */
+  decals?: LookDecal[];
   /** A model to look at in REDcode's 3D view: view.glb with each part's color tinted where its layers go. */
   view?: string;
   made: string;
+}
+
+/** A game decal on a part, in a look: a patch of the part's surface lifted 2 mm, wearing the decal's game material. */
+export interface LookDecal {
+  /** decal_1, decal_2, ...: unique in the look, and its submesh's material in the game is <prop>_<look>_<id>. */
+  id: string;
+  /** The decal's game material (an .mi on one of the game's mesh_decal shaders) and its name in words. */
+  mi: string;
+  title: string;
+  /** The part it lies on (its material). */
+  part: string;
+  /** Where: the side it was placed from, the spot across that side (0 to 1, left to right and bottom to top), its
+   *  width and height in metres and its turn in degrees. */
+  side: string;
+  at: [number, number];
+  width: number;
+  height: number;
+  turn: number;
+  /** The patch, a GLB in the look's folder (relative to it), and a picture of the decal for the preview, if any. */
+  patch: string;
+  picture?: string;
 }
 
 export interface WeatherRecord {
@@ -860,7 +889,7 @@ export interface WeatherResult {
   notes: string[];
 }
 
-function itemOf(folder: string): { name: string; raw: string; prepared: PrepareResult } {
+export function itemOf(folder: string): { name: string; raw: string; prepared: PrepareResult } {
   const base = path.basename(folder);
   if (!base.endsWith(".prop.asset")) throw new WeatherError(`${folder} is not a Desk item (a <name>.prop.asset folder).`);
   const name = base.slice(0, -".prop.asset".length);
@@ -891,7 +920,7 @@ export function readWeather(raw: string): WeatherRecord {
   }
 }
 
-const lookSlug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "weathered";
+export const lookSlug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "weathered";
 
 /** Weathers one part of a Desk prop: its masks, a .masklist, a preview model, and the look in weathering.json. */
 export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
@@ -988,7 +1017,39 @@ async function drawPreview(prepared: PrepareResult, folder: string, look: Weathe
     mat.setBaseColorTexture(tinted).setBaseColorFactor([1, 1, 1, mat.getBaseColorFactor()[3]]);
   }
   for (const t of doc.getRoot().listTextures()) if (t.listParents().every((p) => p === doc.getRoot())) t.dispose();
+  // The look's decals: each patch drawn with the decal's picture (its color texture, alpha blended), else a flat tint.
+  const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
+  const buffer = doc.getRoot().listBuffers()[0] ?? doc.createBuffer();
+  for (const d of look.decals ?? []) {
+    const file = path.join(folder, d.patch);
+    if (!fs.existsSync(file) || !scene) continue;
+    const src = (await io.read(file)).getRoot().listMeshes()[0]?.listPrimitives()[0];
+    if (!src) continue;
+    const prim = doc.createPrimitive();
+    for (const sem of src.listSemantics()) {
+      const a = src.getAttribute(sem)!;
+      prim.setAttribute(sem, doc.createAccessor().setType(a.getType()).setArray(a.getArray()!.slice()).setBuffer(buffer));
+    }
+    const idx = src.getIndices();
+    if (idx) prim.setIndices(doc.createAccessor().setType("SCALAR").setArray(idx.getArray()!.slice()).setBuffer(buffer));
+    const mat = doc.createMaterial(`${look.appearance}_${d.id}`).setAlphaMode("BLEND").setDoubleSided(false).setMetallicFactor(0).setRoughnessFactor(0.8);
+    const pic = d.picture ? path.join(folder, d.picture) : undefined;
+    if (pic && fs.existsSync(pic)) mat.setBaseColorTexture(doc.createTexture(`${look.appearance}_${d.id}`).setImage(fs.readFileSync(pic)).setMimeType("image/png"));
+    else mat.setBaseColorFactor([0.9, 0.2, 0.6, 0.8]);
+    prim.setMaterial(mat);
+    scene.addChild(doc.createNode(`${look.appearance}_${d.id}`).setMesh(doc.createMesh(`${look.appearance}_${d.id}`).addPrimitive(prim)));
+  }
   await io.write(out, doc);
+}
+
+/** Draws a look's preview again (its weathered parts and decals) as view.glb in its folder, and records it. */
+export async function drawLookPreview(prepared: PrepareResult, raw: string, look: WeatherLook): Promise<void> {
+  if (!prepared.view || !fs.existsSync(prepared.view)) return;
+  // raw is <item>\source\raw\<prop>, and the look's appearance <prop>_<look>.
+  const folder = path.join(raw, "weathering", look.appearance.slice(path.basename(raw).length + 1));
+  const view = path.join(folder, "view.glb");
+  await drawPreview(prepared, folder, look, view);
+  look.view = path.relative(raw, view).split(path.sep).join("/");
 }
 
 /** After Rename: the looks' appearances, parts and mask files take the prop's new name (they start with the old one),
@@ -1028,6 +1089,7 @@ export async function renameWeather(raw: string, was: string, name: string): Pro
     look.parts = Object.fromEntries(
       Object.entries(look.parts).map(([m, p]) => [renamed(m), { ...p, layers: p.layers.map((l) => ({ ...l, mask: l.mask.split("/").map(renamed).join("/") })) }]),
     );
+    for (const d of look.decals ?? []) d.part = renamed(d.part);
   }
   fs.writeFileSync(weatherFile(raw), JSON.stringify(record, null, 2));
 }
@@ -1046,7 +1108,7 @@ export async function removeWeather(item: string, look: string, part?: string, v
     fs.rmSync(path.join(folder, `${p.material}_layers`), { recursive: true, force: true });
     fs.rmSync(path.join(folder, `${p.material}.masklist`), { force: true });
   }
-  if (!part || Object.keys(entry.parts).length === 0) {
+  if (!part || (Object.keys(entry.parts).length === 0 && !entry.decals?.length)) {
     record.looks = record.looks.filter((l) => l !== entry);
     fs.rmSync(folder, { recursive: true, force: true });
   } else if (entry.view && prepared.view && fs.existsSync(prepared.view)) {
@@ -1059,7 +1121,7 @@ export async function removeWeather(item: string, look: string, part?: string, v
   return record;
 }
 
-function history(item: string, did: string, version?: string): void {
+export function history(item: string, did: string, version?: string): void {
   try {
     const f = path.join(item, "asset.json");
     const asset = JSON.parse(fs.readFileSync(f, "utf8")) as AssetRecord;

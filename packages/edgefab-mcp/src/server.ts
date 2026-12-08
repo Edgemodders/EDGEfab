@@ -23,7 +23,7 @@ import {
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
-  readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom,
+  readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -498,6 +498,69 @@ const getBridge = () => {
   });
   return bridge;
 };
+
+server.registerTool(
+  "fab_decal",
+  {
+    description:
+      "Decals on a part of a Desk prop, in a look (the extension's Put a Decal On...): one of the game's own mesh decals (graffiti, brands, signs, stickers, bumps) placed on a part, " +
+      "as the game's props carry theirs: a patch of the part's surface cut to the decal's box and lifted 2 mm, its own submesh, shown in that look only (the original look never shows it). " +
+      "action 'list' shows the game's mesh decals (about 100, read once through REDbridge, then kept), filtered by `query` words; each has its .mi, title, group, kind " +
+      "(picture; recolor, a picture the game colors by a gradient; bumps, dents and edges only; parallax; glow) and its picture's size. " +
+      "action 'place': part, decal (its .mi, file name or words naming one), side 'front' (default), 'back', 'left', 'right' (as you face the prop's front) or 'top', " +
+      "at [across, up] on that side of the part from 0 to 1 (default the middle), width in metres (default 0.3; the height follows the picture's shape unless given), turn in degrees, look (default 'weathered', shared with fab_weather's looks). " +
+      "It answers the patch's triangles and `view`, the look's preview GLB for REDcode's 3D view (the decal's own picture, uncolored). A spot where the part isn't, seen from that side, is refused: try another spot or side. " +
+      "action 'remove': look and id (decal_1, ...; action 'looks' or fab_weather 'list' shows them). " +
+      "Into the game: fab_add carries every look's decals: each patch a submesh of the first level of detail on its game .mi, 'off' (chunk_invisible.mi) in the other looks, the look's own entity to place. " +
+      "World decals (the game's projected ones) and the modder's own pictures aren't offered yet: they need a mesh decal material EDGEmat would make. Needs REDbridge (the game's files, not the game running).",
+    inputSchema: {
+      action: z.enum(["list", "place", "remove", "looks"]).default("place"),
+      prop: z.string().optional().describe("The Desk prop: its name (fab_desk lists them) or its folder. Needed but for 'list'."),
+      query: z.string().optional().describe("For 'list': words to filter the game's decals by (title, group, file name)."),
+      part: z.string().optional().describe("For 'place': the part, by its name (fab_desk lists a prop's parts) or its material."),
+      decal: z.string().optional().describe("For 'place': the game decal, by its .mi path, file name, or words that name one."),
+      side: z.enum(["front", "back", "left", "right", "top"]).optional(),
+      at: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional().describe("For 'place': [across, up] on that side of the part, 0 to 1; default [0.5, 0.5]."),
+      width: z.number().min(0.01).max(10).optional().describe("For 'place': in metres; default 0.3."),
+      height: z.number().min(0.01).max(10).optional().describe("For 'place': in metres; default from the picture's shape."),
+      turn: z.number().min(-360).max(360).optional().describe("For 'place': degrees, anticlockwise as you look at it."),
+      look: z.string().optional().describe("The look's name; default 'weathered'. For 'remove', the look the decal is in."),
+      id: z.string().optional().describe("For 'remove': the decal's id (decal_1, ...)."),
+    },
+  },
+  async ({ action, prop, query, part, decal, side, at, width, height, turn, look, id }) => {
+    try {
+      if (action === "list") {
+        const { call } = await getBridge();
+        const all = await gameDecals(call, { log });
+        const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+        const found = all.filter((d) => words.every((w) => `${d.title} ${d.group} ${d.name}`.toLowerCase().includes(w)));
+        return text({ count: found.length, of: all.length, decals: found.slice(0, 200).map((d) => ({ mi: d.mi, title: d.title, group: d.group, kind: d.kind, size: d.width && d.height ? `${d.width}x${d.height}` : undefined })) });
+      }
+      if (!prop) throw new Error("Pass prop: the Desk prop (fab_desk lists them).");
+      const item = deskItem(prop);
+      const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
+      if (action === "looks") return text(readWeather(raw).looks.map((l) => ({ look: l.appearance, decals: l.decals ?? [], weathered: Object.keys(l.parts) })));
+      if (action === "remove") {
+        if (!look || !id) throw new Error("Pass look and id: the decal to take off (action 'looks' shows them).");
+        const r = await removeDecal(item, look, id, __VERSION__);
+        return text({ removed: id, look: r.look?.appearance ?? `${look} (gone: nothing left in it)` });
+      }
+      if (!part || !decal) throw new Error("Pass part and decal: the part to put it on and the game decal (action 'list' shows them).");
+      const { call } = await getBridge();
+      const r = await placeDecal({ item, part, decal, side, at: at as [number, number] | undefined, width, height, turn, look, call, version: __VERSION__ });
+      return text({
+        look: r.look.appearance,
+        decal: r.decal,
+        triangles: r.triangles,
+        view: r.look.view ? path.join(raw, r.look.view) : undefined,
+        notes: r.notes,
+      });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
 
 server.registerTool(
   "fab_add",

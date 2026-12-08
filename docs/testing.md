@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-08 | Part A **pass** (33 checks). Part B **not run** (5 VS Code steps). Part C **not run** (the game, the owner) |
 | [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-08 | Part A **pass** (25 checks, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 as expected; step 3's Look: picture waits for the owner's answer; step 5, Add to Library, added 2026-12-08, not run). Part C **not run** (the game, the owner) |
 | [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-08 | **Pass.** Part A (15 checks); part B by EDGEweb's script, all 7 steps, step 6 again after its fix (`9ac30c5`) |
 | [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-07 | **Pass**: part A (36 checks since 2026-12-07, after two fixes: the surface's bend instead of mesh edges, occlusion per texel) and part B (6 VS Code steps, EDGEweb by script, 2026-12-06; two findings fixed 2026-12-07). Its look pictures wait for the owner's yes or no. The game waits for Add to Project to carry a look (EDGEmat #22, built) |
@@ -55,6 +56,51 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## FMb: Decals on a part
+
+FM's second stage, built 2026-12-08. **Put a Decal On...** on a Desk prop (MCP `fab_decal`) puts one of the game's own mesh decals on a part, in a look, as the game's props carry theirs:
+
+- **The decals:** the game's `.mi` files on a `mesh_decal` shader (99 on game 2.5), read by name through REDbridge in about 5 s, then kept in EDGEfab's data folder (`decals.json`): each one's title, group, kind (a picture, one the game colors by a gradient, dents and edges only, with depth, glowing) and its picture's size. `chunk_invisible.mi` is left out. The game's world decals (about 1,700 on `decal*.mt`) and the modder's own pictures need a mesh decal material made for them: EDGEmat's to make, asked as EDGEmat #23.
+- **The patch:** a ray from the chosen side (front, back, left, right as you face its front, top) at a spot on the part finds its surface. The part's triangles facing that way inside the decal's box are cut to the box and lifted 2 mm along the surface (the dumpster's decals sit 1.5 to 1.8 mm off, measured 2026-12-08). UVs span the picture, its top up on that side, read left to right; normals are smooth within 30°, so a box's faces stay flat. Its height follows the picture's shape. A spot where the part isn't is refused in plain words.
+- **On the Desk:** the look's line counts its decals; its preview `view.glb` shows each patch with the decal's own picture, see-through (a gradient decal uncolored, a bumps decal as a flat tint). **Remove Weathering...** also takes off one decal; a look left with nothing in it goes.
+- **Into the project:** Add to Project writes the imported GLB with each patch as a `submesh_NN_LOD_1`, so it is in the first level of detail only. Each patch gets an entry `<name>_<look>_decal_N` (a local instance over the decal's `.mi`, no values of its own, as the dumpster's) and an entry `off` over `chunk_invisible.mi`. The default look shows every decal off; each look shows its own. A look with only decals gets its appearance as a copy of the default, and its own entity.
+
+**Unverified until the game:** whether the game draws the patches without the vertex colors and second UV set the dumpster's decals carry, and whether 2 mm keeps them from flickering.
+
+### Part A, offline
+
+**Steps.** `npm run build` (in `extensions/edgefab`, and at the root for the MCP server). Bundle EDGEmat's core from its checkout into a scratch folder, as for FMa. Then `node scripts/decal-check.mjs --edgemat <the bundle>`. A crate (a body, a box on its top) on a scratch Desk gets decals in the look `stickers`, goes into a scratch project, then gets a look with a weathered part and a decal. Last, the MCP server is asked as an assistant would.
+
+**Expected.**
+- **The game's decals:** 50 or more, every one on a `mesh_decal` shader; the dumpster's `z_decals_dope.mi` among them, 1024×512, recolor; kept and read back; no `chunk_invisible.mi`.
+- **On the body's front, in the middle, 0.3 m:** decal_1, 0.3 × 0.15; its patch lifted 2 mm off the front, cut to the box around the front's middle; UVs over the whole picture, its top up and read left to right; normals facing the front, tangents along the picture (w 1); a picture kept and the preview made, with the patch see-through and pictured.
+- **At the front's top edge:** cut at the edge, nothing on the top face.
+- **On the left side, turned a quarter:** 0.3 up, 0.15 across, 2 mm off the side.
+- **A bumps decal on the top box's top:** facing up, 2 mm off it, no picture.
+- **Taken off:** decal_2 and its patch gone, the others kept. An unknown decal refused in plain words.
+- **Add to Project (no EDGEmat):** the look with its 3 decals and its own entity; an entry per decal on its `.mi` and `off` on `chunk_invisible.mi`; the default and `crate_stickers` with the same submeshes, the decals shown in `crate_stickers` and off in the default; each decal submesh `lodMask` 1; the look's entity shows `crate_stickers`; adding again doubles nothing; the record lists the decals.
+- **With `--edgemat`:** `crate_rusty` with the body layered and its own decal shown, the other look's decals off there and in the default.
+- **Through the MCP server:** `fab_decal` list (by a word), place (on the back, with its `view`), looks, and remove (the look goes with its only decal).
+
+### Run 1, 2026-12-08: part A passed, after one fix
+
+**33 of 33**, game 2.5, REDbridge, EDGEmat's checkout `9bd7a0e`'s core; 99 game decals read in 5 s; Add to Project 0.3 s. The first run failed 2: the patch's normals were smoothed across the box's edges, so the front's normal leaned 0.18 off; corners now take only faces within 30°. On a copy of the vending machine (the Desk's original only read): "dope" 0.5 m on the body's left side, 58 triangles, and a logo on the front part, 128 triangles, under a second each; Blender's render of the preview shows both on the surface, upright, readable. Regressions on the same build: `weather-check.mjs --bridge`, `look-add-check.mjs` (25), `project-view-check.mjs`, `names-check.mjs`, `rename-check.mjs` (on the copy with decals) all passed; typecheck clean, extension and MCP server.
+
+### Part B, in VS Code (by script, or the owner)
+
+No game and no key. REDcode and REDbridge; EDGEmat's main build for step 4's weathered part only. A scratch Desk with a copy of the vending machine, and a scratch project.
+
+1. **Put a Decal On...** on the vending machine: part **body**; the game's decals list (99, the first time "the game's decals" shows while they are read); type `dope`, pick **dope** (medium dumpster); **Left side**; **Middle**; **Large**; the look's name, Enter keeps `weathered`. The message: "EDGEfab put dope on ... body, 60 × 30 cm, in the look weathered ... Add to Project carries it into the game."
+2. **Look:** Open in 3D from the message: the word "Dope" on the body's left side, upright, on the surface. Ask: "Is the Dope decal on the machine's left side, upright and lying on the surface?"
+3. The Desk: the look's line reads "Look weathered, 1 decal", its detail "dope on body (left)". **Remove Weathering...** lists the whole look only (it has one thing); Escape.
+4. **Put a Decal On...** again: part **front**, a decal from the brands group, **Front**, **Lower middle**, **Small**, into **weathered**. Then **Add to Project** into the scratch project: the message names `neon_vending_box2_weathered.ent`; in the project, the mesh's appearances `default` and `neon_vending_box2_weathered`.
+5. **Remove Weathering...**: now lists the look, and each decal (`weathered: dope`, `weathered: <the brand>`); take off the brand. The look's line: "1 decal".
+
+### Part C, in the game (the owner)
+
+1. **Pack and Play** the project from part B; place `neon_vending_box2.ent` and `neon_vending_box2_weathered.ent` side by side.
+2. **Look:** the weathered one carries "Dope" on its left side (and the brand, if added before the remove); the clean one none; no flicker up close or at an angle. Ask: "Does the weathered machine show its decals on the surface, without flicker, and the clean one none?"
 
 ## FMa: a weathered look into the project
 

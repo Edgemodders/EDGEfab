@@ -266,6 +266,11 @@
         "icon": "$(paintcan)"
       },
       {
+        "command": "edgefab.decal",
+        "title": "Put a Decal On...",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.removeWeather",
         "title": "Remove Weathering...",
         "category": "EDGEfab"
@@ -548,6 +553,11 @@
           "group": "1@10"
         },
         {
+          "command": "edgefab.decal",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "group": "1@10"
+        },
+        {
           "command": "edgefab.removeWeather",
           "when": "view == edgefab.desk && viewItem =~ /\\.weathered/",
           "group": "1@11"
@@ -652,6 +662,10 @@
         },
         {
           "command": "edgefab.weather",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.decal",
           "when": "false"
         },
         {

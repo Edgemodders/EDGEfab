@@ -10,7 +10,7 @@ import {
   addFromLibrary, addToLibrary, assetById, editOnDesk, gameFolder, isInside, libraryFolders, libraryRoot, modderFolder, propGameFolder, readAsset, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot,
   setModderFolder, suggestedLibraryRoot, LibraryError, describeReport, findBlender, needsBlender, ModelExtensions, fixMesh, undoFix,
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
-  removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets,
+  removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets, gameDecals, placeDecal, removeDecal, DecalSides,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -292,22 +292,105 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
   }
 }
 
+/** The spots on a side a decal can go, as you look at that side. */
+const DecalSpots: { label: string; at: [number, number] }[] = [
+  { label: "Middle", at: [0.5, 0.5] },
+  { label: "Upper middle", at: [0.5, 0.75] },
+  { label: "Lower middle", at: [0.5, 0.25] },
+  { label: "Upper left", at: [0.25, 0.75] },
+  { label: "Upper right", at: [0.75, 0.75] },
+  { label: "Left", at: [0.25, 0.5] },
+  { label: "Right", at: [0.75, 0.5] },
+  { label: "Lower left", at: [0.25, 0.25] },
+  { label: "Lower right", at: [0.75, 0.25] },
+];
+
+/** Put a Decal On: a part, one of the game's decals, the side and spot, its size, and the look it shows in. */
+async function decalDeskPart(entry: DeskEntry, view: DeskView): Promise<void> {
+  const p = entry.prepared;
+  if (!p) return;
+  const parts = p.parts?.length ? p.parts.map((x) => ({ label: x.name, description: `${Math.round(x.share * 100)}% of its surface`, part: x.name })) : p.materials.map((m) => ({ label: m, description: "", part: m }));
+  const part = parts.length === 1 ? parts[0] : await vscode.window.showQuickPick(parts, { title: `EDGEfab: which part of ${entry.title} gets the decal?`, ignoreFocusOut: true });
+  if (!part) return;
+  let decals;
+  try {
+    decals = await withBridge("EDGEfab: the game's decals", (call, step) => gameDecals(call, { log: step }));
+  } catch (e) {
+    void vscode.window.showErrorMessage(`EDGEfab: the game's decals couldn't be read: ${message(e)}`);
+    return;
+  }
+  const Kinds: Record<string, string> = { picture: "a picture", recolor: "a picture, colored by the game", bumps: "dents and edges only", parallax: "a picture with depth", glow: "a glowing picture" };
+  const decal = await vscode.window.showQuickPick(
+    decals.map((d) => ({ label: d.title, description: d.group, detail: `${Kinds[d.kind] ?? d.kind}${d.width && d.height ? `, ${d.width}×${d.height}` : ""}: ${d.mi}`, mi: d.mi })),
+    { title: `EDGEfab: which of the game's decals? (${decals.length}; type to search)`, matchOnDescription: true, matchOnDetail: true, ignoreFocusOut: true },
+  );
+  if (!decal) return;
+  const side = await vscode.window.showQuickPick(DecalSides.map((s) => ({ label: s.label, id: s.id })), { title: `EDGEfab: put it on which side of ${part.label}?`, ignoreFocusOut: true });
+  if (!side) return;
+  const spot = await vscode.window.showQuickPick(DecalSpots, { title: "EDGEfab: where on that side, as you look at it?", ignoreFocusOut: true });
+  if (!spot) return;
+  const sizes = [
+    { label: "Small", description: "15 cm across", width: 0.15 as number | undefined },
+    { label: "Medium", description: "30 cm across", width: 0.3 as number | undefined },
+    { label: "Large", description: "60 cm across", width: 0.6 as number | undefined },
+    { label: "Another width...", description: "in centimetres", width: undefined },
+  ];
+  const size = await vscode.window.showQuickPick(sizes, { title: "EDGEfab: how big? (its height follows the picture's shape)", ignoreFocusOut: true });
+  if (!size) return;
+  let width = size.width;
+  if (width === undefined) {
+    const cm = await vscode.window.showInputBox({ title: "EDGEfab: the decal's width, in centimetres", value: "40", ignoreFocusOut: true, validateInput: (v) => (Number(v) >= 1 && Number(v) <= 1000 ? undefined : "1 to 1000") });
+    if (!cm) return;
+    width = Number(cm) / 100;
+  }
+  const looks = entry.looks ?? [];
+  const lookName = (a: string) => a.slice(entry.name.length + 1);
+  let look: string | undefined;
+  if (!looks.length) {
+    look = await vscode.window.showInputBox({ title: "EDGEfab: the look's name (the original stays as it is)", value: "weathered", ignoreFocusOut: true });
+    if (!look) return;
+  } else {
+    const pick = await vscode.window.showQuickPick([...looks.map((l) => ({ label: lookName(l.appearance) })), { label: "A new look..." }], { title: "EDGEfab: in which look? (the original stays as it is)", ignoreFocusOut: true });
+    if (!pick) return;
+    look = pick.label === "A new look..." ? await vscode.window.showInputBox({ title: "EDGEfab: the new look's name", value: "tagged", ignoreFocusOut: true }) : pick.label;
+    if (!look) return;
+  }
+  try {
+    const r = await withBridge(`EDGEfab: putting ${decal.label} on ${entry.title}'s ${part.label}`, (call) =>
+      placeDecal({ item: entry.folder, part: part.part, decal: decal.mi, side: side.id, at: spot.at, width, look, call, version: __VERSION__ }),
+    );
+    view.refresh();
+    log(`Put ${r.decal.title} on ${entry.title}'s ${part.label} (${side.id}, ${spot.label.toLowerCase()}) in ${r.look.appearance}: ${r.triangles} triangles, ${r.decal.width} × ${r.decal.height} m`);
+    for (const n of r.notes) log(`  Note: ${n}`);
+    const pick = await vscode.window.showInformationMessage(
+      `EDGEfab put ${r.decal.title} on ${entry.title}'s ${part.label}, ${Math.round(r.decal.width * 100)} × ${Math.round(r.decal.height * 100)} cm, in the look ${lookName(r.look.appearance)}. The original look stays. Add to Project carries it into the game.`,
+      "Open in 3D",
+    );
+    if (pick === "Open in 3D" && r.look.view) await openIn3D(path.join(entry.folder, "source", "raw", entry.name, r.look.view));
+  } catch (e) {
+    log(`Put a Decal On failed: ${message(e)}`);
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+
 async function removeDeskWeather(entry: DeskEntry, view: DeskView): Promise<void> {
   const looks = entry.looks ?? [];
   if (!looks.length) return;
   const lookName = (a: string) => a.slice(entry.name.length + 1);
   const picks = looks.flatMap((l) => [
-    { label: lookName(l.appearance), description: "the whole look", look: lookName(l.appearance), part: undefined as string | undefined },
-    ...(Object.keys(l.parts).length > 1 ? Object.keys(l.parts).map((m) => ({ label: `${lookName(l.appearance)}: ${m.slice(entry.name.length + 1) || m}`, description: "this part only", look: lookName(l.appearance), part: m as string | undefined })) : []),
+    { label: lookName(l.appearance), description: "the whole look", look: lookName(l.appearance), part: undefined as string | undefined, decal: undefined as string | undefined },
+    ...(Object.keys(l.parts).length + (l.decals?.length ?? 0) > 1 ? Object.keys(l.parts).map((m) => ({ label: `${lookName(l.appearance)}: ${m.slice(entry.name.length + 1) || m}`, description: "this part's weathering only", look: lookName(l.appearance), part: m as string | undefined, decal: undefined as string | undefined })) : []),
+    ...(Object.keys(l.parts).length + (l.decals?.length ?? 0) > 1 ? (l.decals ?? []).map((d) => ({ label: `${lookName(l.appearance)}: ${d.title}`, description: `this decal only (${d.id})`, look: lookName(l.appearance), part: undefined as string | undefined, decal: d.id as string | undefined })) : []),
   ]);
-  const pick = await vscode.window.showQuickPick(picks, { title: `EDGEfab: take which weathering off ${entry.title}?`, ignoreFocusOut: true });
+  const pick = await vscode.window.showQuickPick(picks, { title: `EDGEfab: take what off ${entry.title}?`, ignoreFocusOut: true });
   if (!pick) return;
   try {
     // Its 3D tab first: the look's preview is deleted, or drawn again without the part.
     await releaseFolder(path.join(entry.folder, "source", "raw", entry.name, "weathering", pick.look));
-    await removeWeather(entry.folder, pick.look, pick.part, __VERSION__);
+    if (pick.decal) await removeDecal(entry.folder, pick.look, pick.decal, __VERSION__);
+    else await removeWeather(entry.folder, pick.look, pick.part, __VERSION__);
     view.refresh();
-    void vscode.window.showInformationMessage(`EDGEfab: ${pick.part ? `${pick.label} is` : `the look ${pick.look} is`} gone from ${entry.title}. Its original look was never changed.`);
+    void vscode.window.showInformationMessage(`EDGEfab: ${pick.part || pick.decal ? `${pick.label} is` : `the look ${pick.look} is`} gone from ${entry.title}. Its original look was never changed.`);
   } catch (e) {
     void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
   }
@@ -643,7 +726,7 @@ async function addItemToProject(folder: string, title: string, startOver = false
       .map((l) => {
         const name = l.appearance.slice(propName.length + 1);
         const skipped = l.skipped.length ? `; ${l.skipped.map((s) => partName(s.part)).join(", ")} left as ${l.skipped.length > 1 ? "they are" : "it is"}: ${l.skipped[0].why}` : "";
-        return l.parts.length ? ` The look ${name} is ${path.win32.basename(l.entity)}${skipped}.` : ` The look ${name} isn't in the project: ${l.skipped[0]?.why ?? "nothing to weather"}.`;
+        return l.parts.length || l.decals.length ? ` The look ${name} is ${path.win32.basename(l.entity)}${skipped}.` : ` The look ${name} isn't in the project: ${l.skipped[0]?.why ?? "nothing to weather"}.`;
       })
       .join("");
     const again = result.kept.length || result.swapped.length ? ["Start Over..."] : [];
@@ -844,7 +927,7 @@ async function addDeskToLibraryOnce(entry: DeskEntry): Promise<void> {
     const lookWords = r.looks
       .map((l) => {
         const name = l.appearance.slice(path.win32.basename(r.main, ".ent").length + 1);
-        return l.parts.length ? ` With the look ${name}${l.skipped.length ? ` (${l.skipped.length} part${l.skipped.length > 1 ? "s" : ""} left as before, see the log)` : ""}.` : ` The look ${name} stayed on the Desk: ${l.skipped[0]?.why ?? "nothing to weather"}.`;
+        return l.parts.length || l.decals.length ? ` With the look ${name}${l.skipped.length ? ` (${l.skipped.length} part${l.skipped.length > 1 ? "s" : ""} left as before, see the log)` : ""}.` : ` The look ${name} stayed on the Desk: ${l.skipped[0]?.why ?? "nothing to weather"}.`;
       })
       .join("");
     const pick = await vscode.window.showInformationMessage(`EDGEfab: ${entry.title} is in the Library${r.updated ? `, version ${r.version}` : ""}: ${r.rel}.${lookWords}`, "Add to Project", "Reveal");
@@ -1096,6 +1179,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.weather", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.prepared) await weatherDeskPart(entry, view);
+    }),
+    vscode.commands.registerCommand("edgefab.decal", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.prepared) await decalDeskPart(entry, view);
     }),
     vscode.commands.registerCommand("edgefab.removeWeather", async (item: unknown) => {
       const entry = entryOf(item);

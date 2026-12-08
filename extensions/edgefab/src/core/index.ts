@@ -36,6 +36,10 @@ export { layerPartFrom } from "./layers";
 export { projectProps, propRecords, ProjectPropsWhere, type ProjectProp } from "./projectProps";
 export {
   bakeMask, loadWeatherModel, partOf, readWeather, removeWeather, weatherBase, weatherPart, weatherRecipe, DefaultMaskSize, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherError, WeatherPresets,
-  type BakedMask, type MaskOptions, type WeatherLayer, type WeatherLook, type WeatherModel, type WeatherRecipe, type WeatherRecord, type WeatherRequest, type WeatherResult, type WeatherWhere,
+  type BakedMask, type LookDecal, type MaskOptions, type WeatherLayer, type WeatherLook, type WeatherModel, type WeatherRecipe, type WeatherRecord, type WeatherRequest, type WeatherResult, type WeatherWhere,
 } from "./weather";
+export {
+  decalCatalogFile, decalSide, findDecal, gameDecals, glbWithDecals, makePatch, placeDecal, removeDecal, ChunkInvisible, DecalError, DecalSides,
+  type DecalRequest, type DecalResult, type GameDecal, type Patch,
+} from "./decal";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";

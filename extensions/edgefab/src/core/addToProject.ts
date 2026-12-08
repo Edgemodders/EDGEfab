@@ -17,6 +17,7 @@ import { deskDir, slug } from "./config";
 import { entryLooks, isSwapped, materialSources, modelWithOnly, sameSource, setEntries, withPixels, type EntryLook, type MaterialSource } from "./keep";
 import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
+import { ChunkInvisible, glbWithDecals } from "./decal";
 import { readWeather } from "./weather";
 
 /**
@@ -96,6 +97,8 @@ export interface AddedLook {
   entity: string;
   /** The parts layered, by material. */
   parts: string[];
+  /** Its decals (FMb), each a submesh shown in this look only: their ids. */
+  decals: string[];
   /** Parts left as they are, and why (no base surface, no EDGEmat). */
   skipped: { part: string; why: string }[];
 }
@@ -245,6 +248,59 @@ export function fitMesh(json: Json, materials: string[], submeshMaterials: strin
     params.splice(physicsAt, 1);
   }
   return { box, notes };
+}
+
+/** The off entry decal submeshes wear in the looks that don't show them (the game's own name for it). */
+export const OffEntry = "off";
+
+/** A mesh's local material instance for an entry, wherever the mesh keeps them. */
+function instanceOf(root: Json, entry: string): Json | undefined {
+  const e = (root.materialEntries as Json[] | undefined)?.find((x) => value(x.name) === entry);
+  if (!e) return undefined;
+  return root.localMaterialBuffer?.materials?.[e.index] ?? root.preloadLocalMaterialInstances?.[e.index]?.Data;
+}
+
+/**
+ * Decals (FMb), after fitMesh: each decal entry wears its game .mi (as the dumpster's do: a local instance over it, no
+ * values of its own), "off" wears chunk_invisible.mi, and the default look shows every decal submesh off.
+ */
+export function fitDecals(json: Json, decals: Map<string, string>): void {
+  const root = json.Data.RootChunk;
+  for (const [entry, mi] of [...decals, [OffEntry, ChunkInvisible] as [string, string]]) {
+    const inst = instanceOf(root, entry);
+    if (!inst) throw new AddError(`The mesh has no entry ${entry} for its decal.`);
+    inst.baseMaterial = rp(mi);
+    inst.values = [];
+  }
+  for (const a of (root.appearances ?? []) as Json[]) {
+    const chunks = a.Data?.chunkMaterials as Json[] | undefined;
+    if (chunks) a.Data.chunkMaterials = chunks.map((c) => (decals.has(String(value(c))) ? cn(OffEntry) : c));
+  }
+}
+
+/**
+ * Shows a look's decals in its appearance: made as a copy of the default when the look has nothing else (no
+ * weathered part), then each of its decal submeshes on its own entry. `submeshes` names each submesh's entry as the
+ * import made them.
+ */
+export function showDecals(json: Json, appearance: string, entries: string[], submeshes: string[]): void {
+  const root = json.Data.RootChunk;
+  const apps = (root.appearances ?? []) as Json[];
+  let app = apps.find((a) => value(a.Data?.name) === appearance);
+  if (!app) {
+    const def = apps.find((a) => value(a.Data?.name) === "default") ?? apps[0];
+    if (!def) throw new AddError("The mesh has no appearance to copy for the look.");
+    // A handle id unused anywhere in the file.
+    const ids = [...JSON.stringify(json).matchAll(/"HandleId":\s*"(\d+)"/g)].map((m) => Number(m[1]));
+    app = { HandleId: String(Math.max(0, ...ids) + 1), Data: { ...structuredClone(def.Data), name: cn(appearance) } };
+    apps.push(app);
+    root.appearances = apps;
+  }
+  const chunks = (app.Data.chunkMaterials ?? []) as Json[];
+  submeshes.forEach((m, i) => {
+    if (entries.includes(m)) chunks[i] = cn(m);
+  });
+  app.Data.chunkMaterials = chunks;
 }
 
 // ---- the entity -------------------------------------------------------------------------------------
@@ -451,10 +507,30 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     }
   }
 
-  // 1. The prepared model, at the mesh's path in source\raw, where WolvenKit's import looks for it.
+  // The looks' decals (FMb): each patch a submesh of its own, its entry named <name>_<look>_<id>.
+  const weathering = readWeather(itemRaw);
+  const decalEntries = new Map<string, string>();
+  const patches: { file: string; material: string }[] = [];
+  for (const look of weathering.looks) {
+    const suffix = look.appearance.slice(itemName.length + 1);
+    for (const d of look.decals ?? []) {
+      const file = path.join(itemRaw, "weathering", suffix, d.patch);
+      if (!fs.existsSync(file)) {
+        notes.push(`The look ${suffix}: the decal ${d.title}'s patch is missing, so it's left out.`);
+        continue;
+      }
+      const entry = `${name}_${suffix}_${d.id}`;
+      decalEntries.set(entry, d.mi);
+      patches.push({ file, material: entry });
+    }
+  }
+
+  // 1. The prepared model, at the mesh's path in source\raw, where WolvenKit's import looks for it; with the decals'
+  //    patches added when the looks have any.
   const rawGlb = onDisk(req.project.raw, toGame(folder, `${name}.glb`));
   fs.mkdirSync(path.dirname(rawGlb), { recursive: true });
-  fs.copyFileSync(prepared.glb, rawGlb);
+  if (patches.length) await glbWithDecals(prepared.glb, rawGlb, patches);
+  else fs.copyFileSync(prepared.glb, rawGlb);
   written.add(rel(rawGlb));
 
   // 2. The mesh, imported over the template (REDbridge 0.9.0). Over an earlier Add, the template again, so
@@ -474,9 +550,12 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const read = (await req.call("cr2w.fileToJson", { file: meshFile })) as { json: string | null };
   if (!read?.json) throw new AddError("REDbridge could not read the imported mesh.");
   const json = JSON.parse(read.json);
-  const submeshMaterials = [...prepared.submeshes].map((s) => s.material);
+  const submeshMaterials = [...[...prepared.submeshes].map((s) => s.material), ...patches.map((p) => p.material)];
   const glbMaterials = imported.mesh?.glbMaterials;
-  const fitted = fitMesh(json, prepared.materials, glbMaterials?.length === submeshMaterials.length ? glbMaterials : submeshMaterials, collision);
+  const submeshes = glbMaterials?.length === submeshMaterials.length ? glbMaterials : submeshMaterials;
+  const entries = decalEntries.size ? [...prepared.materials, ...decalEntries.keys(), OffEntry] : prepared.materials;
+  const fitted = fitMesh(json, entries, submeshes, collision);
+  if (decalEntries.size) fitDecals(json, decalEntries);
   notes.push(...fitted.notes);
   await req.call("cr2w.fromJson", { outFile: meshFile, json: JSON.stringify(json) });
 
@@ -552,10 +631,10 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   // 5b. Weathered looks (FMa): each part's masks into an .mlmask (REDbridge), its layers through EDGEmat's layerPart as
   // a new appearance, and an entity per look to place it. The prop's own look stays as it is.
   const looks: AddedLook[] = [];
-  for (const look of readWeather(itemRaw).looks) {
+  for (const look of weathering.looks) {
     const suffix = look.appearance.slice(itemName.length + 1);
     const appearance = `${name}_${suffix}`;
-    const added: AddedLook = { appearance, entity: toGame(folder, `${name}_${suffix}.ent`), parts: [], skipped: [] };
+    const added: AddedLook = { appearance, entity: toGame(folder, `${name}_${suffix}.ent`), parts: [], decals: [], skipped: [] };
     looks.push(added);
     for (const [material, part] of Object.entries(look.parts)) {
       if (!req.layerPart) {
@@ -585,11 +664,25 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
         added.skipped.push({ part: material, why: /not a game surface/i.test(why) ? "it wears its own texture, not a game surface: pick a base surface for it (Weather a Part asks, or EDGEmat's Use a Game Surface)" : why });
       }
     }
-    if (added.parts.length) {
+    // Its decals, shown in its appearance (made here when no part was weathered).
+    const own = (look.decals ?? []).map((d) => ({ d, entry: `${name}_${suffix}_${d.id}` })).filter((x) => decalEntries.has(x.entry));
+    if (own.length) {
+      const now = (await req.call("cr2w.fileToJson", { file: meshFile })) as { json: string | null };
+      if (!now?.json) throw new AddError("REDbridge could not read the mesh to show the look's decals.");
+      const meshJson = JSON.parse(now.json);
+      showDecals(meshJson, appearance, own.map((x) => x.entry), submeshes);
+      await req.call("cr2w.fromJson", { outFile: meshFile, json: JSON.stringify(meshJson) });
+      added.decals = own.map((x) => x.d.id);
+    }
+    if (added.parts.length || added.decals.length) {
       const lookEntity = onDisk(req.project.archive, added.entity);
       await req.call("cr2w.fromJson", { outFile: lookEntity, json: JSON.stringify(entityJson(mesh, name, collision, fitted.box, appearance)) });
       written.add(rel(lookEntity));
-      notes.push(`The look ${suffix} is ${added.entity}: place it as the prop, weathered (${added.parts.length} part${added.parts.length === 1 ? "" : "s"}).`);
+      const what = [
+        ...(added.parts.length ? [`${added.parts.length} part${added.parts.length === 1 ? "" : "s"} weathered`] : []),
+        ...(added.decals.length ? [`${added.decals.length} decal${added.decals.length === 1 ? "" : "s"}`] : []),
+      ].join(", ");
+      notes.push(`The look ${suffix} is ${added.entity}: place it as the prop in that look (${what}).`);
     }
     for (const s of added.skipped) notes.push(`The look ${suffix}: ${s.part} stays unweathered, since ${s.why}.`);
   }
@@ -606,7 +699,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     // Each material's textures and what it was made from, so the next add keeps the unchanged ones.
     materials: result.map((m): RecordedMaterial => ({ name: m.name, mi: m.mi, glow: m.glow, textures: m.textures, source: withPixels(sources[m.name], sourceFiles[m.name]) })),
     swapped,
-    looks: looks.filter((l) => l.parts.length).map((l) => ({ appearance: l.appearance, entity: l.entity, parts: l.parts })),
+    looks: looks.filter((l) => l.parts.length || l.decals.length).map((l) => ({ appearance: l.appearance, entity: l.entity, parts: l.parts, decals: l.decals })),
     added: new Date().toISOString(),
     files: [...written],
   };
