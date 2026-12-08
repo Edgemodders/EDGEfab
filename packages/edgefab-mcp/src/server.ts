@@ -16,13 +16,14 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { z } from "zod";
+import * as edgematCore from "@edgemodders/edgemat-core";
 import { vscodeUserSettings } from "@edgemodders/edgemat-core";
 import {
   addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
-  readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherPresets,
+  readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -449,7 +450,8 @@ server.registerTool(
       `amount 0 to 1: ${WeatherAmounts.map((a) => `${a.amount} ${a.label.toLowerCase()}`).join(", ")}. seed: another number, another pattern. ` +
       "Several kinds on one part are layers in that order; weathering a part again in the same look replaces its layers; other parts can join the same look. " +
       "action 'list' shows the prop's looks; 'remove' takes a look off, or one part of it. Offline and free, seconds for a small prop, up to a minute for a big one. " +
-      "Not yet in the game: the layered material is EDGEmat's to write (EDGEmat #22), so fab_add doesn't carry a look yet; the look stays on the Desk.",
+      "Into the game: fab_add carries each look into the project as a new appearance of the mesh, with its own entity <name>_<look>.ent to place, through EDGEmat's layerPart (EDGEmat #22, edgemat-core 0.4.0 or later; without it the look stays on the Desk and fab_add says so). " +
+      `base: the game surface the part wears under its weathering in this look (${WeatherBases.map((b) => `'${b.id}'`).join(", ")}, a game .mltemplate path, or words); a part on its own painted texture (Tripo's, a GLB's) needs one, and its original look keeps the paint. Leave it out only for a part already given a game surface in the project with EDGEmat.`,
     inputSchema: {
       prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
       action: z.enum(["weather", "list", "remove"]).default("weather"),
@@ -458,9 +460,10 @@ server.registerTool(
       look: z.string().optional().describe("The look's name; default 'weathered'. Its appearance in the game is <prop>_<look>."),
       amount: z.number().min(0.05).max(1).optional(),
       seed: z.number().int().min(1).optional(),
+      base: z.string().optional().describe("For 'weather': the game surface under the weathering in this look."),
     },
   },
-  async ({ prop, action, part, kinds, look, amount, seed }) => {
+  async ({ prop, action, part, kinds, look, amount, seed, base }) => {
     try {
       const item = deskItem(prop);
       const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
@@ -471,7 +474,7 @@ server.registerTool(
         return text(await removeWeather(item, look, part, version));
       }
       if (!part) throw new Error("Pass part: the part to weather (fab_desk lists a prop's parts).");
-      const r = await weatherPart({ item, part, recipes: kinds?.length ? kinds : ["rusty-edges"], look, amount, seed, version });
+      const r = await weatherPart({ item, part, recipes: kinds?.length ? kinds : ["rusty-edges"], look, amount, seed, base, version });
       return text({
         look: r.look.appearance,
         part: r.part.name,
@@ -528,8 +531,10 @@ server.registerTool(
         const r = addFromLibrary(libraryProp(root, prop), folders, root);
         return text({ ...r, next: `Pack the project (REDcode: Pack and Play), then place ${r.entity} with EDGEbuilder, or spawn it with REDnode.` });
       }
-      const { call } = await getBridge();
-      const r = await addToProject({ item: deskItem(prop), project: folders, call, name, mod, collision, textures, parts, log });
+      const { call, client } = await getBridge();
+      // Weathered looks through EDGEmat's layerPart, when this edgemat-core has it (0.4.0 and later).
+      const layerPart = layerPartFrom(edgematCore, client, folders.archive);
+      const r = await addToProject({ item: deskItem(prop), project: folders, call, name, mod, collision, textures, parts, layerPart, log });
       return text({
         ...r,
         next: `Pack the project (REDcode: Pack and Play), then place ${r.entity} with EDGEbuilder, or spawn it with REDnode. The entity is the one to place; the mesh alone has no collision.`,

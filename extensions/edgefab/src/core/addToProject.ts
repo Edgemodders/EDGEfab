@@ -17,6 +17,7 @@ import { deskDir, slug } from "./config";
 import { entryLooks, isSwapped, materialSources, modelWithOnly, sameSource, setEntries, withPixels, type EntryLook, type MaterialSource } from "./keep";
 import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
+import { readWeather } from "./weather";
 
 /**
  * How the prop is solid. "physical": one entPhysicalMeshComponent, its box in the mesh's physics data
@@ -64,7 +65,39 @@ export interface AddRequest {
    * (EDGEmat: a game material, a layered setup); "model" puts every part back on the model's own textures.
    */
   parts?: "keep" | "model";
+  /**
+   * Weathered looks (FMa): EDGEmat's layerPart, as the caller has it (its extension's API in VS Code, its core in the
+   * MCP server). Without it, a prop's looks stay on the Desk and the answer's notes say so.
+   */
+  layerPart?: LayerPartCall;
   log?: (line: string) => void;
+}
+
+/** One weathered part handed to EDGEmat (its LayerPartRequest, as EDGEfab fills it). */
+export interface LayerPartAsk {
+  /** The mesh's game path in the project. */
+  mesh: string;
+  /** The part's material entry in the mesh. */
+  part: string;
+  appearance: string;
+  /** Layer 0: a game surface, for a part that wears its own texture. Without it, the part's own game surface. */
+  base?: { surface: string };
+  layers: { surface: string }[];
+  /** The .mlmask's game path. */
+  mask: string;
+}
+
+export type LayerPartCall = (ask: LayerPartAsk) => Promise<{ notes?: string[]; written?: string[] }>;
+
+/** A weathered look carried into the project. */
+export interface AddedLook {
+  appearance: string;
+  /** Its own entity, to place this look: <name>_<look>.ent. */
+  entity: string;
+  /** The parts layered, by material. */
+  parts: string[];
+  /** Parts left as they are, and why (no base surface, no EDGEmat). */
+  skipped: { part: string; why: string }[];
 }
 
 /** A part that keeps a material someone gave it after the last add. */
@@ -92,6 +125,8 @@ export interface AddResult {
   kept: string[];
   /** The parts that keep a material given to them since the last add. */
   swapped: SwappedPart[];
+  /** The weathered looks carried in (FMa), each with its own entity; empty when the prop has none. */
+  looks: AddedLook[];
   notes: string[];
 }
 
@@ -214,7 +249,7 @@ export function fitMesh(json: Json, materials: string[], submeshMaterials: strin
 
 // ---- the entity -------------------------------------------------------------------------------------
 
-const meshComponent = (type: string, mesh: string, name: string, id: string, extra: Json) => ({
+const meshComponent = (type: string, mesh: string, name: string, id: string, extra: Json, appearance = "default") => ({
   $type: type,
   LODMode: "AlwaysVisible",
   autoHideDistance: 0,
@@ -230,7 +265,7 @@ const meshComponent = (type: string, mesh: string, name: string, id: string, ext
   isReplicable: 0,
   localTransform: worldTransform0(),
   mesh: rp(mesh),
-  meshAppearance: cn("default"),
+  meshAppearance: cn(appearance),
   motionBlurScale: 1,
   name: cn(name),
   navigationImpact: { $type: "NavGenNavigationSetting", navmeshImpact: "Ignored" },
@@ -247,21 +282,29 @@ const meshComponent = (type: string, mesh: string, name: string, id: string, ext
 });
 
 /** The prop's .ent, as WolvenKit JSON: its mesh, and its collision. Static (Kinematic): it doesn't fall or get pushed. */
-export function entityJson(mesh: string, name: string, collision: Collision, box: Box): Json {
+/** The prop's entity; `appearance` is the mesh appearance it shows ("default", or a weathered look's). */
+export function entityJson(mesh: string, name: string, collision: Collision, box: Box, appearance = "default"): Json {
   const components: Json[] = [];
   if (collision === "physical") {
     components.push(
-      meshComponent("entPhysicalMeshComponent", mesh, name, "1", {
-        filterData: solidFilter("1"),
-        filterDataSource: "Parent",
-        simulationType: "Kinematic",
-        startInactive: 0,
-        useResourceSimulationType: 0,
-        visibilityAnimationParam: cn("None"),
-      }),
+      meshComponent(
+        "entPhysicalMeshComponent",
+        mesh,
+        name,
+        "1",
+        {
+          filterData: solidFilter("1"),
+          filterDataSource: "Parent",
+          simulationType: "Kinematic",
+          startInactive: 0,
+          useResourceSimulationType: 0,
+          visibilityAnimationParam: cn("None"),
+        },
+        appearance,
+      ),
     );
   } else {
-    components.push(meshComponent("entMeshComponent", mesh, name, "1", {}));
+    components.push(meshComponent("entMeshComponent", mesh, name, "1", {}, appearance));
     if (collision === "box") {
       components.push({
         $type: "entColliderComponent",
@@ -353,7 +396,7 @@ const onDisk = (root: string, gamePath: string) => path.join(root, ...gamePath.s
 export async function addToProject(req: AddRequest): Promise<AddResult> {
   const log = req.log ?? (() => undefined);
   const collision = req.collision ?? DefaultCollision;
-  const { name: itemName, asset, prepared } = readItem(req.item);
+  const { name: itemName, asset, prepared, raw: itemRaw } = readItem(req.item);
   const name = slug(req.name ?? itemName, "prop");
   const mod = slug(req.mod ?? req.project.name, "mod");
   const folder = toGame(mod, "props", name);
@@ -506,6 +549,51 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   written.add(rel(entityFile));
   if (collision === "none") notes.push("It has no collision: V walks through it.");
 
+  // 5b. Weathered looks (FMa): each part's masks into an .mlmask (REDbridge), its layers through EDGEmat's layerPart as
+  // a new appearance, and an entity per look to place it. The prop's own look stays as it is.
+  const looks: AddedLook[] = [];
+  for (const look of readWeather(itemRaw).looks) {
+    const suffix = look.appearance.slice(itemName.length + 1);
+    const appearance = `${name}_${suffix}`;
+    const added: AddedLook = { appearance, entity: toGame(folder, `${name}_${suffix}.ent`), parts: [], skipped: [] };
+    looks.push(added);
+    for (const [material, part] of Object.entries(look.parts)) {
+      if (!req.layerPart) {
+        added.skipped.push({ part: material, why: "EDGEmat's layered materials aren't here (EDGEmat 0.4 or later)" });
+        continue;
+      }
+      try {
+        // The masks, from the item to the project's source\raw, then imported as the .mlmask beside them.
+        const from = path.join(itemRaw, "weathering", suffix);
+        const toRaw = onDisk(req.project.raw, toGame(folder, "weathering", suffix));
+        fs.mkdirSync(path.join(toRaw, `${material}_layers`), { recursive: true });
+        for (const f of fs.readdirSync(path.join(from, `${material}_layers`))) fs.copyFileSync(path.join(from, `${material}_layers`, f), path.join(toRaw, `${material}_layers`, f));
+        const list = path.join(toRaw, `${material}.masklist`);
+        fs.copyFileSync(path.join(from, `${material}.masklist`), list);
+        for (const f of [list, ...fs.readdirSync(path.join(toRaw, `${material}_layers`)).map((f) => path.join(toRaw, `${material}_layers`, f))]) written.add(rel(f));
+        await req.call("project.import", { file: list, rawDir: req.project.raw, archiveDir: req.project.archive });
+        const mask = toGame(folder, "weathering", suffix, `${material}.mlmask`);
+        if (!fs.existsSync(onDisk(req.project.archive, mask))) throw new Error("REDbridge didn't make its .mlmask");
+        written.add(rel(onDisk(req.project.archive, mask)));
+        const r = await req.layerPart({ mesh, part: material, appearance, ...(part.base ? { base: { surface: part.base } } : {}), layers: part.layers.map((l) => ({ surface: l.surface })), mask });
+        for (const f of r.written ?? []) written.add(rel(path.isAbsolute(f) ? f : onDisk(req.project.archive, f)));
+        for (const n of r.notes ?? []) notes.push(`${appearance}: ${n}`);
+        added.parts.push(material);
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        // A part on its own painted texture has no game surface to weather over: the modder picks one first.
+        added.skipped.push({ part: material, why: /not a game surface/i.test(why) ? "it wears its own texture, not a game surface: pick a base surface for it (Weather a Part asks, or EDGEmat's Use a Game Surface)" : why });
+      }
+    }
+    if (added.parts.length) {
+      const lookEntity = onDisk(req.project.archive, added.entity);
+      await req.call("cr2w.fromJson", { outFile: lookEntity, json: JSON.stringify(entityJson(mesh, name, collision, fitted.box, appearance)) });
+      written.add(rel(lookEntity));
+      notes.push(`The look ${suffix} is ${added.entity}: place it as the prop, weathered (${added.parts.length} part${added.parts.length === 1 ? "" : "s"}).`);
+    }
+    for (const s of added.skipped) notes.push(`The look ${suffix}: ${s.part} stays unweathered, since ${s.why}.`);
+  }
+
   // 6. Where it came from and its license, beside the model in source\raw.
   written.add(rel(record));
   const out = {
@@ -518,11 +606,12 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     // Each material's textures and what it was made from, so the next add keeps the unchanged ones.
     materials: result.map((m): RecordedMaterial => ({ name: m.name, mi: m.mi, glow: m.glow, textures: m.textures, source: withPixels(sources[m.name], sourceFiles[m.name]) })),
     swapped,
+    looks: looks.filter((l) => l.parts.length).map((l) => ({ appearance: l.appearance, entity: l.entity, parts: l.parts })),
     added: new Date().toISOString(),
     files: [...written],
   };
   fs.writeFileSync(record, JSON.stringify(out, null, 2));
   if (asset.license?.source === "tripo" && asset.license.plan === "free") notes.push("Made on Tripo's free plan: the model is Tripo's, so it can't go in a released mod.");
 
-  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, notes };
+  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, looks, notes };
 }

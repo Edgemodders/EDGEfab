@@ -102,6 +102,27 @@ export const WeatherPresets: WeatherRecipe[] = [
   },
 ];
 
+/**
+ * Game surfaces to weather over. A Desk prop's parts wear their own painted textures, and the game's layered material
+ * needs a game surface under the weathering (EDGEmat #22): in the weathered look the part wears this instead, and its
+ * original look keeps the paint. A part already given a game surface in the project (EDGEmat's Use a Game Surface)
+ * needs none. Read from the game 2.5.
+ */
+export const WeatherBases = [
+  { id: "paint", label: "Painted metal", surface: Surface("paint\\paint_thick\\paint_thick_01_300") },
+  { id: "fine-paint", label: "Fine paint", surface: Surface("paint\\paint_fine\\paint_fine_clean_01_300") },
+  { id: "car-paint", label: "Car paint", surface: Surface("paint\\car_paint\\car_paint_metallic_01") },
+  { id: "steel", label: "Bare steel", surface: Surface("metal\\steel\\steel_bare_01_300") },
+  { id: "aluminium", label: "Brushed aluminium", surface: Surface("metal\\aluminium\\aluminium_brushed_01_300") },
+  { id: "plastic", label: "Tech plastic", surface: Surface("plastic\\plastic_tech\\plastic_tech_01_300") },
+] as const;
+
+/** A base by id or label, else the words as they are (a game path, or words EDGEmat matches to a surface). */
+export function weatherBase(idOrWords: string): string {
+  const k = idOrWords.trim().toLowerCase();
+  return WeatherBases.find((b) => b.id === k || b.label.toLowerCase() === k)?.surface ?? idOrWords.trim();
+}
+
 export function weatherRecipe(idOrLabel: string): WeatherRecipe | undefined {
   const k = idOrLabel.trim().toLowerCase();
   return WeatherPresets.find((r) => r.id === k || r.label.toLowerCase() === k);
@@ -821,7 +842,8 @@ export interface WeatherRequest {
   look?: string;
   amount?: number;
   seed?: number;
-  /** The part's base game surface, for a part that has no layers yet (Tripo's painted ones). Optional: recorded for EDGEmat. */
+  /** The game surface the part wears under its weathering in this look (WeatherBases' id or label, a game path or
+   *  words). Without it the part must already wear a game surface in the project (EDGEmat's Use a Game Surface). */
   base?: string;
   size?: number;
   version?: string;
@@ -911,7 +933,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     entry = { appearance, parts: {}, made: new Date().toISOString() };
     record.looks.push(entry);
   }
-  entry.parts[part.material] = { ...(req.base ? { base: req.base } : {}), layers };
+  entry.parts[part.material] = { ...(req.base ? { base: weatherBase(req.base) } : {}), layers };
   entry.made = new Date().toISOString();
   if (prepared.view && fs.existsSync(prepared.view)) {
     const view = path.join(folder, "view.glb");
@@ -921,7 +943,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
   fs.writeFileSync(weatherFile(raw), JSON.stringify(record, null, 2));
   history(req.item, `weathered ${part.name} (${layers.map((l) => l.label).join(", ")}) in the look ${look}`, req.version);
   notes.push(
-    `The game material for this look comes from EDGEmat (its layers through these masks); until EDGEmat can write it, the look is kept on the Desk, and Open in 3D shows a preview: the part's own colors tinted where each layer goes.`,
+    `The game material for this look comes from EDGEmat (its layers through these masks, EDGEmat 0.4 or later): Add to Project carries the look into the project, with its own entity to place. Open in 3D shows a preview: the part's own colors tinted where each layer goes; the game shows the surfaces.`,
   );
   return { look: entry, part, folder, masklist, notes };
 }

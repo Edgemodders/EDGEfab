@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-07 | Part A **pass** (19 checks). Part B **not run** (4 VS Code steps, EDGEmat's main build). Part C **not run** (the game, the owner) |
 | [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-07 | Part A **pass** (15 checks). Part B **not run** (7 VS Code steps, no game or key) |
 | [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-07 | **Pass**: part A (36 checks since 2026-12-07, after two fixes: the surface's bend instead of mesh edges, occlusion per texel) and part B (6 VS Code steps, EDGEweb by script, 2026-12-06; two findings fixed 2026-12-07). Its look pictures wait for the owner's yes or no. The game waits for Add to Project to carry a look (EDGEmat #22, built) |
 | [Check: FM's checks](#fm-checks) | Offline by Claude, through REDbridge and the sibling repos; one round's time in the game | FM | 2026-12-06 | **Done** for decals on props (the game's way read), masks (a new `.mlmask` round trip, within 1/255) and the 3D view (EDGEmat draws layers). One round's time **not run** (needs the game; with FMe) |
@@ -54,6 +55,52 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## FMa: a weathered look into the project
+
+FMa's game side, built 2026-12-07 on EDGEmat's `layerPart` (EDGEmat #22, built 2026-12-06, in edgemat-core 0.4.0, not yet on npm). Add to Project now carries each weathered look into the project:
+
+- **Masks:** the part's masks are copied to `source\raw\<mod>\props\<name>\weathering\<look>\` and imported by REDbridge as `<part>.mlmask` beside them in `source\archive`.
+- **Material:** EDGEmat's `layerPart` makes the part's layered material (its base surface, then each kind of weathering) and a new appearance `<name>_<look>`, a copy of the default with that part on the layered entry.
+- **Entity:** the look gets its own entity, `<name>_<look>.ent`, showing that appearance, to place beside the clean prop.
+
+The default look is untouched, and adding again replaces the look in place.
+
+**A base surface.** A Desk prop's parts wear their own painted textures, and layers need a game surface underneath. So **Weather a Part...** now asks what the part is under the weathering (Painted metal, Fine paint, Car paint, Bare steel, Brushed aluminium, Tech plastic, or the game surface it already has in the project). `fab_weather` takes `base`. In the weathered look the painted texture gives way to that surface; the original look keeps the paint. A part with no base and no game surface is left as it is, and Add to Project's message says why.
+
+**Where layerPart comes from:** EDGEmat's API in VS Code (EDGEmat 0.4 or its main build), edgemat-core in the MCP server (from 0.4.0; without it, `fab_add` says the look stays on the Desk), and in the check a bundle of EDGEmat's core built from its checkout into a scratch folder (EDGEmat's folder only read).
+
+### Part A, offline
+
+**Steps.** `npm run build`. Bundle EDGEmat's core from its checkout into a scratch folder (a one-file esbuild of `extensions/edgemat/src/core/index.ts`), then `node scripts/look-add-check.mjs --edgemat <the bundle>`. A crate (a body, a box on its top) is weathered on a scratch Desk: the body over bare steel with Rusty edges and Grime, the box with Dust and no base. It goes into a scratch project, first without layerPart, then with it, then again.
+
+**Expected.**
+- **Without layerPart:** the look stays on the Desk and says why, with no look entity.
+- **With it:**
+  - The look `crate_rusty` carries the body, and the box is left as it is, saying it needs a base surface.
+  - The `.mlmask` and `crate_rusty.ent` are in the project.
+  - The mesh has `default` as it was and `crate_rusty` with the body on `crate_body_crate_rusty`.
+  - That entry's `.mi`, on `multilayered.mt`, names the mask and a setup of three layers: bare steel, rust, grime.
+  - The look's entity shows `crate_rusty`.
+- **Adding again:** one `crate_rusty`, with the look in the record.
+
+### Run 1, 2026-12-07: part A passed
+
+**19 of 19**, on EDGEmat's checkout `69c1045`, with EDGEmat's own Game Materials library read from its cache. 0.4 s for the add with the look (the materials kept from the first add), 0.2 s again. EDGEmat's note: "Tiling 2.2: the part spans about 2.16 m of its UV square, one repeat a 1 m." Also on this build: `weather-check.mjs`, `project-view-check.mjs` and `keep-check.mjs` (on a copy of the vending machine) all passed, typecheck clean (extension and MCP server).
+
+### Part B, in VS Code (by script, or the owner)
+
+No game and no key. Needs EDGEmat's main build (`EDGEmat\dist\edgemat-main-d6acaff.vsix` or newer, with `layerPart`), REDcode and REDbridge, and a scratch Desk with a copy of the vending machine and a scratch project.
+
+1. **Weather a Part...** on the vending machine's body: Rusty edges and Grime in the corners, Medium; a new question, what the body is under the weathering: **Painted metal**; the look `weathered`. The message ends "Add to Project carries it into the game (with EDGEmat 0.4 or later)."
+2. **Add to Project** into the scratch project. The message ends "The look weathered is neon_vending_box2_weathered.ent." In the project: `neon_vending_box2_weathered.ent`, and `weathering\weathered\neon_vending_box2_body.mlmask` beside the mesh.
+3. Open the mesh in REDcode's 3D view and pick the appearance `neon_vending_box2_weathered`: the body painted metal, rust on its edges and corners. **Look:** a picture from a front corner. Ask: "Is the body painted metal with rust on its edges and corners and grime in its hollows, and the other parts as in the default look?"
+4. **Weather a Part...** on the back, with **The game surface it has in my project**, into the same look; **Add to Project** again: the message says the back is left as it is, since it wears its own texture, and names a base surface as the way.
+
+### Part C, in the game (the owner)
+
+1. **Pack and Play** the project from part B, and place `neon_vending_box2.ent` and `neon_vending_box2_weathered.ent` side by side (EDGEbuilder, or spawn them).
+2. **Look:** the weathered one painted metal, rust on its edges, corners and vent grilles, grime in its hollows; the clean one as before; both solid. Ask: "Does the weathered machine look rusted where a real one would, and the clean one unchanged?"
 
 ## The Project view
 

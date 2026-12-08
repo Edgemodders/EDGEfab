@@ -10,8 +10,8 @@ import {
   addFromLibrary, addToLibrary, assetById, editOnDesk, gameFolder, isInside, libraryFolders, libraryRoot, modderFolder, propGameFolder, readAsset, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot,
   setModderFolder, suggestedLibraryRoot, LibraryError, describeReport, findBlender, needsBlender, ModelExtensions, fixMesh, undoFix,
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
-  removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherPresets,
-  type AssetRecord, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
+  removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets,
+  type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
@@ -243,6 +243,19 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
     { title: "EDGEfab: how much?", ignoreFocusOut: true },
   );
   if (!amount) return;
+  // What the weathering lies on: a game surface. The part's own painted texture can't take layers (EDGEmat #22).
+  const was = entry.looks?.flatMap((l) => Object.entries(l.parts)).find(([m]) => m === part.part || m.endsWith(`_${part.part}`))?.[1].base;
+  const base = await vscode.window.showQuickPick(
+    [
+      ...WeatherBases.map((b) => ({ label: b.label, description: b.surface === was ? "as last time" : "", surface: b.surface as string | undefined, picked: b.surface === was })),
+      { label: "The game surface it has in my project", description: "given in EDGEmat (Use a Game Surface)", surface: undefined, picked: false },
+    ],
+    {
+      title: `EDGEfab: what is ${part.label} under the weathering? In this look its painted texture gives way to a game surface; its original look keeps the paint.`,
+      ignoreFocusOut: true,
+    },
+  );
+  if (!base) return;
   const looks = entry.looks ?? [];
   const lookName = (a: string) => a.slice(entry.name.length + 1);
   let look: string | undefined = "weathered";
@@ -257,7 +270,7 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
   }
   try {
     const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `EDGEfab: weathering ${entry.title}'s ${part.label}` }, () =>
-      weatherPart({ item: entry.folder, part: part.part, recipes: kinds.map((k) => k.id), look, amount: amount.amount, version: __VERSION__ }),
+      weatherPart({ item: entry.folder, part: part.part, recipes: kinds.map((k) => k.id), look, amount: amount.amount, base: base.surface, version: __VERSION__ }),
     );
     view.refresh();
     const layers = r.look.parts[r.part.material].layers.map((l) => `${l.label} on ${Math.round(l.coverage * 100)}%`).join(", ");
@@ -265,7 +278,7 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
     for (const n of r.notes) log(`  Note: ${n}`);
     const warn = r.notes.filter((n) => !n.startsWith("The game material"));
     const pick = await (warn.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
-      `EDGEfab weathered ${entry.title}'s ${r.part.name} as the look ${lookName(r.look.appearance)}: ${layers} of it.${warn.length ? ` ${warn.join(" ")}` : ""} The original look stays. In the game it needs EDGEmat's layered material, still to come: the look waits on the Desk.`,
+      `EDGEfab weathered ${entry.title}'s ${r.part.name} as the look ${lookName(r.look.appearance)}: ${layers} of it.${warn.length ? ` ${warn.join(" ")}` : ""} The original look stays. Add to Project carries it into the game (with EDGEmat 0.4 or later).`,
       "Open in 3D",
     );
     if (pick === "Open in 3D" && r.look.view) await openIn3D(path.join(r.folder, "..", "..", r.look.view));
@@ -586,6 +599,18 @@ async function withBridge<T>(title: string, run: (call: BridgeCall, step: (m: st
 
 const collisionSetting = () => vscode.workspace.getConfiguration("edgefab").get<Collision>("collision") ?? DefaultCollision;
 
+/** EDGEmat's layerPart (its API, 0.4 and later) for weathered looks, or undefined without it. */
+async function edgematLayers(projectDir: string): Promise<LayerPartCall | undefined> {
+  const ext = vscode.extensions.getExtension<{ layerPart?: (req: Record<string, unknown>) => Promise<{ written?: string[]; notes?: string[] }> }>(EdgematId);
+  if (!ext) return undefined;
+  const api = await ext.activate().then((a) => a, () => undefined);
+  if (typeof api?.layerPart !== "function") return undefined;
+  return async (ask) => {
+    const r = await api.layerPart!({ project: projectDir, ...ask });
+    return { written: r.written, notes: r.notes };
+  };
+}
+
 /**
  * Add to Project. `startOver`: every texture made again and every part back on the model's own textures.
  * `thenEdgemat`: the mesh opens in EDGEmat as soon as it is in the project.
@@ -595,8 +620,9 @@ async function addItemToProject(folder: string, title: string, startOver = false
   if (!project) return;
   const collision = collisionSetting();
   try {
+    const layerPart = await edgematLayers(project.dir);
     const result = await withBridge(`EDGEfab: adding ${title} to ${project.name}`, (call, step) =>
-      addToProject({ item: folder, project, call, collision, log: step, ...(startOver ? { textures: "remake" as const, parts: "model" as const } : {}) }),
+      addToProject({ item: folder, project, call, collision, layerPart, log: step, ...(startOver ? { textures: "remake" as const, parts: "model" as const } : {}) }),
     );
     log(`Added ${title} to ${project.name}${result.replaced ? " (replacing the earlier one)" : ""}: ${result.entity}`);
     for (const f of result.files) log(`  ${f}`);
@@ -608,13 +634,21 @@ async function addItemToProject(folder: string, title: string, startOver = false
     const partName = (material: string) => (material.startsWith(`${propName}_`) ? material.slice(propName.length + 1) : material);
     const keptWords = result.kept.length ? ` ${result.kept.length === result.materials.length ? "Its materials are unchanged, so they were kept" : `${result.kept.length} of its ${result.materials.length} materials are unchanged and were kept`}.` : "";
     const swappedWords = result.swapped.length ? ` ${result.swapped.map((s) => partName(s.material)).join(", ")} ${result.swapped.length > 1 ? "keep the materials" : "keeps the material"} you gave ${result.swapped.length > 1 ? "them" : "it"}.` : "";
+    // Weathered looks: each its own entity to place; a part left unweathered says why (in the log too).
+    const lookWords = result.looks
+      .map((l) => {
+        const name = l.appearance.slice(propName.length + 1);
+        const skipped = l.skipped.length ? `; ${l.skipped.map((s) => partName(s.part)).join(", ")} left as ${l.skipped.length > 1 ? "they are" : "it is"}: ${l.skipped[0].why}` : "";
+        return l.parts.length ? ` The look ${name} is ${path.win32.basename(l.entity)}${skipped}.` : ` The look ${name} isn't in the project: ${l.skipped[0]?.why ?? "nothing to weather"}.`;
+      })
+      .join("");
     const again = result.kept.length || result.swapped.length ? ["Start Over..."] : [];
     const meshFile = path.join(project.archive, ...result.mesh.split("\\"));
     if (thenEdgemat) await openInEdgemat(meshFile);
     const reveal = revealLabel();
     const actions = [...(hasEdgemat() && !thenEdgemat ? ["Open in EDGEmat"] : []), ...(packAndPlay() ? ["Pack and Play"] : []), reveal, ...again];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.`,
+      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${lookWords}`,
       ...actions,
     );
     if (pick === "Start Over...") {

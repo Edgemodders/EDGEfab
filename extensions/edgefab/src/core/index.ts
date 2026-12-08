@@ -19,7 +19,7 @@ export {
 export { drawPicture, makeModel, renameItem, setSize, type AssetRecord, type FromPictureRequest, type MadeModel, type MakeRequest } from "./make";
 export {
   addToProject, deskItem, entityJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,
-  type AddRequest, type AddResult, type Collision, type ProjectFolders, type SwappedPart,
+  type AddRequest, type AddResult, type AddedLook, type Collision, type LayerPartAsk, type LayerPartCall, type ProjectFolders, type SwappedPart,
 } from "./addToProject";
 export { entryLooks, isSwapped, MaterialRecipe, type EntryLook, type MaterialSource } from "./keep";
 export { callOf, gameFolder, startBridge } from "./bridge";
@@ -32,9 +32,10 @@ export {
 export {
   glowOff, glowWords, lightsMap, percent, paintedLightsGlow, setGlowStrength, DefaultGlowStrength, DefaultLightsAmount, GlowError, GlowLevels, type GlowResult,
 } from "./glow";
+export { layerPartFrom } from "./layers";
 export { projectProps, propRecords, ProjectPropsWhere, type ProjectProp } from "./projectProps";
 export {
-  bakeMask, loadWeatherModel, partOf, readWeather, removeWeather, weatherPart, weatherRecipe, DefaultMaskSize, DefaultWeatherAmount, WeatherAmounts, WeatherError, WeatherPresets,
+  bakeMask, loadWeatherModel, partOf, readWeather, removeWeather, weatherBase, weatherPart, weatherRecipe, DefaultMaskSize, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherError, WeatherPresets,
   type BakedMask, type MaskOptions, type WeatherLayer, type WeatherLook, type WeatherModel, type WeatherRecipe, type WeatherRecord, type WeatherRequest, type WeatherResult, type WeatherWhere,
 } from "./weather";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
