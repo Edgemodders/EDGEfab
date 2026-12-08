@@ -528,13 +528,13 @@ The owner said go on 2026-12-06. The first two checks and the fourth ran offline
 
 ### FM in the order
 
-**Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): buildings (FS, below) come right after FM.
+**Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): wearables (FW) then buildings (FS) come right after FM: **F0, F1, F3, FM, FW, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**.
 
 ## Buildings (the owner, 2026-12-07)
 
 The owner, 2026-12-07: **EDGEfab will be responsible for making buildings from prompts and looks.** Asked the same day, the owner chose:
 
-- **Where in the order:** right after FM, since buildings reuse FM's looks (game surfaces, weathering). Order now **F0, F1, F3, FM, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**.
+- **Where in the order:** right after FM, since buildings reuse FM's looks (game surfaces, weathering). Order then F0, F1, F3, FM, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9; wearables (FW, below) went in before FS the same day.
 - **The first build:** a **shell from the game's own kits**, laid out from the words, with game looks and weathering, placed with EDGEbuilder. AI-made details on it (a sign, a rooftop shack) and enterable interiors come later.
 
 **FS** is the phase's id, since F5 to F9, FA, FB, FM and FN are taken. Whether buildings join 1.0 (props, clothing and NPC looks) is still the owner's to say.
@@ -562,6 +562,44 @@ Read through REDbridge. Only file names so far; the files themselves are read wh
 | Later | AI-made details on the shell (Tripo), interiors to walk into |
 
 **FS's phase test (proposed):** a building made from words stands in a street in the game, with a look of its own and some weathering, solid to walk against.
+
+## Wearables (the owner, 2026-12-07)
+
+The owner, 2026-12-07: a new editor, **wearables**. Some things V wears aren't clothes in the usual sense: accessories and gadgets, with no bones, placed on the body so they sit right on V's female or male body. The owner's words, in short:
+
+- **One 3D editor to dress the doll:** clothes, gadgets or accessories, even if what happens underneath differs by kind.
+- **First:** the player doll dressed with **the game's own clothes**, in the **base game's clothing slots** as one mode, and **Equipment-EX's slots** as a mode switched on and off.
+- **The doll:** in a 3D view you can turn and move around, playing **the game's inventory screen idle animation**.
+
+Asked the same day, the owner chose:
+
+- **Where in the order:** right after FM, before buildings. Order now **F0, F1, F3, FM, FW, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**. The clothing phases (F4a reshape a garment, F4b new clothing) then work in this editor.
+- **The doll at first:** the game's two base bodies, female and male, switched with one button, offline. The modder's own V from the running game can come later.
+
+**FW** is the phase's id.
+
+### What the game has (read 2026-12-07, game 2.5, by name)
+
+| What | Found |
+|---|---|
+| The inventory doll's animation | Driven by `base\gameplay\anim_graphs\player_paperdoll.animgraph`. V's UI animation sets: `base\animations\ui\male\ui_male.anims` (1.4 MB) and `ui_female.anims`, plus Phantom Liberty's `ep1\animations\ui\male\ui_male_ep1.anims` and the female one. **Unverified:** which clip is the inventory idle (read the sets' clip names, then the graph) |
+| The base game's clothing slots | `AttachmentSlots` records in TweakDB (`AttachmentSlots.Outfit` found); a garment's record names its slot. The full list is read when FW starts |
+| Equipment-EX's slots | A mod (not in the game's own TweakDB): its slots are read from its files when it is installed. **Unverified:** the list and how it places a garment in one |
+| Garments | Skinned meshes (`entGarmentSkinnedMeshComponent`) on V's rig, chosen per body and per first or third person (the `archives-and-cr2w` chain: record, factory, `.ent`, `.app`, mesh) |
+| Accessories with no bones | **Unverified:** how the game holds a rigid mesh on a bone of the player (a component bound to a bone, or skinned to one bone). Read when FW's accessory stage starts |
+
+### Proposed stages (Claude, 2026-12-07; to agree when FW starts)
+
+| Stage | Builds |
+|---|---|
+| **FWa The doll** | A 3D tab with V's base body, female or male (one button), turned and moved with the mouse, playing the inventory idle. Its rig and the clip come from the game through REDbridge (`.anims` export as GLB, checked in F0's F5a check). Where the 3D lives is settled first: EDGEfab's own editor tab, or REDcode's 3D view with its Animation Editor's player (REDcode #21, `openAnimation`), asked of REDcode then |
+| **FWb Dress with game clothes** | Slots down the side, the base game's (head, face, inner and outer torso, legs, feet, outfit); a garment picked by name from the game's clothing records and shown on the doll, for the body shown. **Equipment-EX** as a switch: its slots instead, when it is installed |
+| **FWc Accessories and gadgets** | A Desk prop or a game mesh with no bones put on the doll: picked bone, moved, turned and scaled with handles, for each body. Written the way the game holds such a thing on V (read first) |
+| **FWd Into the game** | The outfit or the accessory as an item the game equips (TweakXL and ArchiveXL records, the slot), tried in the running game through REDnode |
+
+F4a (reshape a garment) and F4b (new clothing) come after FS and use FW's doll.
+
+**FW's phase test (proposed):** V's doll, female and male, dressed in game clothes in base and Equipment-EX slots, with an accessory placed on each, then the accessory equipped on V in the game, sitting where it sat on the doll.
 
 ## Phases
 
