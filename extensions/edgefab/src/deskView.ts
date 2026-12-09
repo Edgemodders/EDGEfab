@@ -116,7 +116,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       for (const look of entry.looks ?? []) {
         const raw = path.join(entry.folder, "source", "raw", entry.name);
         const partName = (m: string) => (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
-        const parts = Object.entries(look.parts).map(([m, x]) => `${partName(m)}: ${x.layers.map((l) => l.label.toLowerCase()).join(", ")}`);
+        const parts = Object.entries(look.parts).map(([m, x]) => `${partName(m)}: ${x.recipe ? `${x.recipe} (${x.layers.map((l) => l.label.toLowerCase()).join(", ")})` : x.layers.map((l) => l.label.toLowerCase()).join(", ")}`);
         const decals = (look.decals ?? []).map((d) => `${d.title} on ${partName(d.part)} (${d.side})`);
         const what = [...(parts.length ? ["weathered"] : []), ...(decals.length ? [`${decals.length} decal${decals.length === 1 ? "" : "s"}`] : [])].join(", ");
         lines.push({
@@ -124,7 +124,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
           label: `Look ${look.appearance.slice(entry.name.length + 1)}, ${what}`,
           detail: [...parts, ...decals].join("; "),
           icon: "paintcan",
-          tooltip: `${[...parts, ...decals].join("\n")}\n\nClick to see a preview in 3D (the part's colors tinted where each layer goes, the decals' pictures uncolored). The original look stays as it is. Add to Project carries it into the game as its own appearance and entity${parts.length ? " (weathering with EDGEmat 0.4 or later)" : ""}.`,
+          tooltip: `${[...parts, ...decals].join("\n")}\n\nClick to see a preview in 3D (the part's colors tinted where each layer goes, the decals' pictures uncolored). The original look stays as it is. Save Weathering as a Recipe keeps a part's weathering for any prop. Add to Project carries it into the game as its own appearance and entity${parts.length ? " (weathering with EDGEmat 0.4 or later)" : ""}.`,
           open: look.view ? path.join(raw, look.view) : undefined,
         });
       }

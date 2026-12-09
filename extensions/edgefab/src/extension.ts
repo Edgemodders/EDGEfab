@@ -11,6 +11,7 @@ import {
   setModderFolder, suggestedLibraryRoot, LibraryError, describeReport, findBlender, needsBlender, ModelExtensions, fixMesh, undoFix,
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
   removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets, gameDecals, placeDecal, removeDecal, DecalSides,
+  allRecipes, describeWeathering, libraryRecipes, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -233,28 +234,56 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
   const parts = p.parts?.length ? p.parts.map((x) => ({ label: x.name, description: `${Math.round(x.share * 100)}% of its surface`, part: x.name })) : p.materials.map((m) => ({ label: m, description: "", part: m }));
   const part = parts.length === 1 ? parts[0] : await vscode.window.showQuickPick(parts, { title: `EDGEfab: which part of ${entry.title} to weather?`, ignoreFocusOut: true });
   if (!part) return;
-  const kinds = await vscode.window.showQuickPick(
-    WeatherPresets.map((r) => ({ label: r.label, detail: r.detail, id: r.id, picked: r.id === "rusty-edges" })),
-    { title: `EDGEfab: what weathering on ${part.label}? (one layer each, in this order)`, canPickMany: true, ignoreFocusOut: true },
-  );
-  if (!kinds?.length) return;
-  const amount = await vscode.window.showQuickPick(
-    WeatherAmounts.map((a) => ({ label: a.label, amount: a.amount as number, picked: a.amount === DefaultWeatherAmount })),
-    { title: "EDGEfab: how much?", ignoreFocusOut: true },
-  );
-  if (!amount) return;
-  // What the weathering lies on: a game surface. The part's own painted texture can't take layers (EDGEmat #22).
-  const was = entry.looks?.flatMap((l) => Object.entries(l.parts)).find(([m]) => m === part.part || m.endsWith(`_${part.part}`))?.[1].base;
-  const base = await vscode.window.showQuickPick(
+  // Kinds picked one by one, or a recipe: the modder's own from the Library, or a starter.
+  type How = vscode.QuickPickItem & { recipe?: WeatheringRecipe };
+  const root = libraryRoot();
+  const recipes = allRecipes(root);
+  const how = await vscode.window.showQuickPick<How>(
     [
-      ...WeatherBases.map((b) => ({ label: b.label, description: b.surface === was ? "as last time" : "", surface: b.surface as string | undefined, picked: b.surface === was })),
-      { label: "The game surface it has in my project", description: "given in EDGEmat (Use a Game Surface)", surface: undefined, picked: false },
+      { label: "$(list-selection) Pick the kinds...", detail: "Rusty edges, grime, dust, worn edges and more, one layer each" },
+      ...(recipes.some((r) => r.from === "library") ? [{ label: "Your recipes", kind: vscode.QuickPickItemKind.Separator }] : []),
+      ...recipes.filter((r) => r.from === "library").map((r) => ({ label: `$(library) ${r.title}`, description: describeWeathering(r), detail: r.rel, recipe: r })),
+      { label: "Starter recipes", kind: vscode.QuickPickItemKind.Separator },
+      ...recipes.filter((r) => r.from === "starter").map((r) => ({ label: `$(beaker) ${r.title}`, description: describeWeathering(r), detail: r.detail, recipe: r })),
     ],
-    {
-      title: `EDGEfab: what is ${part.label} under the weathering? In this look its painted texture gives way to a game surface; its original look keeps the paint.`,
-      ignoreFocusOut: true,
-    },
+    { title: `EDGEfab: how to weather ${part.label}?`, matchOnDescription: true, ignoreFocusOut: true },
   );
+  if (!how) return;
+  const recipe = how.recipe;
+  let kindIds: string[];
+  let amount: number;
+  if (recipe) {
+    kindIds = recipe.kinds;
+    amount = recipe.amount;
+  } else {
+    const kinds = await vscode.window.showQuickPick(
+      WeatherPresets.map((r) => ({ label: r.label, detail: r.detail, id: r.id, picked: r.id === "rusty-edges" })),
+      { title: `EDGEfab: what weathering on ${part.label}? (one layer each, in this order)`, canPickMany: true, ignoreFocusOut: true },
+    );
+    if (!kinds?.length) return;
+    const much = await vscode.window.showQuickPick(
+      WeatherAmounts.map((a) => ({ label: a.label, amount: a.amount as number, picked: a.amount === DefaultWeatherAmount })),
+      { title: "EDGEfab: how much?", ignoreFocusOut: true },
+    );
+    if (!much) return;
+    kindIds = kinds.map((k) => k.id);
+    amount = much.amount;
+  }
+  // What the weathering lies on: a game surface. The part's own painted texture can't take layers (EDGEmat #22).
+  // A recipe's own surface comes first; else the one this part had last time.
+  const was = recipe?.base ?? entry.looks?.flatMap((l) => Object.entries(l.parts)).find(([m]) => m === part.part || m.endsWith(`_${part.part}`))?.[1].base;
+  const wasWords = recipe?.base ? "the recipe's" : "as last time";
+  const bases = [
+    ...WeatherBases.map((b) => ({ label: b.label, description: b.surface === was ? wasWords : "", surface: b.surface as string | undefined })),
+    ...(was && !WeatherBases.some((b) => b.surface === was) ? [{ label: was.split("\\").pop()!.replace(/\.mltemplate$/, ""), description: wasWords, surface: was as string | undefined }] : []),
+    { label: "The game surface it has in my project", description: "given in EDGEmat (Use a Game Surface)", surface: undefined },
+  ];
+  // The one to keep goes first, so Enter takes it.
+  bases.sort((a, b) => Number(b.surface !== undefined && b.surface === was) - Number(a.surface !== undefined && a.surface === was));
+  const base = await vscode.window.showQuickPick(bases, {
+    title: `EDGEfab: what is ${part.label} under the weathering? In this look its painted texture gives way to a game surface; its original look keeps the paint.`,
+    ignoreFocusOut: true,
+  });
   if (!base) return;
   const looks = entry.looks ?? [];
   const lookName = (a: string) => a.slice(entry.name.length + 1);
@@ -274,7 +303,7 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
   }
   try {
     const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `EDGEfab: weathering ${entry.title}'s ${part.label}` }, () =>
-      weatherPart({ item: entry.folder, part: part.part, recipes: kinds.map((k) => k.id), look, amount: amount.amount, base: base.surface, version: __VERSION__ }),
+      weatherPart({ item: entry.folder, part: part.part, recipes: kindIds, look, amount, seed: recipe?.seed, base: base.surface, recipe: recipe?.title, version: __VERSION__ }),
     );
     view.refresh();
     const layers = r.look.parts[r.part.material].layers.map((l) => `${l.label} on ${Math.round(l.coverage * 100)}%`).join(", ");
@@ -282,12 +311,77 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
     for (const n of r.notes) log(`  Note: ${n}`);
     const warn = r.notes.filter((n) => !n.startsWith("The game material"));
     const pick = await (warn.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
-      `EDGEfab weathered ${entry.title}'s ${r.part.name} as the look ${lookName(r.look.appearance)}: ${layers} of it.${warn.length ? ` ${warn.join(" ")}` : ""} The original look stays. Add to Project carries it into the game (with EDGEmat 0.4 or later).`,
+      `EDGEfab weathered ${entry.title}'s ${r.part.name}${recipe ? ` with ${recipe.title}` : ""} as the look ${lookName(r.look.appearance)}: ${layers} of it.${warn.length ? ` ${warn.join(" ")}` : ""} The original look stays. Add to Project carries it into the game (with EDGEmat 0.4 or later).`,
       "Open in 3D",
+      ...(recipe ? [] : ["Save as a Recipe..."]),
     );
     if (pick === "Open in 3D" && r.look.view) await openIn3D(path.join(r.folder, "..", "..", r.look.view));
+    if (pick === "Save as a Recipe...") await saveDeskRecipe(entry, lookName(r.look.appearance), r.part.name);
   } catch (e) {
     log(`Weathering failed: ${message(e)}`);
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+
+/** Save as a Recipe: a weathered part's kinds, amount, seed and base kept in the Library, for any part of any prop. */
+async function saveDeskRecipe(entry: DeskEntry, lookName?: string, partName?: string): Promise<void> {
+  const lookOf = (a: string) => a.slice(entry.name.length + 1);
+  const partOfMaterial = (m: string) => (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
+  const looks = (entry.looks ?? []).filter((l) => Object.keys(l.parts).length);
+  if (!looks.length) {
+    void vscode.window.showInformationMessage(`EDGEfab: ${entry.title} has no weathered part to save. Weather a Part first.`);
+    return;
+  }
+  let look = lookName ? looks.find((l) => lookOf(l.appearance) === lookName) : looks.length === 1 ? looks[0] : undefined;
+  if (!look) {
+    const pick = await vscode.window.showQuickPick(
+      looks.map((l) => ({ label: lookOf(l.appearance), description: Object.keys(l.parts).map(partOfMaterial).join(", "), look: l })),
+      { title: "EDGEfab: save the weathering from which look?", ignoreFocusOut: true },
+    );
+    if (!pick) return;
+    look = pick.look;
+  }
+  const parts = Object.entries(look.parts).filter(([, p]) => p.layers.length);
+  let material = partName ? parts.find(([m]) => partOfMaterial(m) === partName || m === partName)?.[0] : parts.length === 1 ? parts[0][0] : undefined;
+  if (!material) {
+    const pick = await vscode.window.showQuickPick(
+      parts.map(([m, p]) => ({ label: partOfMaterial(m), description: p.layers.map((l) => l.label).join(", "), material: m })),
+      { title: "EDGEfab: save which part's weathering?", ignoreFocusOut: true },
+    );
+    if (!pick) return;
+    material = pick.material;
+  }
+  const root = await askLibraryRoot();
+  if (!root) return;
+  try {
+    const weathering = weatheringOf(entry.folder, look.appearance, material);
+    const labels = weathering.kinds.map((k) => WeatherPresets.find((p) => p.id === k)?.label ?? k);
+    const suggested = labels.length > 1 ? `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1].toLowerCase()}` : labels[0];
+    const title = await vscode.window.showInputBox({
+      title: "EDGEfab: the recipe's name",
+      prompt: `${describeWeathering(weathering)}. Weather a Part offers it by this name, on any part of any prop.`,
+      value: suggested,
+      ignoreFocusOut: true,
+      validateInput: (v) => (slug(v, "") ? (StarterRecipes.some((s) => s.title.toLowerCase() === v.trim().toLowerCase()) ? "That's one of EDGEfab's starters: another name, please." : null) : "Letters or digits, please."),
+    });
+    if (!title) return;
+    const same = libraryRecipes(root).find((r) => r.title.toLowerCase() === title.trim().toLowerCase());
+    let folder: string | undefined;
+    if (same) {
+      const go = await vscode.window.showWarningMessage(`EDGEfab: the Library has a recipe called ${same.title} (${describeWeathering(same)}). Update it to this one?`, { modal: true }, "Update");
+      if (go !== "Update") return;
+    } else {
+      folder = await askLibraryFolder(root);
+      if (folder === undefined) return;
+      writeSettings({ libraryFolder: folder });
+    }
+    const r = saveRecipe({ root, title, weathering, folder, took: { prop: entry.title, look: lookOf(look.appearance), part: partOfMaterial(material) }, tool: `EDGEfab ${__VERSION__}` });
+    log(`Saved the weathering recipe ${r.recipe.title} in the Library: ${r.recipe.rel} (${describeWeathering(r.recipe)})`);
+    libraryView.refresh();
+    void vscode.window.showInformationMessage(
+      `EDGEfab ${r.updated ? `updated the recipe ${r.recipe.title} (version ${r.recipe.version})` : `saved the recipe ${r.recipe.title}`} in the Library: ${describeWeathering(r.recipe)}. Weather a Part offers it on any part of any prop; the masks are made from each part's own shape.`,
+    );
+  } catch (e) {
     void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
   }
 }
@@ -819,8 +913,22 @@ async function askModder(always = false): Promise<string | undefined> {
 
 /** A Library folder for a new item, and whether to use its game path: the last choices first. */
 async function askLibraryPlace(root: string, gameFolderOf: string): Promise<{ folder: string; useGamePath: boolean } | undefined> {
-  const s = readSettings();
-  const last = s.libraryFolder;
+  const folder = await askLibraryFolder(root);
+  if (folder === undefined) return undefined;
+  const where = folder || "the Library's top";
+  const ways = [
+    { label: `$(folder) In ${where}`, detail: "As it is, in the folder you picked", useGamePath: false },
+    { label: "$(file-directory) In folders matching its game path", detail: `${where}/${gameFolderOf.split("\\").join("/")}/: the Library then browses like the game's files`, useGamePath: true },
+  ];
+  if (readSettings().useGamePath) ways.reverse();
+  const way = await vscode.window.showQuickPick(ways, { title: "EDGEfab: use the game path?", placeHolder: "Your choice, offered again next time", ignoreFocusOut: true });
+  if (!way) return undefined;
+  return { folder, useGamePath: way.useGamePath };
+}
+
+/** A Library folder for a new item, the last one used first; "" the Library's top. */
+async function askLibraryFolder(root: string): Promise<string | undefined> {
+  const last = readSettings().libraryFolder;
   type Item = vscode.QuickPickItem & { folder?: string; make?: boolean };
   const folders = libraryFolders(root);
   const items: Item[] = [
@@ -848,15 +956,7 @@ async function askLibraryPlace(root: string, gameFolderOf: string): Promise<{ fo
     if (!typed) return undefined;
     folder = safeFolder(typed);
   }
-  const where = folder || "the Library's top";
-  const ways = [
-    { label: `$(folder) In ${where}`, detail: "As it is, in the folder you picked", useGamePath: false },
-    { label: "$(file-directory) In folders matching its game path", detail: `${where}/${gameFolderOf.split("\\").join("/")}/: the Library then browses like the game's files`, useGamePath: true },
-  ];
-  if (s.useGamePath) ways.reverse();
-  const way = await vscode.window.showQuickPick(ways, { title: "EDGEfab: use the game path?", placeHolder: "Your choice, offered again next time", ignoreFocusOut: true });
-  if (!way) return undefined;
-  return { folder: folder ?? "", useGamePath: way.useGamePath };
+  return folder ?? "";
 }
 
 /** Desk items being added to the Library: a second Add to Library on one waits its turn by being refused. */
@@ -1191,6 +1291,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.removeWeather", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry) await removeDeskWeather(entry, view);
+    }),
+    vscode.commands.registerCommand("edgefab.saveRecipe", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry) await saveDeskRecipe(entry);
     }),
     vscode.commands.registerCommand("edgefab.openLook", (glb: unknown) => {
       if (typeof glb === "string") void openIn3D(glb);

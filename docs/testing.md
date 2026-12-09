@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (28 checks, after two fixes). Part B **not run** (5 VS Code steps). Part C **not run** (the game, with FMa's) |
 | [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (33 checks, again 2026-12-09). Part B **partly run** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look waits for the owner's answer; one finding fixed 2026-12-09). Part C **not run** (the game, the owner) |
 | [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (28 checks since 2026-12-09, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 and 5 as expected, again on `eb931a1`; two findings fixed 2026-12-09; step 3's Look waits for the owner's answer). Part C **not run** (the game, the owner) |
 | [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-08 | **Pass.** Part A (15 checks); part B by EDGEweb's script, all 7 steps, step 6 again after its fix (`9ac30c5`) |
@@ -56,6 +57,45 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## FMc: Weathering recipes
+
+FMc, built 2026-12-09 (core `recipe.ts`). A recipe is one part's weathering kept to use again: its kinds in layer order, the amount, the seed and the surface under it. It holds no masks: those are made from each part's own shape when the recipe is put on it.
+
+- **The modder's own** live in the EDGE Library as `<name>.weathering.asset`: `asset.json` (the shared fields, kind `weathering`) and `weathering.json` (the recipe, and where it was taken from). The kind is asked of the shared rules as draft 5 (EDGEbuilder #13) and of REDcode's Library (REDcode #47).
+- **Five starters** come with EDGEfab: Harbour rust, Abandoned, Chipped paint, Lived-in, Storage dust.
+- **On the Desk:** Weather a Part asks first "how to weather?": Pick the kinds..., the Library's recipes, or a starter. A recipe skips the kinds and the amount; its surface comes first in the base question. **Save Weathering as a Recipe...** on a weathered prop (and a button after Weather a Part). The look line names a part's recipe. The Library view shows a recipe with a beaker, its kinds in words, its version and where it came from.
+- **MCP:** `fab_weather` `recipe` (in place of kinds), action `recipes`, action `save_recipe` (prop, look, part, name, folder).
+
+### Part A, offline
+
+**Steps.** `npm run build` in both packages, then `node scripts/recipe-check.mjs`. A crate (a body, a box on its top) and a locker (a cabinet, a plinth) on a scratch Desk; a scratch Library through `EDGE_LIBRARY_CONFIG`. No REDbridge.
+
+**Expected.**
+- **Starters:** five, each of known kinds, in words ("Rusty edges, Rust streaks, Grime in the corners; heavy; over Painted metal"), found by title or id; an unknown recipe refused, naming those there are.
+- **From a starter:** the body weathered from Harbour rust takes its three kinds, heavy, over paint; the part and the history name the recipe.
+- **Read back:** a part's weathering reads back as a recipe's contents; a part not weathered in that look is refused in words.
+- **Saved:** `Weathering/Mine/garage_dust.weathering.asset` with the shared fields, version 1, and `weathering.json` without masks; the Library's own reader sees a `weathering` item; listed before the starters; found by name and path. Saved again by the same name in other letters: updated in place, version 2, the same id, the first name kept. A starter's name refused.
+- **Used again:** on the crate's box on top and on the locker's cabinet, each with its own masks and the recipe recorded; the two dust masks differ.
+- **Through the MCP server:** `recipes` lists the Library's first; `weather` with `recipe: "Abandoned"` takes its kinds, amount and base; `save_recipe` makes `Weathering/old_plinth.weathering.asset`; without a part it says what to pass.
+
+### Run 1, 2026-12-09: part A passed, after two fixes
+
+**28 of 28.** The first run failed 3: saving again by the same name in lower case renamed the recipe (an update now keeps the name as first given), and a check of mine expected more dust on a low box than on a tall cabinet, but the amount sets how much of a part is covered and the shape where (now: the masks differ). On the same build: `weather-check.mjs --bridge` and `look-add-check.mjs --edgemat` (28) passed; typecheck clean, extension and MCP server.
+
+### Part B, in VS Code (by script, or the owner)
+
+No game and no key. REDcode for the 3D view; a scratch Desk with a copy of the vending machine (never the owner's), a scratch Library.
+
+1. **Weather a Part...** on the vending machine's body: the first question lists **Pick the kinds...**, then **Starter recipes** (five, each with its kinds in words). Pick **Harbour rust**: no kinds or amount asked; the base question has **Painted metal** first, "the recipe's". Look name `harbour`. The message says "with Harbour rust"; the Desk's look line reads "body: Harbour rust (rusty edges, rust streaks, grime in the corners)".
+2. **Weather a Part...** on the back with **Pick the kinds...**: Worn edges and Dust on top, Light, Bare steel, into `harbour`. The message offers **Save as a Recipe...**: press it; the name is filled in ("Worn edges and dust on top"); type `Garage dust`; pick a Library folder (New folder... `Weathering`). The message: "EDGEfab saved the recipe Garage dust in the Library: Worn edges, Dust on top; light; over Bare steel. ..."
+3. The Library view: `Weathering` holds **Garage dust**, a beaker, "weathering recipe"; opened, its lines say the kinds in words, "Version 1" and "From Neon vending Box2's back, the look harbour".
+4. **Weather a Part...** on the front: the first question lists **Your recipes** with Garage dust above the starters. Pick it, keep Bare steel, a new look `garage`. The look line names Garage dust.
+5. **Save Weathering as a Recipe...** from the prop's menu: look `harbour`, part back, name `garage dust` (lower case): asked to update the recipe called Garage dust; **Update**. The message says version 2; the Library view's line "Version 2", the name still "Garage dust".
+
+### Part C, in the game (the owner)
+
+With FMa's part C (EF8): Add to Project the prop from part B, Pack and Play, place `neon_vending_box2_harbour.ent` and `neon_vending_box2_garage.ent`. **Look:** "Does Harbour rust read as rusted paint, and Garage dust as dusty worn steel?"
 
 ## FMb: Decals on a part
 

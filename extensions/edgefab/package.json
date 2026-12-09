@@ -276,6 +276,11 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.saveRecipe",
+        "title": "Save Weathering as a Recipe...",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.openLook",
         "title": "Open a Look in 3D",
         "category": "EDGEfab"
@@ -563,6 +568,11 @@
           "group": "1@11"
         },
         {
+          "command": "edgefab.saveRecipe",
+          "when": "view == edgefab.desk && viewItem =~ /\\.weathered/",
+          "group": "1@12"
+        },
+        {
           "command": "edgefab.editInBlender",
           "when": "view == edgefab.desk && viewItem =~ /^desk/",
           "group": "1@8"
@@ -682,6 +692,10 @@
         },
         {
           "command": "edgefab.removeWeather",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.saveRecipe",
           "when": "false"
         },
         {

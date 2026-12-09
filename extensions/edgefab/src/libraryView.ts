@@ -5,7 +5,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { libraryFolder, libraryRoot, readPrepared, recordedLibraryRoot, type LibraryAsset, type PrepareResult } from "./core";
+import { describeWeathering, libraryFolder, libraryRoot, readPrepared, readRecipe, recordedLibraryRoot, type LibraryAsset, type PrepareResult } from "./core";
 
 export type LibraryNode =
   | { kind: "folder"; rel: string; name: string }
@@ -65,6 +65,14 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
     if (node.kind !== "asset") return [];
     const a = node.asset;
     const lines: LibraryNode[] = [];
+    if (a.kind === "weathering") {
+      const r = readRecipe(a);
+      if (!r) return [{ kind: "line", label: "Its weathering.json can't be read", icon: "warning", tooltip: a.folder }];
+      lines.push({ kind: "line", label: describeWeathering(r), icon: "beaker", tooltip: "Weather a Part offers it on any part of any prop; the masks are made from each part's own shape." });
+      lines.push({ kind: "line", label: `Version ${r.version ?? 1}`, icon: "versions" });
+      if (r.took) lines.push({ kind: "line", label: `From ${r.took.prop}'s ${r.took.part}`, detail: `the look ${r.took.look}`, icon: "history" });
+      return lines;
+    }
     if (a.kind !== "prop" || !a.asset) {
       lines.push({ kind: "line", label: `${KindWords[a.kind] ?? `a ${a.kind} item`}, from another EDGE tool`, icon: "info", tooltip: "EDGEfab shows it; the tool that made it changes it." });
       if (a.main) lines.push({ kind: "line", label: a.main, icon: "file", tooltip: "Its main file's game path" });
@@ -114,8 +122,8 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
     }
     const a = node.asset;
     const t = new vscode.TreeItem(a.title, vscode.TreeItemCollapsibleState.Collapsed);
-    t.description = a.kind === "prop" ? `v${a.version ?? 1}` : a.kind;
-    t.iconPath = new vscode.ThemeIcon(a.kind === "prop" ? "package" : "archive");
+    t.description = a.kind === "prop" ? `v${a.version ?? 1}` : a.kind === "weathering" ? "weathering recipe" : a.kind;
+    t.iconPath = new vscode.ThemeIcon(a.kind === "prop" ? "package" : a.kind === "weathering" ? "beaker" : "archive");
     t.tooltip = new vscode.MarkdownString(`**${a.title}**, ${a.kind}${a.version ? `, version ${a.version}` : ""}\n\n${a.folder}`);
     t.resourceUri = vscode.Uri.file(a.folder);
     t.contextValue = a.kind === "prop" && a.asset ? "libprop" : "libasset";

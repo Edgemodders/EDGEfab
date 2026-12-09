@@ -827,7 +827,7 @@ export interface WeatherLook {
   /** The appearance's name in the game: <prop>_<look>. */
   appearance: string;
   /** Per part (its material): the base surface (when one is chosen), then its weathering layers, in mask order. */
-  parts: Record<string, { base?: string; layers: WeatherLayer[] }>;
+  parts: Record<string, { base?: string; layers: WeatherLayer[]; recipe?: string }>;
   /** Game decals placed on its parts (FMb, core decal.ts): each a patch of a part's surface, shown in this look only. */
   decals?: LookDecal[];
   /** A model to look at in REDcode's 3D view: view.glb with each part's color tinted where its layers go. */
@@ -876,6 +876,8 @@ export interface WeatherRequest {
   base?: string;
   size?: number;
   version?: string;
+  /** The weathering recipe it came from, by its title, kept with the part (core recipe.ts). */
+  recipe?: string;
 }
 
 export interface WeatherResult {
@@ -962,7 +964,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     entry = { appearance, parts: {}, made: new Date().toISOString() };
     record.looks.push(entry);
   }
-  entry.parts[part.material] = { ...(req.base ? { base: weatherBase(req.base) } : {}), layers };
+  entry.parts[part.material] = { ...(req.base ? { base: weatherBase(req.base) } : {}), layers, ...(req.recipe ? { recipe: req.recipe } : {}) };
   entry.made = new Date().toISOString();
   if (prepared.view && fs.existsSync(prepared.view)) {
     const view = path.join(folder, "view.glb");
@@ -970,7 +972,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     entry.view = path.relative(raw, view).split(path.sep).join("/");
   }
   fs.writeFileSync(weatherFile(raw), JSON.stringify(record, null, 2));
-  history(req.item, `weathered ${part.name} (${layers.map((l) => l.label).join(", ")}) in the look ${look}`, req.version);
+  history(req.item, `weathered ${part.name} (${req.recipe ? `the recipe ${req.recipe}: ` : ""}${layers.map((l) => l.label).join(", ")}) in the look ${look}`, req.version);
   notes.push(
     `The game material for this look comes from EDGEmat (its layers through these masks, EDGEmat 0.4 or later): Add to Project carries the look into the project, with its own entity to place. Open in 3D shows a preview: the part's own colors tinted where each layer goes; the game shows the surfaces.`,
   );

@@ -24,6 +24,7 @@ import {
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
+  allRecipes, describeWeathering, findRecipe, saveRecipe, weatheringOf, StarterRecipes,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -451,10 +452,16 @@ server.registerTool(
       "Several kinds on one part are layers in that order; weathering a part again in the same look replaces its layers; other parts can join the same look. " +
       "action 'list' shows the prop's looks; 'remove' takes a look off, or one part of it. Offline and free, seconds for a small prop, up to a minute for a big one. " +
       "Into the game: fab_add carries each look into the project as a new appearance of the mesh, with its own entity <name>_<look>.ent to place, through EDGEmat's layerPart (EDGEmat #22, edgemat-core 0.4.0 or later; without it the look stays on the Desk and fab_add says so). " +
-      `base: the game surface the part wears under its weathering in this look (${WeatherBases.map((b) => `'${b.id}'`).join(", ")}, a game .mltemplate path, or words); a part on its own painted texture (Tripo's, a GLB's) needs one, and its original look keeps the paint. Leave it out only for a part already given a game surface in the project with EDGEmat.`,
+      `base: the game surface the part wears under its weathering in this look (${WeatherBases.map((b) => `'${b.id}'`).join(", ")}, a game .mltemplate path, or words); a part on its own painted texture (Tripo's, a GLB's) needs one, and its original look keeps the paint. Leave it out only for a part already given a game surface in the project with EDGEmat. ` +
+      "Recipes: a part's weathering (its kinds, amount, seed, base) kept to use again on any part of any prop; the masks are always made from that part's own shape. " +
+      `recipe: a recipe's name for 'weather', in place of kinds (amount, seed and base given here win over the recipe's). Starters: ${StarterRecipes.map((r) => `'${r.title}' (${describeWeathering(r)})`).join("; ")}. ` +
+      "action 'recipes' lists the starters and the modder's own in the EDGE Library (<name>.weathering.asset items); 'save_recipe' keeps a weathered part (prop, look, part) in the Library as `name`, in Library `folder` (default the top); a recipe of the same name is updated, one version up.",
     inputSchema: {
-      prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
-      action: z.enum(["weather", "list", "remove"]).default("weather"),
+      prop: z.string().optional().describe("The Desk prop: its name (fab_desk lists them) or its folder. Needed for every action but 'recipes'."),
+      action: z.enum(["weather", "list", "remove", "recipes", "save_recipe"]).default("weather"),
+      recipe: z.string().optional().describe("For 'weather': a recipe by its name (action 'recipes' lists them), in place of kinds."),
+      name: z.string().optional().describe("For 'save_recipe': the recipe's name in plain words."),
+      folder: z.string().optional().describe("For 'save_recipe': the Library folder for a new recipe, with / between folders."),
       part: z.string().optional().describe("The part, by its name (fab_desk lists a prop's parts) or its material. Needed for 'weather'; for 'remove', only that part."),
       kinds: z.array(z.string()).optional().describe("For 'weather': the kinds, by id or label, in layer order. Default ['rusty-edges']."),
       look: z.string().optional().describe("The look's name; default 'weathered'. Its appearance in the game is <prop>_<look>."),
@@ -463,8 +470,15 @@ server.registerTool(
       base: z.string().optional().describe("For 'weather': the game surface under the weathering in this look."),
     },
   },
-  async ({ prop, action, part, kinds, look, amount, seed, base }) => {
+  async ({ prop, action, part, kinds, look, amount, seed, base, recipe, name, folder }) => {
     try {
+      const root = libraryRoot();
+      if (action === "recipes")
+        return text({
+          recipes: allRecipes(root).map((r) => ({ name: r.title, from: r.from, what: describeWeathering(r), detail: r.detail || undefined, kinds: r.kinds, amount: r.amount, seed: r.seed, base: r.base, path: r.rel })),
+          library: root ?? "No EDGE Library set: only the starters (fab_library sets one).",
+        });
+      if (!prop) throw new Error("Pass prop: the Desk prop (fab_desk lists them).");
       const item = deskItem(prop);
       const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
       const version = __VERSION__;
@@ -473,10 +487,28 @@ server.registerTool(
         if (!look) throw new Error("Pass look: the look to take off (action 'list' shows them).");
         return text(await removeWeather(item, look, part, version));
       }
+      if (action === "save_recipe") {
+        if (!root) throw new Error("No EDGE Library set: set one first (fab_library).");
+        if (!part || !name) throw new Error("Pass part and name: the weathered part to keep, and the recipe's name.");
+        const r = saveRecipe({ root, title: name, weathering: weatheringOf(item, look ?? "weathered", part), folder, took: { prop: path.basename(item, ".prop.asset"), look: look ?? "weathered", part }, tool: `EDGEfab MCP ${version}` });
+        return text({ saved: r.recipe.title, updated: r.updated, version: r.recipe.version, what: describeWeathering(r.recipe), path: r.recipe.rel });
+      }
       if (!part) throw new Error("Pass part: the part to weather (fab_desk lists a prop's parts).");
-      const r = await weatherPart({ item, part, recipes: kinds?.length ? kinds : ["rusty-edges"], look, amount, seed, base, version });
+      const from = recipe ? findRecipe(recipe, root) : undefined;
+      const r = await weatherPart({
+        item,
+        part,
+        recipes: from ? from.kinds : kinds?.length ? kinds : ["rusty-edges"],
+        look,
+        amount: amount ?? from?.amount,
+        seed: seed ?? from?.seed,
+        base: base ?? from?.base,
+        recipe: from?.title,
+        version,
+      });
       return text({
         look: r.look.appearance,
+        ...(from ? { recipe: from.title } : {}),
         part: r.part.name,
         layers: r.look.parts[r.part.material].layers.map((l) => ({ kind: l.recipe, surface: l.surface, covers: `${Math.round(l.coverage * 100)}% of the part` })),
         view: r.look.view ? path.join(raw, r.look.view) : undefined,
