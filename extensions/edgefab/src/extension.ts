@@ -460,8 +460,15 @@ async function decalDeskPart(entry: DeskEntry, view: DeskView): Promise<void> {
     view.refresh();
     log(`Put ${r.decal.title} on ${entry.title}'s ${part.label} (${side.id}, ${spot.label.toLowerCase()}) in ${r.look.appearance}: ${r.triangles} triangles, ${r.decal.width} × ${r.decal.height} m`);
     for (const n of r.notes) log(`  Note: ${n}`);
-    const pick = await vscode.window.showInformationMessage(
-      `EDGEfab put ${r.decal.title} on ${entry.title}'s ${part.label}, ${Math.round(r.decal.width * 100)} × ${Math.round(r.decal.height * 100)} cm, in the look ${lookName(r.look.appearance)}. The original look stays. Add to Project carries it into the game.`,
+    // A spot behind another part (a recess behind glass or shelves): placed all the same, with a warning.
+    const from = side.label.toLowerCase().replace(/ \(.*\)$/, "");
+    const hiddenWords = r.hidden
+      ? ` But seen from the ${from}, ${r.hidden.part} sits ${Math.round(r.hidden.by * 100)} cm in front of it, so it may be hidden: Remove Weathering takes it off; try another spot, or ${r.hidden.part}.`
+      : r.setBack > 0.05
+        ? ` That spot is ${Math.round(r.setBack * 100)} cm back from the ${from} of ${part.label}, in a recess, so in the game it may sit in shadow: Remove Weathering takes it off; try another spot, or a bigger size.`
+        : "";
+    const pick = await (hiddenWords ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
+      `EDGEfab put ${r.decal.title} on ${entry.title}'s ${part.label}, ${Math.round(r.decal.width * 100)} × ${Math.round(r.decal.height * 100)} cm, in the look ${lookName(r.look.appearance)}.${hiddenWords || " The original look stays. Add to Project carries it into the game."}`,
       "Open in 3D",
     );
     if (pick === "Open in 3D" && r.look.view) await openIn3D(path.join(entry.folder, "source", "raw", entry.name, r.look.view));

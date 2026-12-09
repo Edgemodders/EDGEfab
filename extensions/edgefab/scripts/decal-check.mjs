@@ -165,6 +165,16 @@ try {
   }
   check("an unknown decal refused in plain words", /No game decal matches/.test(threw), threw);
 
+  // ---- a spot behind another part: placed, with a warning naming that part ------------------------------------
+  check("the body's front has nothing in front of it, and isn't set back", !r1.hidden && r1.setBack < 0.005, `${r1.setBack} m`);
+  const behind = await core.placeDecal({ item: made.folder, part: "body", decal: dope, side: "top", width: 0.2, look: "behind", call: bridge.call });
+  check("the body's top under the box on top: hidden behind topbox, 25 cm in front", behind.hidden?.part === "topbox" && near(behind.hidden.by, 0.25, 0.005) && behind.notes.some((n) => /topbox sits 25 cm in front/.test(n)), JSON.stringify(behind.hidden));
+  const clear = await core.placeDecal({ item: made.folder, part: "body", decal: dope, side: "top", at: [0.05, 0.5], width: 0.1, look: "behind", call: bridge.call });
+  check("the body's top beside the box: nothing in front", !clear.hidden, JSON.stringify(clear.hidden));
+  await core.removeDecal(made.folder, "behind", clear.decal.id);
+  await core.removeDecal(made.folder, "behind", behind.decal.id);
+  check("both taken off again, the look gone with them", !core.readWeather(raw).looks.some((l) => l.appearance === "crate_behind"));
+
   // ---- Add to Project: decals only (no EDGEmat) ---------------------------------------------------------------
   const proj = path.join(data, "proj");
   fs.mkdirSync(path.join(proj, "source", "archive"), { recursive: true });

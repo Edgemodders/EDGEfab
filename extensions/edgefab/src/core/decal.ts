@@ -218,6 +218,10 @@ export interface Patch {
   /** Where it sits: the point hit and the decal's facing. */
   center: V3;
   normal: V3;
+  /** Another part's triangle in front of that spot, seen from the side placed from, and how far in front (metres). */
+  hidden?: { tri: number; by: number };
+  /** How far the spot is set back from the part's own frontmost point on that side, in metres (a recess). */
+  setBack: number;
 }
 
 /**
@@ -245,22 +249,34 @@ export function makePatch(m: Model, opts: { side: (typeof DecalSides)[number]; a
   const origin = add(add(scale(right, across), side.up, upAt), side.dir, d1 + 1);
   const ray = scale(side.dir, -1);
 
-  // The first of the part's triangles the ray meets.
-  let best = Infinity, hitTri = -1;
-  for (const t of partTris) {
+  // How far along the ray it meets a triangle, or Infinity.
+  const meet = (t: number): number => {
     const a = P(m.tris[t * 3]), b = P(m.tris[t * 3 + 1]), c = P(m.tris[t * 3 + 2]);
     const e1 = add(b, a, -1), e2 = add(c, a, -1);
     const h = cross(ray, e2), det = dot(e1, h);
-    if (Math.abs(det) < 1e-12) continue;
+    if (Math.abs(det) < 1e-12) return Infinity;
     const f = 1 / det, s = add(origin, a, -1), u = f * dot(s, h);
-    if (u < 0 || u > 1) continue;
+    if (u < 0 || u > 1) return Infinity;
     const q = cross(s, e1), v = f * dot(ray, q);
-    if (v < 0 || u + v > 1) continue;
+    if (v < 0 || u + v > 1) return Infinity;
     const d = f * dot(e2, q);
-    if (d > 1e-6 && d < best) { best = d; hitTri = t; }
+    return d > 1e-6 ? d : Infinity;
+  };
+  // The first of the part's triangles the ray meets.
+  let best = Infinity, hitTri = -1;
+  for (const t of partTris) {
+    const d = meet(t);
+    if (d < best) { best = d; hitTri = t; }
   }
   if (hitTri < 0) throw new DecalError("The part isn't there from that side at that spot: try another spot or side.");
   const center = add(origin, ray, best);
+  // Another part in front of it, more than 1 cm: the decal would sit behind that part (a recess behind glass, shelves).
+  let hidden: Patch["hidden"];
+  for (let t = 0; t < T; t++) {
+    if (m.inPart[t]) continue;
+    const d = meet(t);
+    if (d < best - 0.01 && (!hidden || best - d > hidden.by)) hidden = { tri: t, by: best - d };
+  }
 
   // The surface's normal at a triangle's corner: its neighbours' faces there, area-weighted, those within 30° of its
   // own only, so a hard edge stays hard (a box's faces flat) and a dense, noisy surface comes out smooth.
@@ -344,7 +360,9 @@ export function makePatch(m: Model, opts: { side: (typeof DecalSides)[number]; a
   if (idx.length / 3 > 20000) throw new DecalError("The decal covers too much of a detailed part: make it smaller.");
   return {
     positions: Float32Array.from(pos), normals: Float32Array.from(nrm), tangents: Float32Array.from(tan), uvs: Float32Array.from(uv), indices: Uint32Array.from(idx),
-    center, normal: n,
+    center, normal: n, ...(hidden ? { hidden } : {}),
+    // The ray starts 1 m out from the part's frontmost point on that side.
+    setBack: Math.max(0, best - 1),
   };
 }
 
@@ -390,6 +408,12 @@ export interface DecalResult {
   look: WeatherLook;
   decal: LookDecal;
   triangles: number;
+  /** When another part sits in front of the spot, seen from the side placed from: that part and how far in front, in
+   *  metres. The decal is placed all the same (a recess behind glass may be meant), and a note says so. */
+  hidden?: { part: string; by: number };
+  /** How far the spot is set back from the part's frontmost point on that side, in metres: over 5 cm, a note says it
+   *  sits in a recess, where it may be in shadow in the game. */
+  setBack: number;
   notes: string[];
 }
 
@@ -409,6 +433,25 @@ export async function placeDecal(req: DecalRequest): Promise<DecalResult> {
 
   const model = await readShape(prepared.glb, part.material, false);
   const patch = makePatch(model, { side, at, width, height, turn, lift: 0.002 });
+  // What sits in front: every read lists the whole model's triangles in the same order, so the part whose read flags
+  // that triangle is the one.
+  let hidden: DecalResult["hidden"];
+  if (patch.hidden) {
+    const materials = prepared.parts?.length ? prepared.parts.map((p) => partOf(prepared, p.name)) : prepared.materials.map((mat) => ({ name: mat, material: mat }));
+    let by = "another part";
+    for (const other of materials) {
+      if (other.material === part.material) continue;
+      if ((await readShape(prepared.glb, other.material, false)).inPart[patch.hidden.tri]) {
+        by = other.name;
+        break;
+      }
+    }
+    hidden = { part: by, by: round(patch.hidden.by) };
+    notes.push(
+      `Seen from the ${side.id}, ${by} sits ${Math.round(patch.hidden.by * 100)} cm in front of that spot: ${part.name} is set back there, so the decal may be hidden behind ${by}. Try another spot, or put it on ${by}.`,
+    );
+  } else if (patch.setBack > 0.05)
+    notes.push(`That spot is ${Math.round(patch.setBack * 100)} cm back from the ${side.id} of ${part.name}, in a recess: in the game it may sit in shadow. Try another spot, or make it bigger.`);
 
   const look = lookSlug(req.look ?? "weathered");
   const appearance = `${name}_${look}`;
@@ -458,7 +501,7 @@ export async function placeDecal(req: DecalRequest): Promise<DecalResult> {
   fs.writeFileSync(weatherFile(raw), JSON.stringify(record, null, 2));
   history(req.item, `put the decal ${decal.title} on ${part.name} (${side.id}) in the look ${look}`, req.version);
   notes.push("Add to Project carries it into the game: a patch on the part, shown in this look only.");
-  return { look: entry, decal: placed, triangles: patch.indices.length / 3, notes };
+  return { look: entry, decal: placed, triangles: patch.indices.length / 3, ...(hidden ? { hidden } : {}), setBack: round(patch.setBack), notes };
 }
 
 const round = (x: number) => Math.round(x * 1000) / 1000;

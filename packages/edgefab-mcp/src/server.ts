@@ -543,6 +543,8 @@ server.registerTool(
       "action 'place': part, decal (its .mi, file name or words naming one), side 'front' (default), 'back', 'left', 'right' (as you face the prop's front) or 'top', " +
       "at [across, up] on that side of the part from 0 to 1 (default the middle), width in metres (default 0.3; the height follows the picture's shape unless given), turn in degrees, look (default 'weathered', shared with fab_weather's looks). " +
       "It answers the patch's triangles and `view`, the look's preview GLB for REDcode's 3D view (the decal's own picture, uncolored). A spot where the part isn't, seen from that side, is refused: try another spot or side. " +
+      "A spot with another part in front of it (a recess behind glass or shelves) is placed all the same, with `hiddenBehind` (that part, and how far in front in metres) and a note: say so, and offer another spot or that part. " +
+      "`setBack` is how far the spot is back from the part's frontmost point on that side, in metres; over 0.05 it is in a recess (a note says it may sit in shadow in the game). " +
       "action 'remove': look and id (decal_1, ...; action 'looks' or fab_weather 'list' shows them). " +
       "Into the game: fab_add carries every look's decals: each patch a submesh of the first level of detail on its game .mi, 'off' (chunk_invisible.mi) in the other looks, the look's own entity to place. " +
       "World decals (the game's projected ones) and the modder's own pictures aren't offered yet: they need a mesh decal material EDGEmat would make. Needs REDbridge (the game's files, not the game running).",
@@ -586,6 +588,8 @@ server.registerTool(
         look: r.look.appearance,
         decal: r.decal,
         triangles: r.triangles,
+        ...(r.hidden ? { hiddenBehind: r.hidden } : {}),
+        setBack: r.setBack,
         view: r.look.view ? path.join(raw, r.look.view) : undefined,
         notes: r.notes,
       });
