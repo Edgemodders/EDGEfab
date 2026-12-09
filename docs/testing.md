@@ -18,8 +18,8 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-08 | Part A **pass** (33 checks). Part B **not run** (5 VS Code steps). Part C **not run** (the game, the owner) |
-| [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-08 | Part A **pass** (25 checks, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 as expected; step 3's Look: picture waits for the owner's answer; step 5, Add to Library, added 2026-12-08, not run). Part C **not run** (the game, the owner) |
+| [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (33 checks, again 2026-12-09). Part B **partly run** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look waits for the owner's answer; one finding fixed 2026-12-09). Part C **not run** (the game, the owner) |
+| [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (28 checks since 2026-12-09, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 and 5 as expected, again on `eb931a1`; two findings fixed 2026-12-09; step 3's Look waits for the owner's answer). Part C **not run** (the game, the owner) |
 | [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-08 | **Pass.** Part A (15 checks); part B by EDGEweb's script, all 7 steps, step 6 again after its fix (`9ac30c5`) |
 | [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-07 | **Pass**: part A (36 checks since 2026-12-07, after two fixes: the surface's bend instead of mesh edges, occlusion per texel) and part B (6 VS Code steps, EDGEweb by script, 2026-12-06; two findings fixed 2026-12-07). Its look pictures wait for the owner's yes or no. The game waits for Add to Project to carry a look (EDGEmat #22, built) |
 | [Check: FM's checks](#fm-checks) | Offline by Claude, through REDbridge and the sibling repos; one round's time in the game | FM | 2026-12-06 | **Done** for decals on props (the game's way read), masks (a new `.mlmask` round trip, within 1/255) and the 3D view (EDGEmat draws layers). One round's time **not run** (needs the game; with FMe) |
@@ -102,6 +102,20 @@ No game and no key. REDcode and REDbridge; EDGEmat's main build for step 4's wea
 1. **Pack and Play** the project from part B; place `neon_vending_box2.ent` and `neon_vending_box2_weathered.ent` side by side.
 2. **Look:** the weathered one carries "Dope" on its left side (and the brand, if added before the remove); the clean one none; no flicker up close or at an angle. Ask: "Does the weathered machine show its decals on the surface, without flicker, and the clean one none?"
 
+### Run 2, 2026-12-08: part B by script (EDGEweb), step 2's Look waits for the owner's answer
+
+On `edgefab-0.2.1-eb931a1.vsix` (installed files equal to it), REDcode main `ea60d2f`, REDbridge 0.23.0, EDGEmat switched off, scratch data, no key; a fresh copy of `neon_vending_box2`, project FabB.
+
+| Step | Result |
+|---|---|
+| 1 | As expected: "the game's decals: Reading the game's decals", then "which of the game's decals? (99; type to search)" about 5 s later, `decals.json` in the scratch data folder; "EDGEfab put dope on Neon vending Box2's body, 60 × 30 cm, in the look weathered. The original look stays. Add to Project carries it into the game." |
+| 2 | **Look:** Open in 3D showed `view.glb` with `neon_vending_box2_weathered_decal_1`, 102 triangles. EDGEweb saw the word on the side to your left as you face the front, upright and on the surface, a little below the side's middle, drawn white on a pale block (the preview draws the decal's own picture without the game's tint). Three pictures on the owner's page with the question. Waits for the owner's yes or no |
+| 3 | As expected: "Look weathered, 1 decal", "dope on body (left)"; Remove Weathering lists only the whole look |
+| 4 | As expected: electronics arasaka logo 01 gold (brands), Front, Lower middle, Small, 15 × 15 cm; "Look weathered, 2 decals"; Add to Project about 2.5 min, "... The look weathered is neon_vending_box2_weathered.ent."; REDcode's 3D view of the project's mesh: appearances `default` and `neon_vending_box2_weathered`, the two patches (102 and 31 triangles) off in the default |
+| 5 | As expected: the whole look and each decal listed; the brand taken off ("... is gone from Neon vending Box2. Its original look was never changed."); "Look weathered, 1 decal" |
+
+**Fixed 2026-12-09:** with EDGEmat not installed or switched off, the Desk's and the Project view's inline Open in EDGEmat button still showed; it now shows only with EDGEmat (context key `edgefab.hasEdgemat`); the menu's entry stays and offers Find EDGEmat. `decal-check.mjs --edgemat` passed again (33) with the fixes below.
+
 ## FMa: a weathered look into the project
 
 FMa's game side, built 2026-12-07 on EDGEmat's `layerPart` (EDGEmat #22, built 2026-12-06, in edgemat-core 0.4.0, not yet on npm). Add to Project now carries each weathered look into the project:
@@ -130,6 +144,10 @@ The default look is untouched, and adding again replaces the look in place. **Ad
   - The look's entity shows `crate_rusty`.
 - **Adding again:** one `crate_rusty`, with the look in the record.
 - **Add to Library** (since 2026-12-08): the look goes into the Library's item (its entity, mask, and `crate_rusty` beside `default` in the item's mesh), the box left with why; the Library's **Add to Project** puts the look's entity in a second project; Add to Library again without layerPart updates the item and says why the look stayed on the Desk.
+
+### Run 3, 2026-12-09: part A passed, with part B's two findings fixed
+
+**28 of 28** (3 new: no mask left for the box on top, which stays as it is, in the project or the Library item; the Library's Add to Project names the look), EDGEmat's checkout core. `project-view-check.mjs` and `decal-check.mjs --edgemat` (33) passed on the same build; typecheck clean, extension and MCP server.
 
 ### Run 2, 2026-12-08: part A passed, with Add to Library
 
@@ -166,6 +184,19 @@ On `edgefab-0.2.1-0e20365.vsix` with EDGEmat main `69c1045`, REDcode main `ea60d
 | 4 | As expected: "back left as it is: it wears its own texture, not a game surface: pick a base surface for it (Weather a Part asks, or EDGEmat's Use a Game Surface)." |
 
 Rereads of FMa's part B findings held: Remove Weathering closed the open look's 3D tab; after a rename the look's `view.glb` names its parts by the new name. **Small things, fixed 2026-12-08:** the look line's tooltip on the Desk still said the game side was "still to come" (it now says Add to Project carries it, with EDGEmat 0.4 or later); a prop's first Weather a Part named its look `weathered` without asking (now it asks, `weathered` filled in). Also seen: a `body_red_paint.mlsetup` tab open in the project, probably from step 4's Open in EDGEmat in the Project view's test (EDGEmat's, not confirmed).
+
+### Run 3, 2026-12-08: steps 1, 2, 4 again and step 5 by script (EDGEweb), as expected
+
+On `edgefab-0.2.1-eb931a1.vsix`, REDcode main `ea60d2f`, REDbridge 0.23.0, scratch data, no key; fresh copies of `neon_vending_box2`; projects FabA1 and FabA2. Steps 1, 2 and 4 on EDGEmat main `69c1045` (with `c5c3a3c`), step 5 on `55c0714`. Step 3's Look not taken again (its pictures from run 2 still wait for the owner).
+
+| Step | Result |
+|---|---|
+| 1 | As expected (Body, Rusty edges and Grime in the corners, Medium, Painted metal, `weathered`) |
+| 2 | As expected, 122 s; "The look weathered is neon_vending_box2_weathered.ent."; the `.ent` and the body's `.mlmask` in FabA1 |
+| 4 | As expected: the back left as it is, a base surface named as the way |
+| 5 | As expected: Add to Library about 2 min 15 s, asked the folder and Use the game path; "EDGEfab: Neon vending Box2 is in the Library: neon_vending_box2.prop.asset. With the look weathered (1 part left as before, see the log)."; the item has `neon_vending_box2_weathered.ent`. Its Add to Project into FabA2 under 35 s; FabA2 has the look's `.ent` and the body's `.mi`, `.mlsetup` and `.mlmask`; the Project view "Props from the Library (1)" |
+
+**Two findings, fixed 2026-12-09:** the Library's Add to Project message didn't name the look, as the Desk's does (it now ends "The look weathered is neon_vending_box2_weathered.ent."; `addFromLibrary` returns `looks` from the record, `fab_add` too); and `neon_vending_box2_back.mlmask` was written into FabA1, the Library item and FabA2 although the back is left as it is (the mask was imported before EDGEmat turned the part down; a skipped part's mask files are now taken out again). Part A run 3 checks both.
 
 ## The Project view
 

@@ -498,6 +498,19 @@ export interface FromLibraryResult {
   replaced: boolean;
   /** The project's came-from entry for it. */
   entry: NoteItem;
+  /** Its weathered looks, from its record: each look's name (without the prop's) and its entity's game path. */
+  looks: { name: string; entity: string }[];
+}
+
+/** A prop's looks as its record names them. */
+function recordLooks(recordFile: string | undefined): { name: string; entity: string }[] {
+  if (!recordFile) return [];
+  try {
+    const r = JSON.parse(fs.readFileSync(recordFile, "utf8")) as { name?: string; looks?: { appearance: string; entity: string }[] };
+    return (r.looks ?? []).map((l) => ({ name: r.name && l.appearance.startsWith(`${r.name}_`) ? l.appearance.slice(r.name.length + 1) : l.appearance, entity: l.entity }));
+  } catch {
+    return [];
+  }
 }
 
 /** The files a Library prop puts in a project: its game files, the prepared GLB and its record, relative to the item. */
@@ -555,7 +568,8 @@ export function addFromLibrary(prop: LibraryAsset, project: ProjectFolders, root
   const entry: NoteItem = { id: prop.id, kind: "prop", path: prop.rel, version: prop.version ?? 1, added: new Date().toISOString(), by: "edgefab", files };
   note.items = [...note.items.filter((i) => !(i.by === "edgefab" && i.id === prop.id)), entry];
   writeNote(projectDir, note);
-  return { entity: prop.asset.main ?? prop.main!, version: entry.version!, files, replaced: old.size > 0, entry };
+  const looks = recordLooks(recordRel && path.join(projectDir, ...recordRel.split("/")));
+  return { entity: prop.asset.main ?? prop.main!, version: entry.version!, files, replaced: old.size > 0, entry, looks };
 }
 
 // ---- Refresh from Library -----------------------------------------------------------------------------

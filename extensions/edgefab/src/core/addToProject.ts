@@ -641,17 +641,21 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
         added.skipped.push({ part: material, why: "EDGEmat's layered materials aren't here (EDGEmat 0.4 or later)" });
         continue;
       }
+      // This part's mask files, taken out again if the part is skipped, so a part left as it is leaves nothing behind.
+      const partFiles: string[] = [];
+      const toRaw = onDisk(req.project.raw, toGame(folder, "weathering", suffix));
       try {
         // The masks, from the item to the project's source\raw, then imported as the .mlmask beside them.
         const from = path.join(itemRaw, "weathering", suffix);
-        const toRaw = onDisk(req.project.raw, toGame(folder, "weathering", suffix));
         fs.mkdirSync(path.join(toRaw, `${material}_layers`), { recursive: true });
         for (const f of fs.readdirSync(path.join(from, `${material}_layers`))) fs.copyFileSync(path.join(from, `${material}_layers`, f), path.join(toRaw, `${material}_layers`, f));
         const list = path.join(toRaw, `${material}.masklist`);
         fs.copyFileSync(path.join(from, `${material}.masklist`), list);
-        for (const f of [list, ...fs.readdirSync(path.join(toRaw, `${material}_layers`)).map((f) => path.join(toRaw, `${material}_layers`, f))]) written.add(rel(f));
+        partFiles.push(list, ...fs.readdirSync(path.join(toRaw, `${material}_layers`)).map((f) => path.join(toRaw, `${material}_layers`, f)));
+        for (const f of partFiles) written.add(rel(f));
         await req.call("project.import", { file: list, rawDir: req.project.raw, archiveDir: req.project.archive });
         const mask = toGame(folder, "weathering", suffix, `${material}.mlmask`);
+        partFiles.push(onDisk(req.project.archive, mask));
         if (!fs.existsSync(onDisk(req.project.archive, mask))) throw new Error("REDbridge didn't make its .mlmask");
         written.add(rel(onDisk(req.project.archive, mask)));
         const r = await req.layerPart({ mesh, part: material, appearance, ...(part.base ? { base: { surface: part.base } } : {}), layers: part.layers.map((l) => ({ surface: l.surface })), mask });
@@ -660,6 +664,11 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
         added.parts.push(material);
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
+        for (const f of partFiles) {
+          fs.rmSync(f, { force: true });
+          written.delete(rel(f));
+        }
+        fs.rmSync(path.join(toRaw, `${material}_layers`), { recursive: true, force: true });
         // A part on its own painted texture has no game surface to weather over: the modder picks one first.
         added.skipped.push({ part: material, why: /not a game surface/i.test(why) ? "it wears its own texture, not a game surface: pick a base surface for it (Weather a Part asks, or EDGEmat's Use a Game Surface)" : why });
       }

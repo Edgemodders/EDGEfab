@@ -955,7 +955,7 @@ async function libraryToProject(a: LibraryAsset): Promise<void> {
     const reveal = revealLabel();
     const actions = [...(packAndPlay() ? ["Pack and Play"] : []), reveal];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab ${r.replaced ? "updated" : "added"} ${a.title} (version ${r.version}) from the Library into ${project.name}. Place ${path.win32.basename(r.entity)} with EDGEbuilder, or spawn it.`,
+      `EDGEfab ${r.replaced ? "updated" : "added"} ${a.title} (version ${r.version}) from the Library into ${project.name}. Place ${path.win32.basename(r.entity)} with EDGEbuilder, or spawn it.${r.looks.map((l) => ` The look ${l.name} is ${path.win32.basename(l.entity)}.`).join("")}`,
       ...actions,
     );
     if (pick === "Pack and Play") await packAndPlay()?.();
@@ -1032,6 +1032,10 @@ export function activate(context: vscode.ExtensionContext): void {
   void initKeys(context, log);
   const version = __VERSION__;
   log(`EDGEfab ${version}`);
+  // The inline Open in EDGEmat shows only with EDGEmat installed and on (the menu's stays, to find it).
+  const edgematContext = () => void vscode.commands.executeCommand("setContext", "edgefab.hasEdgemat", hasEdgemat());
+  edgematContext();
+  context.subscriptions.push(vscode.extensions.onDidChange(edgematContext));
   const view = new DeskView();
   // A Pictures tab open when the window reloads comes back.
   context.subscriptions.push(

@@ -107,6 +107,8 @@ try {
   check("the box on top left as it is, saying it needs a base surface", look?.skipped.length === 1 && look.skipped[0].part === "crate_topbox" && /base surface/.test(look.skipped[0].why), look?.skipped.map((s) => `${s.part}: ${s.why}`).join("; "));
   const maskPath = `${r.mesh.slice(0, r.mesh.lastIndexOf("\\"))}\\weathering\\rusty\\crate_body.mlmask`;
   check("the .mlmask in the project", fs.existsSync(inArchive(maskPath)), maskPath);
+  const skippedMask = maskPath.replace(/crate_body\.mlmask$/, "crate_topbox.mlmask");
+  check("no mask left for the box on top, which stays as it is", !fs.existsSync(inArchive(skippedMask)) && !r.files.some((f) => /crate_topbox(\.masklist|\.mlmask|_layers)/i.test(f)), skippedMask);
   check("the look's own entity", fs.existsSync(inArchive(look.entity)), look.entity);
 
   const m = await json(r.mesh);
@@ -171,6 +173,8 @@ try {
   const fromLib = core.addFromLibrary(core.readAsset(root, lib.folder), core.projectFolders(proj2), root);
   const inProj2 = (gamePath) => path.join(proj2, "source", "archive", ...gamePath.split("\\"));
   check("the Library's Add to Project: the look's entity in the project", fs.existsSync(inProj2(llook.entity)), `${fromLib.entity}; ${llook.entity}`);
+  check("the Library's Add to Project names the look", fromLib.looks?.length === 1 && fromLib.looks[0].name === "rusty" && fromLib.looks[0].entity === llook.entity, JSON.stringify(fromLib.looks));
+  check("no mask for the box on top in the Library item either", !fs.existsSync(inItem(`${lib.main.slice(0, lib.main.lastIndexOf("\\"))}\\weathering\\rusty\\crate_topbox.mlmask`)));
 
   // Without EDGEmat: the item goes in all the same, the look stays on the Desk and says why.
   const bare = await core.addToLibrary({ item: made.folder, root, modder: "look_check", call: bridge.call, tool: "EDGEfab check" });

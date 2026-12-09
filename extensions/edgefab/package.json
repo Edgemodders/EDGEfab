@@ -424,12 +424,12 @@
         },
         {
           "command": "edgefab.openInEdgemat",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && edgefab.hasEdgemat",
           "group": "inline"
         },
         {
           "command": "edgefab.openInEdgemat",
-          "when": "view == edgefab.project && viewItem =~ /^projprop/",
+          "when": "view == edgefab.project && viewItem =~ /^projprop/ && edgefab.hasEdgemat",
           "group": "inline@1"
         },
         {
