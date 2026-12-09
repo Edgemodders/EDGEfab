@@ -11,7 +11,7 @@ import {
   setModderFolder, suggestedLibraryRoot, LibraryError, describeReport, findBlender, needsBlender, ModelExtensions, fixMesh, undoFix,
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
   removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets, gameDecals, placeDecal, removeDecal, DecalSides,
-  allRecipes, describeWeathering, libraryRecipes, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
+  allRecipes, describeWeathering, libraryRecipes, markRecipe, readWeather, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -327,7 +327,8 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
 async function saveDeskRecipe(entry: DeskEntry, lookName?: string, partName?: string): Promise<void> {
   const lookOf = (a: string) => a.slice(entry.name.length + 1);
   const partOfMaterial = (m: string) => (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
-  const looks = (entry.looks ?? []).filter((l) => Object.keys(l.parts).length);
+  // Read from the item now: the Desk's entry may be from before the weathering this is saved from.
+  const looks = readWeather(path.join(entry.folder, "source", "raw", entry.name)).looks.filter((l) => Object.keys(l.parts).length);
   if (!looks.length) {
     void vscode.window.showInformationMessage(`EDGEfab: ${entry.title} has no weathered part to save. Weather a Part first.`);
     return;
@@ -376,8 +377,11 @@ async function saveDeskRecipe(entry: DeskEntry, lookName?: string, partName?: st
       writeSettings({ libraryFolder: folder });
     }
     const r = saveRecipe({ root, title, weathering, folder, took: { prop: entry.title, look: lookOf(look.appearance), part: partOfMaterial(material) }, tool: `EDGEfab ${__VERSION__}` });
+    // The part it came from now goes by the recipe's name on the Desk.
+    markRecipe(entry.folder, look.appearance, material, r.recipe.title);
     log(`Saved the weathering recipe ${r.recipe.title} in the Library: ${r.recipe.rel} (${describeWeathering(r.recipe)})`);
     libraryView.refresh();
+    deskView.refresh();
     void vscode.window.showInformationMessage(
       `EDGEfab ${r.updated ? `updated the recipe ${r.recipe.title} (version ${r.recipe.version})` : `saved the recipe ${r.recipe.title}`} in the Library: ${describeWeathering(r.recipe)}. Weather a Part offers it on any part of any prop; the masks are made from each part's own shape.`,
     );

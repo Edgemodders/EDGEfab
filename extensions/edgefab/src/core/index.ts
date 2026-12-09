@@ -43,7 +43,7 @@ export {
   type DecalRequest, type DecalResult, type GameDecal, type Patch,
 } from "./decal";
 export {
-  allRecipes, describeWeathering, findRecipe, libraryRecipes, readRecipe, saveRecipe, weatheringOf, RecipeError, StarterRecipes,
+  allRecipes, describeWeathering, findRecipe, libraryRecipes, markRecipe, readRecipe, saveRecipe, weatheringOf, RecipeError, StarterRecipes,
   type SaveRecipeRequest, type SaveRecipeResult, type Weathering, type WeatheringRecipe,
 } from "./recipe";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";

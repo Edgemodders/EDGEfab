@@ -16,7 +16,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { slug } from "./config";
 import { isInside, libraryAssets, safeFolder, type LibraryAsset } from "./library";
-import { WeatherAmounts, WeatherBases, weatherRecipe, readWeather, itemOf, partOf } from "./weather";
+import { WeatherAmounts, WeatherBases, weatherFile, weatherRecipe, readWeather, itemOf, partOf } from "./weather";
 
 export class RecipeError extends Error {}
 
@@ -134,6 +134,18 @@ export function weatheringOf(item: string, look: string, part: string): Weatheri
   };
 }
 
+/** A Desk prop's weathered part goes by a recipe's name from now on (after it was saved as that recipe). */
+export function markRecipe(item: string, look: string, part: string, title: string): void {
+  const { name, raw, prepared } = itemOf(item);
+  const material = partOf(prepared, part).material;
+  const appearance = look.startsWith(`${name}_`) ? look : `${name}_${look}`;
+  const record = readWeather(raw);
+  const entry = record.looks.find((l) => l.appearance === appearance)?.parts[material];
+  if (!entry) return;
+  entry.recipe = title;
+  fs.writeFileSync(weatherFile(raw), JSON.stringify(record, null, 2));
+}
+
 // ---- in the Library -----------------------------------------------------------------------------------
 
 const RecipeFile = "weathering.json";
@@ -238,7 +250,8 @@ export function saveRecipe(req: SaveRecipeRequest): SaveRecipeResult {
     // An update keeps the name as first given; a name differing only in case finds it.
     name: existing ? existing.title : title,
     kind: "weathering",
-    main: null,
+    // No game path: the shared rules name the item's own file (EDGEbuilder #13).
+    main: RecipeFile,
     version,
     license: { source: "own", note: "Made with EDGEfab from the game's own surfaces: the recipe is yours; the surfaces stay the game's." },
     history: [...history, { tool: req.tool, did: existing ? `Updated, version ${version}` : "Saved as a weathering recipe", date: now }],

@@ -24,7 +24,7 @@ import {
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
-  allRecipes, describeWeathering, findRecipe, saveRecipe, weatheringOf, StarterRecipes,
+  allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -491,6 +491,7 @@ server.registerTool(
         if (!root) throw new Error("No EDGE Library set: set one first (fab_library).");
         if (!part || !name) throw new Error("Pass part and name: the weathered part to keep, and the recipe's name.");
         const r = saveRecipe({ root, title: name, weathering: weatheringOf(item, look ?? "weathered", part), folder, took: { prop: path.basename(item, ".prop.asset"), look: look ?? "weathered", part }, tool: `EDGEfab MCP ${version}` });
+        markRecipe(item, look ?? "weathered", part, r.recipe.title);
         return text({ saved: r.recipe.title, updated: r.updated, version: r.recipe.version, what: describeWeathering(r.recipe), path: r.recipe.rel });
       }
       if (!part) throw new Error("Pass part: the part to weather (fab_desk lists a prop's parts).");

@@ -18,7 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (28 checks, after two fixes). Part B **not run** (5 VS Code steps). Part C **not run** (the game, with FMa's) |
+| [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (29 checks). Part B **partly run** (EDGEweb by script on `43d8924`: steps 1, 3, 4, 5 as expected; step 2's Save as a Recipe button failed, fixed 2026-12-09, to run again). Part C **not run** (the game, with FMa's) |
 | [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (33 checks, again 2026-12-09). Part B **partly run** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look waits for the owner's answer; one finding fixed 2026-12-09). Part C **not run** (the game, the owner) |
 | [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (28 checks since 2026-12-09, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 and 5 as expected, again on `eb931a1`; two findings fixed 2026-12-09; step 3's Look waits for the owner's answer). Part C **not run** (the game, the owner) |
 | [The Project view](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-08 | **Pass.** Part A (15 checks); part B by EDGEweb's script, all 7 steps, step 6 again after its fix (`9ac30c5`) |
@@ -81,17 +81,31 @@ FMc, built 2026-12-09 (core `recipe.ts`). A recipe is one part's weathering kept
 
 ### Run 1, 2026-12-09: part A passed, after two fixes
 
-**28 of 28.** The first run failed 3: saving again by the same name in lower case renamed the recipe (an update now keeps the name as first given), and a check of mine expected more dust on a low box than on a tall cabinet, but the amount sets how much of a part is covered and the shape where (now: the masks differ). On the same build: `weather-check.mjs --bridge` and `look-add-check.mjs --edgemat` (28) passed; typecheck clean, extension and MCP server.
+**28 of 28** (29 since part B's fixes: `main` names `weathering.json`; the part saved from goes by the recipe's name). The first run failed 3: saving again by the same name in lower case renamed the recipe (an update now keeps the name as first given), and a check of mine expected more dust on a low box than on a tall cabinet, but the amount sets how much of a part is covered and the shape where (now: the masks differ). On the same build: `weather-check.mjs --bridge` and `look-add-check.mjs --edgemat` (28) passed; typecheck clean, extension and MCP server.
 
 ### Part B, in VS Code (by script, or the owner)
 
 No game and no key. REDcode for the 3D view; a scratch Desk with a copy of the vending machine (never the owner's), a scratch Library.
 
 1. **Weather a Part...** on the vending machine's body: the first question lists **Pick the kinds...**, then **Starter recipes** (five, each with its kinds in words). Pick **Harbour rust**: no kinds or amount asked; the base question has **Painted metal** first, "the recipe's". Look name `harbour`. The message says "with Harbour rust"; the Desk's look line reads "body: Harbour rust (rusty edges, rust streaks, grime in the corners)".
-2. **Weather a Part...** on the back with **Pick the kinds...**: Worn edges and Dust on top, Light, Bare steel, into `harbour`. The message offers **Save as a Recipe...**: press it; the name is filled in ("Worn edges and dust on top"); type `Garage dust`; pick a Library folder (New folder... `Weathering`). The message: "EDGEfab saved the recipe Garage dust in the Library: Worn edges, Dust on top; light; over Bare steel. ..."
+2. **Weather a Part...** on the back with **Pick the kinds...**: Worn edges and Dust on top, Light, Bare steel, into `harbour`. The message offers **Save as a Recipe...**: press it; no look or part is asked (it saves the back, just weathered); the name is filled in, the kinds in layer order ("Dust on top and worn edges"); type `Garage dust`; pick a Library folder (New folder... `Weathering`). The message: "EDGEfab saved the recipe Garage dust in the Library: Dust on top, Worn edges; light; over Bare steel. ..." The Desk's look line now reads "back: Garage dust (dust on top, worn edges)".
 3. The Library view: `Weathering` holds **Garage dust**, a beaker, "weathering recipe"; opened, its lines say the kinds in words, "Version 1" and "From Neon vending Box2's back, the look harbour".
 4. **Weather a Part...** on the front: the first question lists **Your recipes** with Garage dust above the starters. Pick it, keep Bare steel, a new look `garage`. The look line names Garage dust.
 5. **Save Weathering as a Recipe...** from the prop's menu: look `harbour`, part back, name `garage dust` (lower case): asked to update the recipe called Garage dust; **Update**. The message says version 2; the Library view's line "Version 2", the name still "Garage dust".
+
+### Run 2, 2026-12-09: part B by script (EDGEweb), step 2's button failed, fixed
+
+On `edgefab-0.2.1-43d8924.vsix` (installed files equal to it), a fresh copy of `neon_vending_box2`, an empty scratch Library, project FabE1, no key.
+
+| Step | Result |
+|---|---|
+| 1 | As expected: Pick the kinds..., then five starters; Harbour rust asks no kinds or amount, "Painted metal · the recipe's" first; after 9 s "... with Harbour rust as the look harbour: Rusty edges on 34%, Rust streaks on 19%, Grime in the corners on 14% of it. ..."; the Desk line "body: Harbour rust (rusty edges, rust streaks, grime in the corners)" |
+| 2 | **Failed:** the weathering as expected ("Dust on top on 4%, Worn edges on 31%"), but the message's **Save as a Recipe...** asked which part and listed only the body: it read the prop as it was before this weathering (reproduced with a third part). Saved from the prop's menu instead: named "Dust on top and worn edges" (layer order; the step said the other), saved as Garage dust as expected |
+| 3 | As expected: "Garage dust · weathering recipe", a beaker; "Dust on top, Worn edges; light; over Bare steel", "Version 1", "From Neon vending Box2's back · the look harbour" |
+| 4 | As expected: Garage dust under Your recipes, above the starters; "Bare steel · the recipe's" first; "Dust on top on 1%, Worn edges on 34%"; the Desk line names Garage dust |
+| 5 | As expected: asked to update Garage dust; version 2, the name kept, the same id, two history lines; no folder asked |
+
+**Fixed 2026-12-09:** Save as a Recipe reads the prop's looks from its folder, not the Desk's copy from before the weathering, so the button saves the part just weathered without asking. Also from the run: the part a recipe is saved from now goes by its name on the Desk (`markRecipe`; the back in `harbour` reads "Garage dust" after step 2), and `asset.json`'s `main` names `weathering.json`, as EDGEbuilder's answer on #13 expects (was `null`). Step 2 now says the kinds come in layer order. Part A 29 of 29 (one check new, one changed for `main`).
 
 ### Part C, in the game (the owner)
 

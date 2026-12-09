@@ -113,7 +113,7 @@ try {
   const folder = saved.recipe.folder;
   check("saved as garage_dust.weathering.asset in the folder picked", !saved.updated && path.basename(folder) === "garage_dust.weathering.asset" && saved.recipe.rel === "Weathering/Mine/garage_dust.weathering.asset", saved.recipe.rel);
   const asset = JSON.parse(fs.readFileSync(path.join(folder, "asset.json"), "utf8"));
-  check("its asset.json: the shared fields, kind weathering, version 1", asset.kind === "weathering" && asset.format === 1 && typeof asset.id === "string" && asset.name === "Garage Dust" && asset.main === null && asset.version === 1 && asset.history.length === 1 && asset.license?.source === "own", JSON.stringify({ kind: asset.kind, version: asset.version }));
+  check("its asset.json: the shared fields, kind weathering, version 1", asset.kind === "weathering" && asset.format === 1 && typeof asset.id === "string" && asset.name === "Garage Dust" && asset.main === "weathering.json" && asset.version === 1 && asset.history.length === 1 && asset.license?.source === "own", JSON.stringify({ kind: asset.kind, version: asset.version }));
   const contents = JSON.parse(fs.readFileSync(path.join(folder, "weathering.json"), "utf8"));
   check("its weathering.json: kinds, amount, seed, base, where from; no masks", contents.kinds.join(",") === "worn-edges,dust" && contents.seed === 7 && contents.from?.part === "body" && !fs.readdirSync(folder).some((f) => /\.png|masklist/i.test(f)), Object.keys(contents).join(", "));
   check("the Library's own reader sees it as a weathering item", core.libraryAssets(root, "weathering").length === 1 && core.libraryAssets(root, "prop").length === 0);
@@ -166,6 +166,8 @@ try {
     check("the recipe's amount and base came with it", plinthPart?.layers[0].amount === 0.8 && /steel_bare/.test(plinthPart?.base ?? ""));
     const savedOver = await call({ action: "save_recipe", prop: locker.name, look: "abandoned", part: "plinth", name: "Old plinth", folder: "Weathering" });
     check("fab_weather save_recipe: a new item in the Library", !savedOver.error && savedOver.json.saved === "Old plinth" && !savedOver.json.updated && savedOver.json.path === "Weathering/old_plinth.weathering.asset", savedOver.error ? savedOver.text : savedOver.json.path);
+    const marked = core.readWeather(rawOf(locker)).looks.find((l) => l.appearance === `${locker.name}_abandoned`);
+    check("the part it was saved from now goes by the recipe's name", Object.values(marked?.parts ?? {})[0]?.recipe === "Old plinth", Object.values(marked?.parts ?? {})[0]?.recipe);
     const noPart = await call({ action: "save_recipe", prop: locker.name, name: "x" });
     check("save_recipe without a part says what to pass", noPart.error && /part and name/.test(noPart.text), noPart.text);
   } finally {
