@@ -62,7 +62,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 FMc, built 2026-12-09 (core `recipe.ts`). A recipe is one part's weathering kept to use again: its kinds in layer order, the amount, the seed and the surface under it. It holds no masks: those are made from each part's own shape when the recipe is put on it.
 
-- **The modder's own** live in the EDGE Library as `<name>.weathering.asset`: `asset.json` (the shared fields, kind `weathering`) and `weathering.json` (the recipe, and where it was taken from). The kind is asked of the shared rules as draft 5 (EDGEbuilder #13) and of REDcode's Library (REDcode #47).
+- **The modder's own** live in the EDGE Library as `<name>.weathering.asset`: `asset.json` (the shared fields, kind `weathering`) and `weathering.json` (the recipe, and where it was taken from). The kind is in the shared rules as draft 5 (EDGEbuilder #13, written 2026-12-09) and asked of REDcode's Library (REDcode #47).
 - **Five starters** come with EDGEfab: Harbour rust, Abandoned, Chipped paint, Lived-in, Storage dust.
 - **On the Desk:** Weather a Part asks first "how to weather?": Pick the kinds..., the Library's recipes, or a starter. A recipe skips the kinds and the amount; its surface comes first in the base question. **Save Weathering as a Recipe...** on a weathered prop (and a button after Weather a Part). The look line names a part's recipe. The Library view shows a recipe with a beaker, its kinds in words, its version and where it came from.
 - **MCP:** `fab_weather` `recipe` (in place of kinds), action `recipes`, action `save_recipe` (prop, look, part, name, folder).

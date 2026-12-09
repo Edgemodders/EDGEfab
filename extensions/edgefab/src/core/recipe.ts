@@ -5,10 +5,10 @@
 // recipe is put on it. A few starters come with EDGEfab; the modder's own live in the EDGE Library as
 //
 //   <name>.weathering.asset\
-//     asset.json        the shared fields: format, id, name, kind "weathering", main null, version, history, tools, license
-//     weathering.json   { format, kinds, amount, seed, base?, from? }
+//     asset.json        the shared fields: format, id, name, kind "weathering", main "weathering.json", version, history, tools, license
+//     weathering.json   { format, kinds, amount, seed, base?, detail, from? }
 //
-// The kind is asked of the Library's shared rules as draft 5 (EDGEbuilder #13); REDcode lists it as EDGEfab's (REDcode #47).
+// The kind is in the Library's shared rules, draft 5 (EDGEbuilder #13, 2026-12-09); REDcode lists it as EDGEfab's (REDcode #47).
 // No VS Code imports: the MCP server uses this too.
 
 import { randomUUID } from "node:crypto";
