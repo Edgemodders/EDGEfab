@@ -528,7 +528,7 @@ The owner said go on 2026-12-06. The first two checks and the fourth ran offline
 
 ### FM in the order
 
-**Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): wearables (FW) then buildings (FS) come right after FM: **F0, F1, F3, FM, FW, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**. **Proposed 2026-12-10:** vehicle appearances (FVa) right after FM and whole vehicles (FVb) after F7a ([below](#fv-in-the-order)).
+**Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): wearables (FW) then buildings (FS) come right after FM: **F0, F1, F3, FM, FW, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**. **Agreed 2026-12-10** (the owner): vehicle appearances (FVa) right after FM and in 1.0, whole vehicles (FVb) after F7a: **F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9** ([below](#fv-in-the-order)).
 
 ## Buildings (the owner, 2026-12-07)
 
@@ -623,7 +623,7 @@ So a new look of a car is a new name at each step: an appearance in each mesh th
 
 **Unverified, read when FVa starts:** whether ArchiveXL can add an appearance to the game's own `.ent`, `.app` and `.mesh` without replacing them (otherwise the new look comes with its own copy of the `.ent` and `.app`); how a player gets the new car (a record the Autofixer site lists, or a call); what the 2.0 paint shop does with a look it doesn't know (keep `hasVisualCustomization`, or switch it off for the new look); whether the far versions (`ext01_lod_*`) must change with the paint.
 
-### FVa Vehicle appearances (proposed 2026-12-10; to agree when it starts)
+### FVa Vehicle appearances (agreed 2026-12-10, in 1.0; stages to agree when it starts)
 
 | Stage | Builds |
 |---|---|
@@ -636,7 +636,7 @@ MCP twins as for every feature (proposed: `fab_vehicle` to open and list, `fab_v
 
 **FVa's phase test (proposed):** a game car (the Type-66) with a new look of the modder's own (a paint, stripes, some weathering, a decal) under its own name, spawned and driven in the game, with every one of the game's own looks still as it was.
 
-### FVb Vehicles, whole (proposed 2026-12-10, after F7a; stages to agree when it starts)
+### FVb Vehicles, whole (agreed 2026-12-10, after F7a; stages to agree when it starts)
 
 The full process: a car changed part by part, then built. Each part kind is a stage of its own; read from the same files as above.
 
@@ -656,7 +656,7 @@ The full process: a car changed part by part, then built. Each part kind is a st
 
 ### FV in the order
 
-**Proposed (Claude, 2026-12-10; the owner's to say):** **FVa right after FM**, before FW. It needs FM's pieces (Open in EDGEfab on a game mesh in FMd, weathering, decals, the live view in FMe) and nothing from FW or FS, and the owner wants it soon. **FVb right after F7a.** Order then **F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9**. Whether FVa joins 1.0 (props, clothing and NPC looks) is also the owner's to say.
+**Agreed by the owner, 2026-12-10** (Claude's proposal, taken as it was): **FVa right after FM**, before FW. It needs FM's pieces (Open in EDGEfab on a game mesh in FMd, weathering, decals, the live view in FMe) and nothing from FW or FS, and the owner wants it soon. **FVb right after F7a.** **Order: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9.** **FVa is in 1.0** (the owner, the same day): 1.0 is props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN). FVb comes after 1.0.
 
 ## Phases
 
