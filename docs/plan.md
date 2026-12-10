@@ -136,7 +136,7 @@ Asked by the owner after EDGEquest's Trauma Team experiments (2026-11-03): reusi
 | Looks; voice; placing in the world | EDGEmat; EDGEwave; EDGEbuilder |
 | Heavy keyframe work | Blender, through its MCP server or its background |
 
-Vehicles and weapons fit the same way later: whole assets with their own rigs and animations (an AV's doors, its landing).
+Vehicles and weapons fit the same way later: whole assets with their own rigs and animations (an AV's doors, its landing). **Vehicles have their own phases since 2026-12-10** ([Vehicles](#vehicles-the-owner-2026-12-10)).
 
 **Moving between tabs.** One subject, many tabs. Clicking an NPC opens EDGEfab's character tab with the character assembled and playing its idle. Its toolbar offers change clothes (F4), change the look (EDGEmat on that part), open an animation in the animation tab, Edit in Blender, and Try it in the game (REDnode). Every tab works on the same Desk item, so a change anywhere (a clip edited, a recolor, a Blender round trip) redraws the character in the others. A breadcrumb row leads back, as EDGEquest's step view has.
 
@@ -528,7 +528,7 @@ The owner said go on 2026-12-06. The first two checks and the fourth ran offline
 
 ### FM in the order
 
-**Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): wearables (FW) then buildings (FS) come right after FM: **F0, F1, F3, FM, FW, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**.
+**Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): wearables (FW) then buildings (FS) come right after FM: **F0, F1, F3, FM, FW, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**. **Proposed 2026-12-10:** vehicle appearances (FVa) right after FM and whole vehicles (FVb) after F7a ([below](#fv-in-the-order)).
 
 ## Buildings (the owner, 2026-12-07)
 
@@ -600,6 +600,63 @@ Asked the same day, the owner chose:
 F4a (reshape a garment) and F4b (new clothing) come after FS and use FW's doll.
 
 **FW's phase test (proposed):** V's doll, female and male, dressed in game clothes in base and Equipment-EX slots, with an accessory placed on each, then the accessory equipped on V in the game, sitting where it sat on the doll.
+
+## Vehicles (the owner, 2026-12-10)
+
+The owner, 2026-12-10, asked for a vehicles phase after F7a, and **an early phase for vehicles, needed sooner than later: editing a vehicle's appearances or adding new ones**. The full process of editing or building a vehicle, which has many parts, comes later. Before this, the plan only said vehicles "fit the same way later" ([above](#rigs-and-animation-where-they-live-owner-2026-11-04)).
+
+**FV** is the id (F5 to F9, FA, FB, FM, FN, FS and FW are taken), split as F4 and F7 were: **FVa Vehicle appearances** early, **FVb Vehicles, whole** after F7a.
+
+### How the game builds a vehicle's looks (read 2026-12-10, game 2.5)
+
+Read through REDbridge on one car, the Quadra Type-66 (`Vehicle.v_sport2_quadra_type66_player`, "Type-66 Jen Rowley"). Field names and counts only.
+
+| Step | File | Found |
+|---|---|---|
+| 1 | The `Vehicle` record (TweakDB) | `entityTemplatePath` (`base\vehicles\sport\v_sport2_quadra_type66__basic_01.ent`) and `appearanceName` (`quadra_type66__basic_jen_rowley`) pick the look. Also `displayName`, `icon`, `destroyedAppearance` (`..._burnt_01`), and the game's paint shop since 2.0: `hasVisualCustomization`, `appearancesToColorTemplate` (16 color templates on the Type-66), `genericCustomizationMask` (an `.xbm`). Driving, engine, wheels, cameras, sound and stats are records named here too |
+| 2 | The `.ent` | `appearances`: each a name (`quadra_type66__basic_urban_01`) pointing at an `.app` and the name inside it (`urban_01`) |
+| 3 | The `.app` | One file holds the car's looks: 22 on the Type-66 (`default`, `jen_rowley`, `rogue_01`, `urban_01` to `05`, `suburban_01` to `06`, `poor_02` to `11`, `burnt_01`, ...). Each look is the whole car as components: 92 in `jen_rowley`, among them body, doors, hood, trunk, bumpers, mirrors, windows and wheels as `entPhysicalMeshComponent`s, stickers and shadows as `entMeshComponent`s, the chassis as an `entSkinnedMeshComponent` (the car's rig), 30 `vehicleLightComponent`s, 5 `entColliderComponent`s. Optional parts (the deathrace bumpers and hood) are components the record leaves out by name (`excludedComponentsGeneric`) |
+| 4 | Each mesh component | `mesh` and `meshAppearance`: in `jen_rowley` the body is `v_sport2_quadra_type66__ext01_body_01.mesh` showing its `special_01` |
+| 5 | The body `.mesh` | 22 appearances and 61 local materials: a paint per look (`urban_ext01`, `rogue_ext01`, `urban_ext_satin_black`, ...) with a matching far version (`ext01_lod_urban_01`), and decals, stickers, stripes (`stripes_gold`, `stripes_black`), branding, glass and light materials. Car paint is on `vehicle_destr_blendshape.mt` (EDGEmat already draws its clear coat in View in 3D, REDcode #46) |
+
+So a new look of a car is a new name at each step: an appearance in each mesh that changes, a look in the `.app`, an entry in the `.ent`, and a `Vehicle` record that names it.
+
+**Unverified, read when FVa starts:** whether ArchiveXL can add an appearance to the game's own `.ent`, `.app` and `.mesh` without replacing them (otherwise the new look comes with its own copy of the `.ent` and `.app`); how a player gets the new car (a record the Autofixer site lists, or a call); what the 2.0 paint shop does with a look it doesn't know (keep `hasVisualCustomization`, or switch it off for the new look); whether the far versions (`ext01_lod_*`) must change with the paint.
+
+### FVa Vehicle appearances (proposed 2026-12-10; to agree when it starts)
+
+| Stage | Builds |
+|---|---|
+| **Open a car** | **Open in EDGEfab** on a vehicle: by its name in the game ("Type-66 Jen Rowley", from its record), its `.ent` or its `.app`. The car assembled whole in the 3D view for one look, its looks listed by name and switched with a click, its parts named in plain words (body, doors, hood, wheels, lights, stickers). Builds on FMd's Open in EDGEfab for a game mesh |
+| **Change a look** | A part's paint from EDGEmat (a color, a game paint, a surface), stickers, stripes and decals on or off, FM's weathering and decals on the body (rust, dirt, a logo), a part showing another of its mesh's appearances. Kept as a new look, the game's looks untouched |
+| **Add a look** | **New Look from This One**: a copy of a look under a new name, then changed as above. Written as the new names at each step (mesh appearances, the `.app` look, the `.ent` entry) and a `Vehicle` record copied from the car's with the new `appearanceName`, `displayName` and `icon`, through TweakXL (and ArchiveXL if it can add the appearances) |
+| **Into the game** | Spawned in the running game through REDnode to look at, refreshed after each change (FMe's live view); the new car where a player gets it |
+
+MCP twins as for every feature (proposed: `fab_vehicle` to open and list, `fab_vehicle_look` to change and add).
+
+**FVa's phase test (proposed):** a game car (the Type-66) with a new look of the modder's own (a paint, stripes, some weathering, a decal) under its own name, spawned and driven in the game, with every one of the game's own looks still as it was.
+
+### FVb Vehicles, whole (proposed 2026-12-10, after F7a; stages to agree when it starts)
+
+The full process: a car changed part by part, then built. Each part kind is a stage of its own; read from the same files as above.
+
+| Stage | Builds |
+|---|---|
+| **Parts swapped and added** | A bumper, hood, spoiler or roof rack from the Desk, the Library or another car put on as a component, with its collision; optional kits (the deathrace parts) switched on per look |
+| **Wheels and tires** | Rims and tires picked or made, their size (`vehWheelDimensionsSetup`), camber |
+| **Lights** | Head, brake, blinker and interior lights: colors (in the record) and the light components' places |
+| **Interior** | Seats, dashboard, steering wheel and the screens (the `.app`'s interior components and widgets) |
+| **Moving parts** | Doors, hood and trunk opening on the chassis' rig: F7a's skeletons and REDcode's Animation Editor, which is why FVb comes after F7a |
+| **Damage** | The burnt look and the damage blendshapes (`vehicle_destr_blendshape.mt`, the `destruction` records) kept working on changed parts |
+| **Handling and sound** | Engine, drive model, suspension and cameras changed in plain words ("faster, softer, louder") as record values; the engine sound from EDGEwave |
+| **A new body** | A car from a model (Tripo, Blender through F3, later Unreal through F8) laid on an existing car's rig, parts, lights and data |
+| **Its own car** | A new vehicle in the game: its records, name, icon and where the player gets it |
+
+**FVb's phase test (proposed):** a car of the modder's own, built from a model on a game car's base, with working doors, lights and damage, driven in the game and bought where the game sells cars.
+
+### FV in the order
+
+**Proposed (Claude, 2026-12-10; the owner's to say):** **FVa right after FM**, before FW. It needs FM's pieces (Open in EDGEfab on a game mesh in FMd, weathering, decals, the live view in FMe) and nothing from FW or FS, and the owner wants it soon. **FVb right after F7a.** Order then **F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9**. Whether FVa joins 1.0 (props, clothing and NPC looks) is also the owner's to say.
 
 ## Phases
 
