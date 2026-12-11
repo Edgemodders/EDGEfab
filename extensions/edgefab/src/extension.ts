@@ -13,6 +13,7 @@ import {
   removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets, gameDecals, placeDecal, removeDecal, DecalSides,
   allRecipes, describeWeathering, libraryRecipes, markRecipe, readWeather, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
   findGameMeshes, openGameMesh, isGameItem, readGame,
+  findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -177,6 +178,78 @@ async function makeFromFile(file: string, view: DeskView): Promise<void> {
     if (!blender) return;
   }
   await make((progress) => makeModel({ from: "file", file }, { version: __VERSION__, onProgress: progress, blender }), view);
+}
+
+/**
+ * Open a Game Car (FVa): by its name in the game ("Type-66 Jen Rowley", a pick from the game's Vehicle records), onto
+ * the Desk with every look it has, one shown whole in 3D with its materials as EDGEmat's core renders them.
+ */
+async function openGameCar(view: DeskView): Promise<void> {
+  try {
+    const words = await vscode.window.showInputBox({
+      title: "Open a game car in EDGEfab",
+      prompt: "Its name in the game, such as Type-66 Jen Rowley, Quadra Turbo-R or Thorton Galena",
+      ignoreFocusOut: true,
+    });
+    if (!words?.trim()) return;
+    const found = await withBridge("EDGEfab: looking for the car", (call, step) => {
+      step("reading the game's cars (TweakDB)");
+      return findVehicles(call, words);
+    });
+    if (!found.length) {
+      void vscode.window.showWarningMessage(`EDGEfab found no car called "${words}". Try fewer words, such as the maker or the model (Quadra, Type-66).`);
+      return;
+    }
+    const pick = await vscode.window.showQuickPick(
+      found.map((f) => ({ label: f.title, description: f.look ? `look ${f.look}` : "its default look", detail: f.record, f })),
+      { title: `${found.length} car${found.length === 1 ? "" : "s"} for "${words}"`, placeHolder: "Pick the car to open on the Desk", matchOnDescription: true, matchOnDetail: true, ignoreFocusOut: true },
+    );
+    if (!pick) return;
+    const opened = await withBridge(`EDGEfab: opening ${pick.f.title}`, (call, step) => openVehicle({ record: pick.f.record, call, version: __VERSION__, log: step }));
+    log(`Opened ${opened.vehicle.title} (${opened.vehicle.record}) on the Desk as ${opened.name}: ${opened.vehicle.looks.length} looks, ${opened.parts} parts in ${opened.look}`);
+    for (const n of opened.notes) log(`  Note: ${n}`);
+    view.refresh();
+    const shown = readVehicleItem(opened.folder);
+    const look = shown.looks.find((l) => l.name === shown.shown)!;
+    const go = await vscode.window.showInformationMessage(
+      `EDGEfab put ${opened.vehicle.title} on the Desk: ${opened.vehicle.looks.length} looks, ${plainLook(look)} shown (${opened.parts} parts). The game's files stay as they are.`,
+      "Open in 3D",
+      "Switch Look...",
+    );
+    if (go === "Open in 3D") await openIn3D(opened.view);
+    if (go === "Switch Look...") await switchCarLook(opened.folder, view);
+  } catch (e) {
+    log(`Open a Game Car failed: ${message(e)}`);
+    const pick = await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log");
+    if (pick === "Show Log") output.show();
+  }
+}
+
+/** Switch Look on a car on the Desk: another of its looks drawn whole; the meshes it shares with the last are kept. */
+async function switchCarLook(folder: string, view: DeskView): Promise<void> {
+  try {
+    const v = readVehicleItem(folder);
+    const pick = await vscode.window.showQuickPick(
+      v.looks.map((l) => ({
+        label: plainLook(l),
+        description: [l.name === v.shown ? "shown now" : "", l.name === v.look && v.record ? "the look it spawns with" : ""].filter(Boolean).join(", "),
+        detail: `${l.name}: ${l.parts.filter((p) => !p.off).length} parts`,
+        look: l.name,
+      })),
+      { title: `${v.title}: ${v.looks.length} looks`, placeHolder: "Pick the look to see", matchOnDetail: true, ignoreFocusOut: true },
+    );
+    if (!pick) return;
+    await releaseFolder(folder);
+    const r = await withBridge(`EDGEfab: drawing ${pick.label}`, (call, step) => showLook(folder, pick.look, { call, log: step }));
+    log(`${v.title}: showing ${r.look}, ${r.parts} parts (${r.rendered} with the game's materials)`);
+    for (const n of r.notes) log(`  Note: ${n}`);
+    view.refresh();
+    await openIn3D(r.view);
+  } catch (e) {
+    log(`Switch Look failed: ${message(e)}`);
+    const pick = await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log");
+    if (pick === "Show Log") output.show();
+  }
 }
 
 /**
@@ -1296,6 +1369,11 @@ export function activate(context: vscode.ExtensionContext): void {
       await makeFromFile(file, deskView);
     }),
     vscode.commands.registerCommand("edgefab.openGameProp", () => openGameProp(deskView)),
+    vscode.commands.registerCommand("edgefab.openGameCar", () => openGameCar(deskView)),
+    vscode.commands.registerCommand("edgefab.switchLook", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.vehicle) await switchCarLook(entry.folder, deskView);
+    }),
     vscode.commands.registerCommand("edgefab.openInEdgefab", (uri?: vscode.Uri) => openGameProp(deskView, uri ?? vscode.window.activeTextEditor?.document.uri)),
     vscode.commands.registerCommand("edgefab.refreshFromLibrary", refreshFromLibrary),
     ...registerWithEditor(version, log),

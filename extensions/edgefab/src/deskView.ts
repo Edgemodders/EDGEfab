@@ -5,7 +5,13 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { deskDir, editState, fixState, glowWords, readPictures, readPrepared, readWeather, type EditRecord, type FixRecord, type PictureTake, type PrepareResult, type WeatherLook } from "./core";
+import {
+  describeLook, deskDir, editState, findLook, fixState, glowWords, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
+  type EditRecord, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
+} from "./core";
+
+const GroupWords: Record<string, string> = { body: "Body", glass: "Glass", wheels: "Wheels", lights: "Lights", interior: "Interior", extras: "Stickers and extras" };
+const GroupIcons: Record<string, string> = { body: "symbol-structure", glass: "window", wheels: "circle-large-outline", lights: "lightbulb", interior: "home", extras: "tag" };
 
 export interface DeskEntry {
   folder: string;
@@ -27,6 +33,8 @@ export interface DeskEntry {
   edited?: { record?: EditRecord; undo: boolean; blend?: string };
   /** Weathered looks (FMa), the original look kept. */
   looks?: WeatherLook[];
+  /** A game car (FVa), a <name>.vehicle.asset item: its looks and parts. */
+  vehicle?: VehicleRecord;
 }
 
 /** Reads the asset folders on the Desk, newest first. */
@@ -34,6 +42,18 @@ export function listDesk(base = deskDir()): DeskEntry[] {
   if (!fs.existsSync(base)) return [];
   const entries: (DeskEntry & { at: number })[] = [];
   for (const dir of fs.readdirSync(base)) {
+    if (dir.endsWith(".vehicle.asset")) {
+      const folder = path.join(base, dir);
+      try {
+        const asset = JSON.parse(fs.readFileSync(path.join(folder, "asset.json"), "utf8"));
+        const vehicle = readVehicleItem(folder);
+        const view = path.join(vehicleRaw(folder), "view.glb");
+        entries.push({ folder, name: vehicleName(folder), title: asset.name ?? vehicle.title, license: asset.license, from: asset.from, vehicle, model: fs.existsSync(view) ? view : undefined, at: fs.statSync(folder).mtimeMs });
+      } catch {
+        // half written
+      }
+      continue;
+    }
     if (!dir.endsWith(".prop.asset")) continue;
     const folder = path.join(base, dir);
     const name = dir.slice(0, -".prop.asset".length);
@@ -73,6 +93,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
     if (item.kind !== "desk") return [];
     const { entry } = item;
     const lines: Item[] = [];
+    if (entry.vehicle) return [...this.vehicleLines(entry, entry.vehicle), ...this.licenseLine(entry)];
     const p = entry.prepared;
     // A model says the picture it was made from (its record), not the newest one drawn since.
     const madeFrom = (entry.from as { tripo?: { picture?: { take: number; words: string } } } | undefined)?.tripo?.picture;
@@ -133,14 +154,36 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
     }
     if (entry.library) lines.push({ kind: "line", label: `In the Library, version ${entry.library.version}`, detail: entry.library.path, icon: "library", tooltip: `${entry.library.path}
 Add to Library again updates it there, one version up.` });
-    if (entry.license) {
-      const label =
-        entry.license.source === "tripo" ? (entry.license.plan === "free" ? "Tripo, free plan: not yours to release" : "Tripo, paid plan: yours")
-        : entry.license.source === "openai" ? "A picture by OpenAI: yours"
-        : entry.license.source === "game" ? "From the game: for mods of the game only"
-        : "From a file: record its source";
-      lines.push({ kind: "line", label, icon: entry.license.plan === "free" ? "warning" : "law", tooltip: entry.license.note });
-    }
+    return [...lines, ...this.licenseLine(entry)];
+  }
+
+  private licenseLine(entry: DeskEntry): Item[] {
+    if (!entry.license) return [];
+    const label =
+      entry.license.source === "tripo" ? (entry.license.plan === "free" ? "Tripo, free plan: not yours to release" : "Tripo, paid plan: yours")
+      : entry.license.source === "openai" ? "A picture by OpenAI: yours"
+      : entry.license.source === "game" ? "From the game: for mods of the game only"
+      : "From a file: record its source";
+    return [{ kind: "line", label, icon: entry.license.plan === "free" ? "warning" : "law", tooltip: entry.license.note }];
+  }
+
+  /** A car (FVa): the look shown, its looks, its parts by group. */
+  private vehicleLines(entry: DeskEntry, v: VehicleRecord): Item[] {
+    const lines: Item[] = [];
+    const shown = findLook(v, v.shown) ?? v.looks[0];
+    const own = findLook(v, v.look);
+    lines.push({
+      kind: "line",
+      label: `Look shown: ${plainLook(shown)}`,
+      detail: `${shown.parts.filter((p) => !p.off).length} parts${own && own.name === shown.name && v.record ? ", the look it spawns with" : ""}`,
+      icon: "eye",
+      tooltip: `${shown.name}\n${shown.app}, look ${shown.appLook}\n\nClick to see it in 3D. Switch Look... shows another.`,
+      open: entry.model,
+    });
+    lines.push({ kind: "line", label: `${v.looks.length} looks in the game`, detail: v.looks.map(plainLook).join(", "), icon: "paintcan", tooltip: v.looks.map((l) => `${plainLook(l)}${l.name === v.look ? " (the look it spawns with)" : ""}`).join("\n") });
+    const d = describeLook(v, shown.name);
+    for (const [g, names] of Object.entries(d.groups)) if (names.length) lines.push({ kind: "line", label: GroupWords[g] ?? g, detail: names.join(", "), icon: GroupIcons[g] ?? "symbol-structure", tooltip: names.join("\n") });
+    lines.push({ kind: "line", label: v.record ? `From the game: ${v.title}` : `From the game: ${v.ent}`, detail: v.record, icon: "info", tooltip: `${v.record ?? ""}\n${v.ent}\n\nThe game's files are only read. Changing a look and adding one of your own come next (FVa's next stages).` });
     return lines;
   }
 
@@ -156,6 +199,15 @@ Add to Library again updates it there, one version up.` });
     const { entry } = item;
     const t = new vscode.TreeItem(entry.title, vscode.TreeItemCollapsibleState.Collapsed);
     t.description = entry.name;
+    if (entry.vehicle) {
+      // "vehicle": a game car, with its own commands (package.json's menus); none of a prop's.
+      t.iconPath = new vscode.ThemeIcon("car");
+      t.tooltip = new vscode.MarkdownString(`**${entry.title}**\n\n${entry.vehicle.looks.length} looks\n\n${entry.folder}`);
+      t.contextValue = "vehicle";
+      t.resourceUri = vscode.Uri.file(entry.folder);
+      if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
+      return t;
+    }
     t.iconPath = new vscode.ThemeIcon(!entry.prepared && entry.picture ? "file-media" : entry.license?.source === "tripo" ? "sparkle" : "package");
     t.tooltip = new vscode.MarkdownString(`**${entry.title}**\n\n${entry.folder}`);
     // "picture" for a picture waiting for Make 3D; "desk" for a model, with what it has: .preview for Tripo's

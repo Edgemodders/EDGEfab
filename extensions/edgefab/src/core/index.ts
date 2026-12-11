@@ -45,6 +45,10 @@ export {
 export { findGameMeshes, gamePath, openGameMesh, GamePropError, type OpenGameRequest, type OpenGameResult } from "./gameProp";
 export { gameFile, isGameItem, notForGameProps, readGame, type GamePart, type GameRecord } from "./gameRecord";
 export {
+  compose, describeLook, findLook, findVehicles, groupOf, isVehicleItem, openVehicle, plainLook, plainPart, readVehicle, readVehicleItem, showLook, vehicleFile, vehicleName, vehicleRaw, VehicleError,
+  type FoundVehicle, type OpenVehicleRequest, type OpenVehicleResult, type Place, type ShowOptions, type ShowResult, type VehicleAsset, type VehicleGroup, type VehicleLook, type VehiclePart, type VehicleRecord,
+} from "./vehicle";
+export {
   allRecipes, describeWeathering, findRecipe, libraryRecipes, markRecipe, readRecipe, saveRecipe, weatheringOf, RecipeError, StarterRecipes,
   type SaveRecipeRequest, type SaveRecipeResult, type Weathering, type WeatheringRecipe,
 } from "./recipe";

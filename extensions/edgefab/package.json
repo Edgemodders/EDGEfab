@@ -363,6 +363,18 @@
         "icon": "$(search)"
       },
       {
+        "command": "edgefab.openGameCar",
+        "title": "Open a Game Car...",
+        "category": "EDGEfab",
+        "icon": "$(car)"
+      },
+      {
+        "command": "edgefab.switchLook",
+        "title": "Switch Look...",
+        "category": "EDGEfab",
+        "icon": "$(paintcan)"
+      },
+      {
         "command": "edgefab.openInEdgefab",
         "title": "Open in EDGEfab",
         "category": "EDGEfab"
@@ -402,6 +414,11 @@
           "group": "navigation@3"
         },
         {
+          "command": "edgefab.openGameCar",
+          "when": "view == edgefab.desk",
+          "group": "navigation@3"
+        },
+        {
           "command": "edgefab.refresh",
           "when": "view == edgefab.desk",
           "group": "navigation@3"
@@ -430,8 +447,18 @@
       "view/item/context": [
         {
           "command": "edgefab.view",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle)/",
           "group": "inline"
+        },
+        {
+          "command": "edgefab.switchLook",
+          "when": "view == edgefab.desk && viewItem == vehicle",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.switchLook",
+          "when": "view == edgefab.desk && viewItem == vehicle",
+          "group": "1@1"
         },
         {
           "command": "edgefab.addToProject",
@@ -495,7 +522,7 @@
         },
         {
           "command": "edgefab.view",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle)/",
           "group": "1@0"
         },
         {
@@ -505,7 +532,7 @@
         },
         {
           "command": "edgefab.reveal",
-          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle)/",
           "group": "1@2"
         },
         {
@@ -525,7 +552,7 @@
         },
         {
           "command": "edgefab.delete",
-          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle)/",
           "group": "2@1"
         },
         {
@@ -668,6 +695,10 @@
         },
         {
           "command": "edgefab.view",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.switchLook",
           "when": "false"
         },
         {

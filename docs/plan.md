@@ -623,7 +623,7 @@ So a new look of a car is a new name at each step: an appearance in each mesh th
 
 **Unverified, read when FVa starts:** whether ArchiveXL can add an appearance to the game's own `.ent`, `.app` and `.mesh` without replacing them (otherwise the new look comes with its own copy of the `.ent` and `.app`); how a player gets the new car (a record the Autofixer site lists, or a call); what the 2.0 paint shop does with a look it doesn't know (keep `hasVisualCustomization`, or switch it off for the new look); whether the far versions (`ext01_lod_*`) must change with the paint.
 
-### FVa Vehicle appearances (agreed 2026-12-10, in 1.0; stages to agree when it starts)
+### FVa Vehicle appearances (agreed 2026-12-10, in 1.0; started 2026-12-11, stages below)
 
 | Stage | Builds |
 |---|---|
@@ -635,6 +635,28 @@ So a new look of a car is a new name at each step: an appearance in each mesh th
 MCP twins as for every feature (proposed: `fab_vehicle` to open and list, `fab_vehicle_look` to change and add).
 
 **FVa's phase test (proposed):** a game car (the Type-66) with a new look of the modder's own (a paint, stripes, some weathering, a decal) under its own name, spawned and driven in the game, with every one of the game's own looks still as it was.
+
+### FVa in stages (started 2026-12-11)
+
+The owner, 2026-12-11, while the game's frameworks catch up with 2.51: "are there more features from the build plan you can work on?" FVa is next in the order and needs the game only at its end, so it started that day. Stages proposed by Claude, built in this order:
+
+| Stage | Builds | Needs the game |
+|---|---|---|
+| **FVa1 Open a Car** | **Built 2026-12-11.** Open a Game Car... on the Desk (words, then a pick from TweakDB's Vehicle records by their names in the game), a `<name>.vehicle.asset` item with every look the `.ent` lists, each look's parts placed on the car's rig, one look drawn whole in 3D with its materials rendered by EDGEmat's core (`renderMaterials`, the paint's layers included); Switch Look...; the parts by group in plain words. MCP `fab_vehicle` (`find`, `open`, `look`, `describe`) | No |
+| **FVa2 Change a look** | A part's paint (a color, a game paint, a surface) through EDGEmat, a part showing another of its mesh's appearances, stickers and decals on or off (the chunk mask), FM's weathering and decals on the body (its paint is a layered material, as FMd's game parts are). Kept as a new look on the Desk, the game's untouched | No |
+| **FVa3 Add a look to a project** | New Look from This One: the look written into a project as new names at each step (mesh appearances, the `.app` look, the `.ent` entry) through ArchiveXL's resource patching, and a `Vehicle` record copied with the new `appearanceName`, `displayName` and `icon` through TweakXL | No (written and checked offline) |
+| **FVa4 In the game** | The new car spawned through REDnode to look at, refreshed after each change (FMe's live view); where a player gets it | Yes |
+
+**Read for FVa1 (2026-12-11, game 2.5,** docs/testing.md "FVa: checks"):
+
+| What | Found |
+|---|---|
+| Where a part sits | Each part's component is bound (`entHardTransformBinding`) to `vehicle_slots`, the `.ent`'s `entSlotComponent`, by a slot name (`door_front_left_a`, `hood_a`, `wheel_back_right`, `Base`, ...). Each slot names a bone of the car's deformation rig (the `.ent`'s `entAnimatedComponent` `deformation_rig`, `v_sport2_quadra_type66_01__basic_01.rig`, 48 bones). Shadows, stickers and widgets bind to their part instead (`door_fl_shadow` to `door_fl_a`) |
+| The meshes | Each part's mesh is in its bone's space (the hood's bounding box starts at its hinge), its own `localTransform` on top (the back wheels' 0.11 m out). The chassis is skinned to the rig, already in the car's space. The right wheels' bones turn half round, so one wheel mesh serves both sides. Positions are FixedPoint (Bits / 2^17) |
+| A look's differences | Per component: the mesh appearance (`special_01`, `urban_01`, ...) and a `chunkMask` hiding submeshes (the body's). The paint is a layered material (`multilayer_vehicle_destruction.mi`, an `.mlsetup` per look, a shared `.mlmask`), so FM's weathering applies; stickers, stripes, decals, glass and lights are their own submeshes |
+| The record's `excludedComponentsGeneric` | On the Type-66 it names every rim, the deathrace bumpers and hood; the car has rims in the game, so it is not what a spawn leaves out. Not applied; kept in the record. **Unverified:** what the game uses it for (likely the paint shop's generic customization) |
+| ArchiveXL | Its wiki says resource patching can patch the game's own `.ent` (appearances, components), `.app` and `.mesh` (appearances) without replacing them, which FVa3 needs. **Unverified on a car in the game** |
+| Time | The Type-66 Jen Rowley: 45 s to open (40 meshes exported, 39 rendered), 25 s for another look (the meshes kept), under a second for a look already drawn. The view 11.5 MB (textures kept once each by their content) |
 
 ### FVb Vehicles, whole (agreed 2026-12-10, after F7a; stages to agree when it starts)
 

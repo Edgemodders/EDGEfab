@@ -18,8 +18,9 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [FVa1: Open a Car](#fva1-open-a-car) | Offline by Claude (REDbridge, the game's Type-66 and Galena, a scratch Desk, EDGEmat's core from npm, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-11 | Part A **pass** (23 checks on the Type-66 Jen Rowley; 14 on the Galena "Gecko"). Part B **not run** (6 VS Code steps, by script or the owner) |
 | [FMd: A game prop in EDGEfab](#fmd-a-game-prop-in-edgefab) | Offline by Claude (REDbridge, the game's air conditioner, a scratch Desk, the MCP server); VS Code steps by script or the owner | FM | 2026-12-11 | Part A **pass** (67 checks, with Add to Project through EDGEmat's main `ee488e4`). Part B **partly run** (EDGEweb by script: run 1 on `d55469d` found six things, fixed; run 2 on `2980df4`, all 7 steps as written; the Looks of steps 5 and 7 wait for the owner, EF9) |
-| [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-10 | **Pass** (17 checks; 18 with `fab_open`) |
+| [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-11 | **Pass** (17 checks; 18 with `fab_open`; 19 with `fab_vehicle`) |
 | [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (29 checks). Part B **pass** (EDGEweb by script: steps 1, 3, 4, 5 on `43d8924`; step 2's button fixed and steps 1 to 3 again on `84c116a`). Part C **not run** (the game, with FMa's, EF8) |
 | [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (35 checks since 2026-12-09, with the warnings for a spot hidden or in a recess). Part B **pass** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look a yes from the owner 2026-12-09; one finding fixed 2026-12-09). Part C **not run** (the game, the owner) |
 | [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (28 checks since 2026-12-09, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 and 5 as expected, again on `eb931a1`; two findings fixed 2026-12-09; step 3's Look waits for the owner's answer). Part C **not run** (the game, the owner) |
@@ -59,6 +60,55 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## FVa1: Open a Car
+
+FVa1, built 2026-12-11 (core `vehicle.ts`; plan.md, "FVa in stages"):
+- **Open a Game Car...** on the Desk finds a car by its name in the game (TweakDB's Vehicle records, their names resolved) and puts it on the Desk as a `<name>.vehicle.asset` item with every look its `.ent` lists.
+- Each look's parts (the `.app` look's mesh components and the `.ent`'s own) are placed in the car's space: up each part's binding to a slot of `vehicle_slots`, its bone in the deformation rig, then its own `localTransform`; or to another part.
+- One look is drawn whole in `view.glb`: each mesh exported once (its most detailed level, kept in `meshes\`), its submeshes as the part's chunk mask shows them, each with its material from the part's mesh appearance, rendered by EDGEmat's core `renderMaterials` (kept once each by their content in `textures\`), else a plain color by kind. Shadow meshes, the far proxy and `fx_cutout` are left out.
+- **Switch Look...** draws another look; meshes and renders already made are kept.
+- The parts are listed by group in plain words (body, glass, wheels, lights, interior, stickers and extras).
+- The game's files are only read. MCP `fab_vehicle` (`find`, `open`, `look`, `describe`); `fab_desk` lists the cars.
+
+**What was read first** (2026-12-11, game 2.5, through REDbridge; the full table is plan.md's "FVa in stages"): the Type-66's record `Vehicle.v_sport2_quadra_type66_player`, its `.ent` (27 looks, `vehicle_slots` with 50 slots, `deformation_rig` and `vehicle_rig`), its `.app` (22 looks, 92 components in `jen_rowley`), the deformation rig (48 bones), the bounding boxes of the door, hood, wheel and body meshes (each in its bone's space), and the body's appearances (the paint a layered material per look). The record's `excludedComponentsGeneric` names every rim, the deathrace bumpers and hood; applying it took the rims off a car that has them in the game, so it is kept in the record and not applied (what the game uses it for is unverified).
+
+### Part A: offline (Claude)
+
+**Steps:**
+1. `npm run build` in `extensions/edgefab` and in `packages/edgefab-mcp`.
+2. From `extensions/edgefab`: `node scripts/vehicle-check.mjs`. `--words "<car>"` tries another car (its second look is shown next), `--look <look>` picks the second look, `--plain` skips the rendering, `--keep` keeps the scratch Desk.
+3. To look at it: render `view.glb` in Blender's background (Workbench, the base color node made active), as for FM's previews.
+
+It needs the game's files, not the game running, and EDGEmat's core from npm (`renderMaterials`). It uses a scratch Desk (`EDGEFAB_DATA`), never the modder's.
+
+**Expected (the Type-66 Jen Rowley):**
+- **Found:** "type 66 jen rowley" finds one car, `Vehicle.v_sport2_quadra_type66_player`, look `quadra_type66__basic_jen_rowley`. Words that are no car find none.
+- **On the Desk:** a `.vehicle.asset` folder with `asset.json` (kind `vehicle`, from the game, license `game`) and `vehicle.json`: 27 looks, the record's shown first.
+- **Placed:** the front left door at its bone (-1.032, -0.796, 0.189), the hood at its bone, the body on `Base` 0.44 m up, the back right wheel turned half round and 0.11 m in from its bone, the door's sticker on the door, no shadow meshes. The record's excluded components marked, none turned off. The body's chunk mask kept, its appearance `special_01`.
+- **The view:** over 10 parts, textures in it, car-sized (1.6 to 2.4 m wide, 1 to 2 m tall, 3.5 to 6 m long).
+- **Another look** (`urban_01`): drawn faster than the first (the meshes kept); a look it hasn't is refused in words.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-11 | main, after the change | **Pass, 23 of 23** after two fixes found on the way. The record's exclusions were applied at first and took the rims off (a Blender render of `urban_01` showed bare tires), so they are no longer applied. The view was 45 MB with each mesh's renders kept apart; kept once each by their content it is 11.5 MB. Opened in 45 s (40 meshes exported and 39 rendered: the roof sticker's mesh exports nothing, said in a note); `urban_01` 25 s after; a look already drawn 0.4 s. Blender renders: the Jen Rowley red with its white door number, hood scoop, push bar and rims; `urban_01` dark blue with black hood and silver stripes. Also on this build: `annotations-check.mjs` (19 checks, 18 tools with `fab_vehicle`); typecheck clean (extension and MCP server) |
+| 2 | 2026-12-11 | the same, `--words galena` | **Pass, 14 of 14** (the Type-66's own checks skipped). 20 cars found; the first, Galena "Gecko" (`Vehicle.v_standard2_thorton_galena_nomad_player`), 20 looks, 65 parts in `player_01`, 57 of 64 drawn with the game's materials (7 plain), 19.1 MB, opened in 51 s; `wraiths_02` 38 s after. The Blender render: the Gecko in its Wraiths livery, green and black, whitewall tires, roof lights, every part in place |
+
+### Part B: in VS Code (by script or the owner)
+
+With a build of main and REDcode (for REDbridge and the 3D view). A scratch `EDGEFAB_DATA` or the modder's own Desk; the game's files are only read.
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | On the Desk's title bar, **Open a Game Car...** (the car icon). Type `type 66` | A list of the game's Type-66 cars by their names in the game ("Type-66 \"Jen Rowley\"", "Type-66 Avenger", "Type-66 \"Javelina\"", ...), each with its look and record; the player's own first |
+| 2 | Pick **Type-66 "Jen Rowley"** | A progress note (reading, exporting, rendering), about a minute. Then "EDGEfab put Type-66 "Jen Rowley" on the Desk: 27 looks, jen rowley shown (39 parts)..." with **Open in 3D** and **Switch Look...** |
+| 3 | **Open in 3D** | The whole car in REDcode's 3D view, red, with its rims, white door number and push bar, every part in its place (doors, hood, trunk, mirrors, wheels, windows, interior) |
+| 4 | Expand it on the Desk | A car icon. Lines: "Look shown: jen rowley" (39 parts, the look it spawns with), "27 looks in the game", Body, Glass, Wheels, Lights, Interior, Stickers and extras, each naming its parts in plain words ("front left door", "hood", "back right tire"), "From the game: Type-66 "Jen Rowley"", and "From the game: for mods of the game only" |
+| 5 | Right-click it | Open in 3D, Switch Look..., Reveal in File Explorer, Delete; none of a prop's commands (Add to Project, Weather a Part, Rename, ...). Inline: the eye and the paint can |
+| 6 | **Switch Look...** (the paint can), pick **urban 01** | The list names each look in words, "shown now" and "the look it spawns with" beside theirs. The 3D tab closes, then opens again on the car in urban 01: dark blue, black hood, silver stripes. The Desk's line says "Look shown: urban 01". Switch Look again to **jen rowley**: back in a second or two |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
 
 ## FMd: A game prop in EDGEfab
 
@@ -148,7 +198,7 @@ Asked by EDGEchat for its Codex version (EDGEfab #12, 2026-12-09). Codex decides
 | Group | Annotations | Tools |
 |---|---|---|
 | Reads | `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false` | `fab_desk`, `fab_library` |
-| Work on this PC (the Desk, a project, the EDGE Library) | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false` | `fab_open` (since FMd), `fab_size`, `fab_fix`, `fab_edit`, `fab_glow`, `fab_weather`, `fab_decal`, `fab_add`, `fab_library_add`, `fab_library_edit`, `fab_refresh`, `fab_rename` |
+| Work on this PC (the Desk, a project, the EDGE Library) | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false` | `fab_open` (since FMd), `fab_vehicle` (since FVa1), `fab_size`, `fab_fix`, `fab_edit`, `fab_glow`, `fab_weather`, `fab_decal`, `fab_add`, `fab_library_add`, `fab_library_edit`, `fab_refresh`, `fab_rename` |
 | Can call an outside service billed to the modder's key | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: true` | `fab_picture` (OpenAI), `fab_make` (Tripo, from words or a picture), `fab_tripo` (Tripo's balance) |
 
 **Steps:**
@@ -162,6 +212,7 @@ Asked by EDGEchat for its Codex version (EDGEfab #12, 2026-12-09). Codex decides
 |---|---|---|---|
 | 1 | 2026-12-10 | main, after the change | **Pass**: 16 tools listed, each with its group's annotations (17 checks). Codex runs 13 without asking and asks before the 3 that can reach a paid service |
 | 2 | 2026-12-10 | main, with FMd's `fab_open` (work on this PC) | **Pass**: 17 tools, 18 checks |
+| 3 | 2026-12-11 | main, with FVa1's `fab_vehicle` (work on this PC) | **Pass**: 18 tools, 19 checks |
 
 ## FMc: Weathering recipes
 

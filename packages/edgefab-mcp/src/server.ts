@@ -26,6 +26,7 @@ import {
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
   findGameMeshes, openGameMesh,
+  describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -414,6 +415,15 @@ server.registerTool(
             })(),
           };
         }),
+        cars: (fs.existsSync(base) ? fs.readdirSync(base).filter((d) => d.endsWith(".vehicle.asset")) : []).flatMap((dir) => {
+          try {
+            const folder = path.join(base, dir);
+            const v = readVehicleItem(folder);
+            return [{ name: dir.slice(0, -".vehicle.asset".length), folder, title: v.title, record: v.record, looks: v.looks.length, shown: v.shown, view: path.join(folder, "source", "raw", dir.slice(0, -".vehicle.asset".length), "view.glb"), more: "fab_vehicle with action 'describe'" }];
+          } catch {
+            return [];
+          }
+        }),
       });
     } catch (e) {
       return failure(e);
@@ -622,7 +632,7 @@ server.registerTool(
     annotations: OnThisPc,
     description:
       "Open in EDGEfab on one of the game's own props (the extension's Open in EDGEfab): a game .mesh goes onto EDGEfab's Desk as a prop, so fab_weather and fab_decal work on it as on a made one. " +
-      "The game's file is only read: a look made on it goes into a project on a copy (Add to Project for a game prop is the next stage, not built yet). " +
+      "The game's file is only read: a look made on it goes into a project on a copy (fab_add). " +
       "action 'find' lists the game's meshes whose path holds the words in `query` (such as 'air conditioner'; world proxies left out, shortest paths first). " +
       "action 'open' takes `mesh`, a game path: its parts are its material entries as its first appearance uses them, named in plain words (body, glass, ...); its decals are left out of the shape. " +
       "A layered part (the game's multilayered material, several surfaces through its own mask) keeps its own layers when weathered: fab_weather without base puts the weathering on top of them. " +
@@ -655,6 +665,77 @@ server.registerTool(
         lods: r.game.lods,
         view: r.prepared.view,
         notes: r.prepared.notes,
+      });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+/** A car on the Desk by its name or folder. */
+function vehicleFolder(car: string): string {
+  const folder = fs.existsSync(car) ? car : path.join(deskDir(), car.endsWith(".vehicle.asset") ? car : `${car}.vehicle.asset`);
+  readVehicleItem(folder); // says so when it isn't one
+  return folder;
+}
+
+server.registerTool(
+  "fab_vehicle",
+  {
+    annotations: OnThisPc,
+    description:
+      "Open a game car in EDGEfab (the extension's Open a Game Car, FVa's first stage): a car goes onto EDGEfab's Desk as a <name>.vehicle.asset item with every look the game has for it, " +
+      "and one look is drawn whole in `view`, a GLB for REDcode's 3D view: each part placed on the car's rig as the game places it, its materials (the paint's layers included) rendered by EDGEmat's core, close to the game's but not exact. " +
+      "The game's files are only read. Changing a look and adding one of the modder's own are FVa's next stages, not built yet. " +
+      "action 'find': the game's cars whose name in the game or record holds the words in `query` (such as 'type 66 jen rowley' or 'quadra'), from TweakDB's Vehicle records; the player's own records first. " +
+      "action 'open': `record` (a Vehicle record from 'find', such as Vehicle.v_sport2_quadra_type66_player) or `ent` (a car's .ent); `look` to show another look first. About 40 seconds the first time. " +
+      "action 'look': `car` (the Desk item's name or folder) and `look` (its .ent name, its name in the .app, or the words after the car's, such as 'urban_01'): draws that look; parts shared with looks already drawn are kept, so a few seconds to 20. " +
+      "action 'describe': `car`, optional `look`: the looks it has and the parts of one, grouped (body, glass, wheels, lights, interior, extras), with each part's component, mesh and mesh appearance. " +
+      "Needs REDbridge (the game's files, not the game running).",
+    inputSchema: {
+      action: z.enum(["find", "open", "look", "describe"]).default("open"),
+      query: z.string().optional().describe("For 'find': the car's name in the game, or words of it."),
+      record: z.string().optional().describe("For 'open': the Vehicle record, such as Vehicle.v_sport2_quadra_type66_player."),
+      ent: z.string().optional().describe("For 'open', instead of record: the car's .ent game path."),
+      car: z.string().optional().describe("For 'look' and 'describe': the car on the Desk, its name or folder."),
+      look: z.string().optional().describe("For 'open', 'look' and 'describe': a look, such as quadra_type66__basic_urban_01 or urban_01."),
+      name: z.string().optional().describe("For 'open': the Desk item's name; default the record's."),
+    },
+  },
+  async ({ action, query, record, ent, car, look, name }) => {
+    try {
+      if (action === "describe") {
+        if (!car) throw new Error("Pass car: the car's name on the Desk (fab_desk lists them).");
+        const folder = vehicleFolder(car);
+        const v = readVehicleItem(folder);
+        const l = look ? findLook(v, look) : findLook(v, v.shown);
+        if (!l) throw new Error(`${v.title} has no look ${look}. Its looks: ${v.looks.map((x) => x.name).join(", ")}.`);
+        return text({
+          car: v.title, record: v.record, ent: v.ent, folder, spawnsWith: v.look, shown: v.shown,
+          looks: v.looks.map((x) => ({ name: x.name, plain: plainLook(x), app: x.app, appLook: x.appLook })),
+          look: l.name,
+          groups: describeLook(v, l.name).groups,
+          parts: l.parts.map((p) => ({ name: p.name, group: p.group, component: p.component, mesh: p.mesh, appearance: p.appearance, ...(p.chunkMask ? { chunkMask: p.chunkMask } : {}), ...(p.excluded ? { excluded: true } : {}) })),
+          ...(v.excluded.length ? { note: `The record's excludedComponentsGeneric names ${v.excluded.join(", ")}: not applied (on the Type-66 it names every rim, which the car has in the game).` } : {}),
+        });
+      }
+      const { call } = await getBridge();
+      if (action === "find") {
+        if (!query) throw new Error("Pass query: the car's name in the game, such as 'type 66 jen rowley'.");
+        const found = await findVehicles(call, query);
+        return text({ count: found.length, cars: found, ...(found.length ? {} : { note: "No car by that name: try fewer words, such as the maker or the model (quadra, type 66)." }) });
+      }
+      if (action === "look") {
+        if (!car || !look) throw new Error("Pass car (the Desk item) and look.");
+        const r = await showLook(vehicleFolder(car), look, { call, log });
+        return text(r);
+      }
+      if (!record && !ent) throw new Error("Pass record (a Vehicle record, from action 'find') or ent (a car's .ent).");
+      const r = await openVehicle({ record, ent, look, name, call, version: __VERSION__, log });
+      return text({
+        car: r.vehicle.title, desk: r.name, folder: r.folder, record: r.vehicle.record, ent: r.vehicle.ent,
+        looks: r.vehicle.looks.map((x) => x.name), shown: r.look, parts: r.parts, rendered: r.rendered, view: r.view,
+        groups: describeLook(r.vehicle, r.look).groups, notes: r.notes,
       });
     } catch (e) {
       return failure(e);
