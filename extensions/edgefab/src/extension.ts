@@ -12,7 +12,7 @@ import {
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
   removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets, gameDecals, placeDecal, removeDecal, DecalSides,
   allRecipes, describeWeathering, libraryRecipes, markRecipe, readWeather, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
-  findGameMeshes, openGameMesh, isGameItem,
+  findGameMeshes, openGameMesh, isGameItem, readGame,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -336,15 +336,21 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
   // A recipe's own surface comes first; else the one this part had last time.
   const was = recipe?.base ?? entry.looks?.flatMap((l) => Object.entries(l.parts)).find(([m]) => m === part.part || m.endsWith(`_${part.part}`))?.[1].base;
   const wasWords = recipe?.base ? "the recipe's" : "as last time";
+  // A game prop's layered part (FMd) keeps its own game surfaces under the weathering, unless a base is picked.
+  const gamePart = readGame(path.join(entry.folder, "source", "raw", entry.name))?.parts.find((x) => x.name === part.part || x.material === part.part);
+  const layered = gamePart?.kind === "layered";
   const bases = [
+    ...(layered ? [{ label: "Keep its own game surfaces", description: `${gamePart!.layers ? `its ${gamePart!.layers} layers` : "its layers"} as the game has them, the weathering on top`, surface: undefined as string | undefined }] : []),
     ...WeatherBases.map((b) => ({ label: b.label, description: b.surface === was ? wasWords : "", surface: b.surface as string | undefined })),
     ...(was && !WeatherBases.some((b) => b.surface === was) ? [{ label: was.split("\\").pop()!.replace(/\.mltemplate$/, ""), description: wasWords, surface: was as string | undefined }] : []),
-    { label: "The game surface it has in my project", description: "given in EDGEmat (Use a Game Surface)", surface: undefined },
+    ...(gamePart ? [] : [{ label: "The game surface it has in my project", description: "given in EDGEmat (Use a Game Surface)", surface: undefined }]),
   ];
-  // The one to keep goes first, so Enter takes it.
-  bases.sort((a, b) => Number(b.surface !== undefined && b.surface === was) - Number(a.surface !== undefined && a.surface === was));
+  // The one to keep goes first, so Enter takes it (for a layered game part, its own surfaces).
+  if (!layered) bases.sort((a, b) => Number(b.surface !== undefined && b.surface === was) - Number(a.surface !== undefined && a.surface === was));
   const base = await vscode.window.showQuickPick(bases, {
-    title: `EDGEfab: what is ${part.label} under the weathering? In this look its painted texture gives way to a game surface; its original look keeps the paint.`,
+    title: layered
+      ? `EDGEfab: what is ${part.label} under the weathering? It wears the game's own surfaces; keep them, or put one surface under the weathering instead.`
+      : `EDGEfab: what is ${part.label} under the weathering? In this look its painted texture gives way to a game surface; its original look keeps the paint.`,
     ignoreFocusOut: true,
   });
   if (!base) return;
@@ -856,13 +862,13 @@ const collisionSetting = () => vscode.workspace.getConfiguration("edgefab").get<
 
 /** EDGEmat's layerPart (its API, 0.4 and later) for weathered looks, or undefined without it. */
 async function edgematLayers(projectDir: string): Promise<LayerPartCall | undefined> {
-  const ext = vscode.extensions.getExtension<{ layerPart?: (req: Record<string, unknown>) => Promise<{ written?: string[]; notes?: string[] }> }>(EdgematId);
+  const ext = vscode.extensions.getExtension<{ layerPart?: (req: Record<string, unknown>) => Promise<{ written?: string[]; notes?: string[]; kept?: number }> }>(EdgematId);
   if (!ext) return undefined;
   const api = await ext.activate().then((a) => a, () => undefined);
   if (typeof api?.layerPart !== "function") return undefined;
   return async (ask) => {
     const r = await api.layerPart!({ project: projectDir, ...ask });
-    return { written: r.written, notes: r.notes };
+    return { written: r.written, notes: r.notes, kept: r.kept };
   };
 }
 
@@ -885,8 +891,11 @@ async function addItemToProject(folder: string, title: string, startOver = false
     const how = collision === "physical" ? "solid (a physical mesh with a box)" : collision === "box" ? "solid (a box collider)" : "with no collision";
     // Adding it again: what was kept, in plain words, and a way to start over.
     const propName = path.win32.basename(result.mesh, ".mesh");
-    // A part's name is its material's, without the prop's name in front.
-    const partName = (material: string) => (material.startsWith(`${propName}_`) ? material.slice(propName.length + 1) : material);
+    // A part's name: the item's own (a game prop's materials are the game's entries), else its material's without the prop's name.
+    const ownParts = listDesk().find((e) => e.folder === folder)?.prepared?.parts ?? [];
+    const partName = (material: string) => ownParts.find((x) => x.material === material)?.name ?? (material.startsWith(`${propName}_`) ? material.slice(propName.length + 1) : material);
+    // A game prop (FMd): say it is a copy, and that its decals stay on the Desk for now.
+    const gameWords = result.notes.filter((n) => /^A copy of the game's|stay on the Desk for now/.test(n)).map((n) => ` ${n}`).join("");
     const keptWords = result.kept.length ? ` ${result.kept.length === result.materials.length ? "Its materials are unchanged, so they were kept" : `${result.kept.length} of its ${result.materials.length} materials are unchanged and were kept`}.` : "";
     const swappedWords = result.swapped.length ? ` ${result.swapped.map((s) => partName(s.material)).join(", ")} ${result.swapped.length > 1 ? "keep the materials" : "keeps the material"} you gave ${result.swapped.length > 1 ? "them" : "it"}.` : "";
     // Weathered looks: each its own entity to place; a part left unweathered says why (in the log too).
@@ -903,7 +912,7 @@ async function addItemToProject(folder: string, title: string, startOver = false
     const reveal = revealLabel();
     const actions = [...(hasEdgemat() && !thenEdgemat ? ["Open in EDGEmat"] : []), ...(packAndPlay() ? ["Pack and Play"] : []), reveal, ...again];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${lookWords}`,
+      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${lookWords}${gameWords}`,
       ...actions,
     );
     if (pick === "Start Over...") {

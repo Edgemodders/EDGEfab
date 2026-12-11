@@ -6,7 +6,7 @@ import type { LayerPartCall } from "./addToProject";
 
 /** The parts of edgemat-core this needs; all from 0.4.0 on. */
 interface EdgematLayers {
-  layerPart?: (bridge: unknown, lib: unknown, archive: string, req: Record<string, unknown>) => Promise<{ written?: string[]; notes?: string[] }>;
+  layerPart?: (bridge: unknown, lib: unknown, archive: string, req: Record<string, unknown>) => Promise<{ written?: string[]; notes?: string[]; kept?: number }>;
   loadLibrary?: (dir: string) => unknown;
   buildLibrary?: (bridge: unknown, dir: string) => Promise<unknown>;
   defaultCacheDir?: () => string;
@@ -27,6 +27,6 @@ export function layerPartFrom(edgemat: unknown, bridge: unknown, archive: string
     lib ??= m.loadLibrary!(dir) ?? (m.buildLibrary ? await m.buildLibrary(bridge, dir) : undefined);
     if (!lib) throw new Error("EDGEmat's Game Materials library isn't built yet: open EDGEmat once.");
     const r = await m.layerPart!(bridge, lib, archive, { ...ask });
-    return { written: r.written, notes: r.notes };
+    return { written: r.written, notes: r.notes, kept: r.kept };
   };
 }

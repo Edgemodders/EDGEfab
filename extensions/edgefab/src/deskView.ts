@@ -97,7 +97,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       if (p.parts?.length) {
         lines.push({
           kind: "line",
-          label: `${p.parts.length} parts, a material each`,
+          label: p.parts.length === 1 ? "1 part" : `${p.parts.length} parts, a material each`,
           detail: p.parts.map((x) => x.name).join(", "),
           icon: "symbol-structure",
           tooltip: p.parts.map((x) => `${x.name}: ${x.material}, ${x.pieces} piece${x.pieces > 1 ? "s" : ""}, ${Math.round(x.share * 100)}% of its surface`).join("\n"),
@@ -115,7 +115,8 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       }
       for (const look of entry.looks ?? []) {
         const raw = path.join(entry.folder, "source", "raw", entry.name);
-        const partName = (m: string) => (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
+        // By the part's own name (a game prop's materials are the game's entries, which don't start with its name).
+        const partName = (m: string) => p.parts?.find((x) => x.material === m)?.name ?? (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
         const parts = Object.entries(look.parts).map(([m, x]) => `${partName(m)}: ${x.recipe ? `${x.recipe} (${x.layers.map((l) => l.label.toLowerCase()).join(", ")})` : x.layers.map((l) => l.label.toLowerCase()).join(", ")}`);
         const decals = (look.decals ?? []).map((d) => `${d.title} on ${partName(d.part)} (${d.side})`);
         const what = [...(parts.length ? ["weathered"] : []), ...(decals.length ? [`${decals.length} decal${decals.length === 1 ? "" : "s"}`] : [])].join(", ");

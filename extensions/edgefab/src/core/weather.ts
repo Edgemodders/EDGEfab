@@ -954,8 +954,16 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
   const gamePart = readGame(raw)?.parts.find((p) => p.material === part.material);
   if (gamePart?.kind === "decal") throw new WeatherError(`${part.name} is a decal: weather the part it lies on.`);
   const own = !req.base && gamePart?.kind === "layered" && gamePart.masks?.length ? gamePart.masks : undefined;
-  if (own) own.forEach((m, i) => fs.copyFileSync(path.join(raw, m), path.join(folder, layerFile(i))));
-  else {
+  if (own) {
+    // At the weathering's size: REDbridge's .mlmask import keeps every layer only when they share one size (a 128²
+    // game mask beside 512² ones came back 64² and wrong; testing.md, "FMd: A game prop in EDGEfab"). Scaled smoothly,
+    // as the game samples them.
+    const size = req.size ?? DefaultMaskSize;
+    own.forEach((m, i) => {
+      const p = decode(fs.readFileSync(path.join(raw, m)), "image/png");
+      fs.writeFileSync(path.join(folder, layerFile(i)), encodePng(p.width === size && p.height === size ? p : upscale(p, size)));
+    });
+  } else {
     // Layer 0, the base, reads no mask: the game's own masks keep it at 4×4.
     const base = new Uint8Array(4 * 4 * 4).fill(255);
     fs.writeFileSync(path.join(folder, layerFile(0)), encodePng({ width: 4, height: 4, data: base }));
@@ -990,6 +998,26 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     `The game material for this look comes from EDGEmat (its layers through these masks, EDGEmat 0.4 or later): Add to Project carries the look into the project, with its own entity to place. Open in 3D shows a preview: the part's own colors tinted where each layer goes; the game shows the surfaces.`,
   );
   return { look: entry, part, folder, masklist, notes };
+}
+
+/** A mask scaled to size² the way the game samples it: bilinear, texel centres aligned, edges clamped. */
+function upscale(p: Pixels, size: number): Pixels {
+  const out = new Uint8Array(size * size * 4);
+  const at = (x: number, y: number, c: number) => p.data[(Math.min(p.height - 1, Math.max(0, y)) * p.width + Math.min(p.width - 1, Math.max(0, x))) * 4 + c];
+  for (let y = 0; y < size; y++) {
+    const fy = ((y + 0.5) * p.height) / size - 0.5;
+    const y0 = Math.floor(fy), ty = fy - y0;
+    for (let x = 0; x < size; x++) {
+      const fx = ((x + 0.5) * p.width) / size - 0.5;
+      const x0 = Math.floor(fx), tx = fx - x0;
+      for (let c = 0; c < 4; c++) {
+        const top = at(x0, y0, c) * (1 - tx) + at(x0 + 1, y0, c) * tx;
+        const bottom = at(x0, y0 + 1, c) * (1 - tx) + at(x0 + 1, y0 + 1, c) * tx;
+        out[(y * size + x) * 4 + c] = Math.round(top * (1 - ty) + bottom * ty);
+      }
+    }
+  }
+  return { width: size, height: size, data: out };
 }
 
 function describeWhere(w: WeatherWhere): string {

@@ -58,8 +58,8 @@ const rawOf = (item: string) => path.join(item, "source", "raw", path.basename(i
 export function notForGameProps(item: string, what: "add" | "library" | "fix" | "edit" | "size" | "glow"): void {
   if (!isGameItem(rawOf(item))) return;
   const why = {
-    add: "Add to Project for a game prop comes in FMd's next stage: a copy of the game's mesh with your looks as new appearances. Until then its looks stay on the Desk.",
-    library: "Add to Library for a game prop comes after Add to Project for it.",
+    add: "Add to Project takes it as a copy of the game's mesh with your looks as new appearances.",
+    library: "Add to Library for a game prop comes later: Add to Project takes it now.",
     fix: "Fix Mesh is for made models: a game prop's shape is the game's.",
     edit: "Edit in Blender is for made models: a game prop's shape is the game's.",
     size: "A game prop keeps the game's size.",

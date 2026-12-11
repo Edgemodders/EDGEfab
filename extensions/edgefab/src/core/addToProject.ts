@@ -9,7 +9,8 @@
 // Every REDbridge call goes through one call function (docs/tools-together.md, rule 4), so the extension
 // passes REDcode's bridge and the MCP server its own.
 
-import { notForGameProps } from "./gameRecord";
+import { isGameItem } from "./gameRecord";
+import { addGameProp } from "./gameAdd";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -87,9 +88,13 @@ export interface LayerPartAsk {
   layers: { surface: string }[];
   /** The .mlmask's game path. */
   mask: string;
+  /** A game prop's layered part (FMd): its own setup kept whole, `layers` on top; the mask holds its own masks first
+   *  (EDGEmat #25). Never with `base`. */
+  keep?: boolean;
 }
 
-export type LayerPartCall = (ask: LayerPartAsk) => Promise<{ notes?: string[]; written?: string[] }>;
+/** kept: with `keep`, how many of the part's own layers EDGEmat kept (EDGEmat #25), to check the mask lines up. */
+export type LayerPartCall = (ask: LayerPartAsk) => Promise<{ notes?: string[]; written?: string[]; kept?: number }>;
 
 /** A weathered look carried into the project. */
 export interface AddedLook {
@@ -160,12 +165,12 @@ const worldTransform0 = () => ({ $type: "WorldTransform", Orientation: q0(), Pos
 const value = (v: Json) => (v && typeof v === "object" && "$value" in v ? v.$value : v);
 
 /** A box around the mesh: its centre and half sizes, in the game's axes (Z up). */
-interface Box {
+export interface Box {
   center: [number, number, number];
   half: [number, number, number];
 }
 
-function boxOf(root: Json): Box {
+export function boxOf(root: Json): Box {
   const b = root.boundingBox;
   if (!b?.Min || !b?.Max) throw new AddError("The imported mesh has no bounding box.");
   const lo = [b.Min.X, b.Min.Y, b.Min.Z], hi = [b.Max.X, b.Max.Y, b.Max.Z];
@@ -447,13 +452,14 @@ export function deskItem(nameOrFolder: string, desk = deskDir()): string {
   return folder;
 }
 
-const toGame = (...parts: string[]) => parts.join("\\");
-const onDisk = (root: string, gamePath: string) => path.join(root, ...gamePath.split("\\"));
+export const toGame = (...parts: string[]) => parts.join("\\");
+export const onDisk = (root: string, gamePath: string) => path.join(root, ...gamePath.split("\\"));
 
 export async function addToProject(req: AddRequest): Promise<AddResult> {
   const log = req.log ?? (() => undefined);
   const collision = req.collision ?? DefaultCollision;
-  notForGameProps(req.item, "add");
+  // A game prop (FMd) goes in as a copy of the game's mesh with its looks as new appearances.
+  if (isGameItem(path.join(req.item, "source", "raw", path.basename(req.item).replace(/\.prop\.asset$/, "")))) return addGameProp(req);
   const { name: itemName, asset, prepared, raw: itemRaw } = readItem(req.item);
   const name = slug(req.name ?? itemName, "prop");
   const mod = slug(req.mod ?? req.project.name, "mod");

@@ -435,17 +435,17 @@
         },
         {
           "command": "edgefab.addToProject",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/",
           "group": "inline"
         },
         {
           "command": "edgefab.addToProject",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/",
           "group": "1@0"
         },
         {
           "command": "edgefab.openInEdgemat",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/ && edgefab.hasEdgemat && !(viewItem =~ /\\.game/)",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && edgefab.hasEdgemat",
           "group": "inline"
         },
         {
@@ -490,7 +490,7 @@
         },
         {
           "command": "edgefab.openInEdgemat",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/",
           "group": "1@1"
         },
         {

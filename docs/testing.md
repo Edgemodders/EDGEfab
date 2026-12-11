@@ -18,7 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FMd: A game prop in EDGEfab](#fmd-a-game-prop-in-edgefab) | Offline by Claude (REDbridge, the game's air conditioner, a scratch Desk, the MCP server); VS Code steps by script or the owner | FM | 2026-12-10 | Part A **pass** (42 checks). Part B **not run** (6 VS Code steps, by script; step 5's Look) |
+| [FMd: A game prop in EDGEfab](#fmd-a-game-prop-in-edgefab) | Offline by Claude (REDbridge, the game's air conditioner, a scratch Desk, the MCP server); VS Code steps by script or the owner | FM | 2026-12-11 | Part A **pass** (67 checks, with Add to Project through EDGEmat's main `ee488e4`). Part B **partly run** (EDGEweb by script on `d55469d`: steps 2 to 4 as expected; 1, 5 and 6 differed, fixed 2026-12-11; those and the new step 7 to run again; steps 5 and 7 end in Looks) |
 | [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-10 | **Pass** (17 checks; 18 with `fab_open`) |
 | [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (29 checks). Part B **pass** (EDGEweb by script: steps 1, 3, 4, 5 on `43d8924`; step 2's button fixed and steps 1 to 3 again on `84c116a`). Part C **not run** (the game, with FMa's, EF8) |
 | [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (35 checks since 2026-12-09, with the warnings for a spot hidden or in a recess). Part B **pass** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look a yes from the owner 2026-12-09; one finding fixed 2026-12-09). Part C **not run** (the game, the owner) |
@@ -62,28 +62,64 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 ## FMd: A game prop in EDGEfab
 
-FMd's first two steps, built 2026-12-10 (core `gameProp.ts`, `gameRecord.ts`; plan.md, "FM in stages"): **Open in EDGEfab** puts one of the game's own props on the Desk, and **Weather a Part** works on it. A layered part (most game props' bodies) keeps its own layers, with the weathering on top. The game's file is only read. Into the project (a copy of the mesh with each look as a new appearance) is the next step; it needs EDGEmat #25 for layered parts.
+FMd, built 2026-12-10 and 11 (core `gameProp.ts`, `gameRecord.ts`, `gameAdd.ts`; plan.md, "FM in stages"):
+- **Open in EDGEfab** puts one of the game's own props on the Desk.
+- **Weather a Part** works on it. A layered part (most game props' bodies) keeps its own layers, with the weathering on top.
+- **Add to Project** puts a copy of the game's mesh into the project, at the prop's own path. The game's appearances are kept and each look becomes a new one. Layered parts go through EDGEmat's `layerPart` with `keep` (EDGEmat #25, on EDGEmat's main `ee488e4`, in edgemat-core 0.4.0).
+- The game's file is only read.
+- Decals placed on a game prop stay on the Desk for now.
+
+**Found 2026-12-11, REDbridge's `.mlmask` import with layers of different sizes:**
+- The air conditioner's own 4 masks (64², 64², 128², 64²) with one 512² layer added: the 128² layer came back 64², and wrong (a difference of 255).
+- With every layer at one size (128² or 512²), each came back at its size.
+- The format is compressed: the game's own masks alone, round tripped, differ by up to 13/255 at their sizes and 19 at 512².
+- So Weather a Part scales a game part's own masks to the weathering's 512², bilinear with texel centres aligned, as the game samples a mask.
+- Script: the session's scratchpad `fmd/masksize.mjs`, not kept.
 
 **What was read first** (2026-12-10, game 2.5, through REDbridge): `base\environment\decoration\electronics\appliances\rich_airconditioner\rich_airconditioner_a.mesh`. Its 5 material entries: the body `rich_airconditioner_a_material_masksset` on `multilayered.mt`, whose setup has 4 layers (`plastic_pattern_smooth_01_30`, `polyester_knit_metallic_01_30`, `steel_dented_annodised_01_100`, `dust_light_01_50`) and whose `.mlmask` exports as 4 PNGs (64², 64², 128², 64²); and 4 decals (`mesh_decal.mt` and decal normals), 3 of them in the `default` appearance and 1 in `device`. It has 3 levels of detail (submeshes `submesh_00_LOD_1` to `submesh_08_LOD_4`). WolvenKit's export with materials off names every material `Default`, so each submesh's entry is read from `chunkMaterials`. UV0 covers the body once, 0 to 1. The mesh carries its own collision, a box in `parameters` (`physicsData`).
 
 ### Part A: offline (Claude)
 
-**Steps:** `npm run build`, then `npm run build` in `packages/edgefab-mcp`, then `node scripts/gameprop-check.mjs` (from `extensions/edgefab`). It needs the game's files, not the game running. It uses a scratch Desk (`EDGEFAB_DATA`), never the modder's. `--mesh <game path>` and `--part <name>` try another prop.
+**Steps:**
+1. `npm run build`.
+2. `npm run build` in `packages/edgefab-mcp`.
+3. To check Add to Project too, bundle EDGEmat's core from its checkout into a scratch folder (a one-file esbuild of `extensions/edgemat/src/core/index.ts`; edgemat-core 0.4.0 once it is on npm).
+4. From `extensions/edgefab`: `node scripts/gameprop-check.mjs [--edgemat <the bundle>]`.
+
+It needs the game's files, not the game running. It uses a scratch Desk (`EDGEFAB_DATA`), never the modder's. `--mesh <game path>` and `--part <name>` try another prop.
 
 **Expected:**
-- The item on the Desk with `asset.json` (from the game, license `game`) and `game.json`: 2 appearances, levels 1, 2 and 4.
-- One part, `body`: layered, 4 layers, its 4 own masks beside it. The 3 decals of the default look are left out of the shape.
-- The model's only material is the body's entry, and it keeps UV0. About 0.55 m tall and 1.84 m wide.
-- Weathered with Rusty edges and Dust: the look has `own: 4`, and the `.masklist` has 6 lines (the 4 own masks copied byte for byte, then the 2 weathering masks). Each kind covers between 1% and 90% of the body. A preview is drawn.
-- With a base (steel): no own layers, 2 lines.
-- Each of these refused in plain words, "is from the game": a decal as a part, a mesh that isn't there (nothing left on the Desk), Set Size, Add to Project, Fix Mesh.
-- "air conditioner" finds the mesh among 33, with no world proxies.
-- Rename: the model file and the looks' appearances take the new name; the parts keep the game's entry names; weathering works after.
-- Through the MCP server: `fab_open` `find` and `open`.
+- **On the Desk:**
+  - The item with `asset.json` (from the game, license `game`) and `game.json`: 2 appearances, levels 1, 2 and 4.
+  - One part, `body`: layered, 4 layers, its 4 own masks beside it. The 3 decals of the default look are left out of the shape.
+  - The model's only material is the body's entry, and it keeps UV0. About 0.55 m tall and 1.84 m wide.
+  - No vertex colors in either model.
+- **Weathered** with Rusty edges and Dust:
+  - The look has `own: 4`, and the `.masklist` has 6 lines: the 4 own masks first, then the 2 weathering masks, every layer 512².
+  - The own masks are scaled as the game samples them: within 1/255 of a centre-aligned bilinear scale.
+  - Each kind covers between 1% and 90% of the body, and a preview is drawn.
+- **With a base** (steel): no own layers, 2 lines.
+- **Refused in plain words** ("is from the game"): Set Size, Fix Mesh, Add to Library. A decal as a part and a mesh that isn't there are refused too, and nothing is left on the Desk.
+- **Found by words:** "air conditioner" finds the mesh, with no world proxies (`sectors`, `_mproxy`, `_proxyhelper`).
+- **Other cases:**
+  - `rich_airconditioner_b`, whose body entry names variant a, has its part called `body`.
+  - A mesh read from a project's copy records the file and says so.
+- **Rename:** the model file and the looks' appearances take the new name; the parts keep the game's entry names; weathering works after.
+- **With `--edgemat`, Add to Project:**
+  - Without layerPart, the prop goes in and each look says why it stays out.
+  - With it, every look's body is layered. The mesh copy is at `<mod>\props\<name>\<name>.mesh`.
+  - Its appearances are the game's `default` and `device` plus one per look, with `default`'s chunks as the game's.
+  - `rusty` has the game's 4 surfaces as they are, then 2; `dusty` has 4 then 1; `grimy` (a base) has steel then grime.
+  - The look's `.mlmask` exports back as 6 layers of 512², within 32/255 of what was written (the format's compression).
+  - There is an entity per look. The record names the game's mesh, and the game's own path isn't in the project.
+  - A second add replaces it, with no appearance doubled.
+  - The Project view lists it.
+- **Through the MCP server:** `fab_open` `find` and `open`.
 
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1 | 2026-12-10 | main, after the change | **Pass, 42 of 42.** Opened in 2.0 s, weathered in 8.7 s. Rusty edges covered 30% of the body, Dust on top 22%. The first run failed 1, which was the check's own expectation: the default look uses 3 of the mesh's 4 decals. Also on this build: `weather-check.mjs` (30), `recipe-check.mjs` (29), `rename-check.mjs` on a copy of `vending_small` (the original unchanged), `annotations-check.mjs` (18, with `fab_open`); typecheck clean (extension and MCP server) |
+| 2 | 2026-12-11 | main, with Add to Project and part B's fixes; EDGEmat's core bundled from its main `ee488e4` | **Pass, 67 of 67.** Add to Project took 1.6 s with the three looks. It first found the mask sizes (above): a 128² own mask came back 64², fixed by scaling to 512². Part B run 1's findings, fixed: the vertex colors (all 0) left out, so the preview isn't black; `proxy` paths left out of the search; the variant's part named `body`; a project's copy recorded. A Blender render of the `rusty` preview shows dust on the top faces and rust on the edges, running down the front |
 
 ### Part B: in VS Code (by script or the owner)
 
@@ -91,16 +127,17 @@ With a build of main and REDcode (for REDbridge and the 3D view). Use a scratch 
 
 | Step | Do | Expected |
 |---|---|---|
-| 1 | On the Desk's title bar, **Open a Game Prop...** (the search icon). Type `air conditioner` | A list of game meshes (about 33), names first, folders beside them. No `sectors` or `proxy` paths |
-| 2 | Pick `rich_airconditioner_a` | "EDGEfab put rich_airconditioner_a on the Desk, from the game: 1 part to weather (body), 0.55 m tall..." with **Weather a Part...** and **Open in 3D**. On the Desk: its notes (from the game; 3 decals left out; body layered, 4 game surfaces) and "From the game: for mods of the game only" |
-| 3 | **Open in 3D** | The air conditioner in REDcode's 3D view, plain-colored, without decals |
-| 4 | Right-click it on the Desk | No Add to Project, Add to Library, Set Size, Fix Mesh, Edit in Blender, Make the Painted Lights Glow or Open in EDGEmat. Weather a Part..., Put a Decal On..., Rename, Delete are there |
-| 5 | **Weather a Part...** on it: Rusty edges and Dust on top, look `rusty`, no base | The look on the Desk; its note says the body keeps its own 4 game layers. **Look:** the preview (the look's line, in 3D): rust tint on the edges, dust on the top faces |
-| 6 | In a project's Explorer, right-click a `.mesh` under `source\archive` (add a game mesh to the project first from REDcode's Game Assets view) and pick **Open in EDGEfab** | The same as step 2, for that mesh, read from the project's copy |
+| 1 | On the Desk's title bar, **Open a Game Prop...** (the search icon). Type `air conditioner` | A list of game meshes, names first, folders beside them. No `sectors` or `proxy` paths (typing `proxy` in the list finds nothing) |
+| 2 | Pick `rich_airconditioner_a` | "EDGEfab put rich_airconditioner_a on the Desk, from the game: 1 part to weather (body), 0.55 m tall..." with **Weather a Part...** and **Open in 3D**. On the Desk: "1 part", its notes (from the game; 3 decals left out; body layered, 4 game surfaces) and "From the game: for mods of the game only" |
+| 3 | **Open in 3D** | The air conditioner in REDcode's 3D view, plain-colored (not black), without decals |
+| 4 | Right-click it on the Desk | Add to Project and Open in EDGEmat are there; Add to Library, Set Size, Fix Mesh, Edit in Blender and Make the Painted Lights Glow aren't. Weather a Part..., Put a Decal On..., Rename, Delete are there |
+| 5 | **Weather a Part...** on it: Pick the kinds..., Rusty edges and Dust on top, Medium, then the first choice, **Keep its own game surfaces**, look `rusty` | The look on the Desk, its line naming `body` (not `material_masksset`); the message says the body keeps its own 4 game layers. **Look:** the preview (the look's line, in 3D): rust tint on the edges and running down the front, dust on the top faces |
+| 6 | In a project's Explorer, right-click a `.mesh` under `source\archive` (add a game mesh to the project first from REDcode's Game Assets view) and pick **Open in EDGEfab** | The same as step 2, for that mesh; its first note says it was read from the project's copy. On `rich_airconditioner_b` the part is called `body` |
+| 7 | With EDGEmat built from its main (`ee488e4` or later), **Add to Project** on `rich_airconditioner_a` into a scratch project | "EDGEfab added rich_airconditioner_a to ..., solid...", "The look rusty is rich_airconditioner_a_rusty.ent", and "A copy of the game's rich_airconditioner_a.mesh: the game's own file stays as it is...". In REDcode's Explorer: `<mod>\props\rich_airconditioner_a\` with the mesh, both entities, `materials\` and `weathering\rusty\`. **Look:** the mesh in REDcode's 3D view, appearance `rich_airconditioner_a_rusty` beside `default` (EDGEmat draws layers approximately) |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
-| | | | Not run |
+| 1 | 2026-12-10 | `dist/edgefab-0.2.1-d55469d.vsix`, REDcode main `4ffac3e`, scratch data (EDGEweb by script) | Steps 2 to 4 as expected; 1, 5 and 6 differed. **1:** 33 meshes, but `proxy` gave 2 (`..._mproxy` in `_proxyhelper` folders). **2:** "1 parts" on the Desk. **5:** the base list had no "no base": "The game surface it has in my project" was taken; the look's line said `material_masksset`, not `body`; the preview was near black at Light 1× and even dark grey at 2.5×, with no rust or dust to see (the game's vertex colors, all 0, multiplied in). **6:** on `rich_airconditioner_b` the part was named `rich_airconditioner_a`; nothing said it was read from the project's copy. All fixed 2026-12-11 (Run 2 of part A), steps 1, 2, 5 and 6 to run again, with 7 new |
 
 ## MCP tool annotations (EDGEfab #12)
 
@@ -241,6 +278,15 @@ On `edgefab-0.2.1-eb931a1.vsix` (installed files equal to it), REDcode main `ea6
 **Fixed 2026-12-09:** with EDGEmat not installed or switched off, the Desk's and the Project view's inline Open in EDGEmat button still showed; it now shows only with EDGEmat (context key `edgefab.hasEdgemat`); the menu's entry stays and offers Find EDGEmat. **Seen fixed in VS Code 2026-12-09** (EDGEweb by script on `c48e36b`): with EDGEmat on, the inline buttons Add to Project, Open in 3D, Open in EDGEmat; off, the first two only; the menu lists Open in EDGEmat both ways (its Find EDGEmat not pressed, so not confirmed).
 
 **Finding from EDGEweb's mesh decal run, 2026-12-09** (a copy of this run's project, REDcode `4ffac3e`, EDGEmat `fad6c3e`): both decal materials arrive; the Dope decal draws well, but the arasaka logo (front, lower middle, small) wasn't seen on the front. Its patch is there and on the part: the front part is a frame round an open recess, and that spot is the recess's back wall, **30 cm behind the machine's front** (patch at z −0.18 to −0.15, the front face at −0.46), with nothing in front of it, so in the pictures it is small and in shadow. Measured on a scratch copy: Middle 16 cm back, Upper and Lower middle 30 cm, the frame's edges 1 to 3 cm. **Built 2026-12-09:** placing now warns, and still places, when another part sits in front of the spot seen from that side (`hidden`: that part and how far in front, named by re-reading each part) or the spot is over 5 cm back from the part's frontmost point (`setBack`, "in a recess: in the game it may sit in shadow"); the Desk's message is then a warning, `fab_decal` answers `hiddenBehind` and `setBack`. `decal-check.mjs --edgemat` 35 checks (four new: the body's front neither hidden nor set back; the body's top under the box on top hidden behind topbox, 25 cm; beside the box, nothing; both taken off). Not yet: decal spots at a side's edges in the Desk's list (the MCP's `at` takes any). `decal-check.mjs --edgemat` passed again (33) with the fixes below.
+
+**The warning and the logo seen in VS Code, 2026-12-10** (EDGEweb by script on `dist/edgefab-0.2.1-c0f7efc.vsix`, EDGEmat `fad6c3e`, REDcode main `4ffac3e`, a copy of FabB4):
+
+- **The recess warning: as expected.** Put a Decal On, electronics arasaka logo 01 gold, Front, Lower middle, Small, in the look `harbour`. The message, exactly: "EDGEfab put electronics arasaka logo 01 gold on Neon vending Box2's front, 15 × 15 cm, in the look harbour. That spot is 30 cm back from the front of front, in a recess, so in the game it may sit in shadow: Remove Weathering takes it off; try another spot, or a bigger size." It had an Open in 3D button.
+- **The logo in the recess, seen in REDcode's 3D view** of the project's mesh, look `neon_vending_box2_weathered`:
+  - The logo is on the back wall behind the cans, between the two lowest shelves, at about 1 m.
+  - From straight in front the cans and a shelf hide most of it; only its top arc shows. With the `front` submesh hidden, it shows whole.
+  - It is drawn white or pale grey, not gold. The game colors that decal by its gradient, and the view's "EDGEmat: approximate" note covers it: REDcode's view draws it through EDGEmat, not EDGEfab.
+  - **The Look goes to the owner** with the pictures: "Is the Arasaka logo on the recess's back wall, behind the cans, upright and whole once the front is hidden? (Its white is the 3D view's approximation: the game colors it gold.)"
 
 ## FMa: a weathered look into the project
 

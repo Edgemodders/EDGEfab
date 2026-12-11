@@ -50,7 +50,7 @@ export interface AssetRecord {
     /** `blender`: the version that turned a .blend, .fbx or .obj into the GLB. */
     | { file: string; blender?: string }
     /** A game mesh opened in EDGEfab (FMd, core gameProp.ts): its game path. */
-    | { game: { mesh: string } }
+    | { game: { mesh: string; file?: string } }
     | { picture: { words: string; model: string; take: number } }
     | {
         tripo: {

@@ -55,17 +55,21 @@ function entriesOf(root: Json): { name: string; base: string; values: Record<str
 
 const DecalBase = /decal/i;
 
-/** A part's name in plain words, from its entry: the mesh's own name and words like masksset dropped. */
+/**
+ * A part's name in plain words, from its entry: the words of the mesh's own name, single letters (variants a, b, ...)
+ * and words like masksset dropped, so rich_airconditioner_b's entry rich_airconditioner_a_material_masksset is "body".
+ */
 function plainName(entry: string, mesh: string, kind: GamePart["kind"]): string {
-  const stem = path.basename(mesh, ".mesh").toLowerCase();
-  let s = entry.toLowerCase();
-  if (s.startsWith(stem)) s = s.slice(stem.length);
-  const words = s.split(/[_\s]+/).filter((w) => w && !/^(ml|mi|m|material|materials|masksset|maskset|mask|mat|mt|\d+)$/.test(w));
+  const stem = new Set(path.basename(mesh, ".mesh").toLowerCase().split(/[_\s]+/));
+  const words = entry
+    .toLowerCase()
+    .split(/[_\s]+/)
+    .filter((w) => w && !stem.has(w) && w.length > 1 && !/^(ml|mi|material|materials|masksset|maskset|mask|mat|mt|\d+)$/.test(w));
   return words.join("_") || (kind === "decal" ? "decal" : "body");
 }
 
-/** World proxies and sector meshes: far stand-ins for whole blocks, not props. */
-const NotAProp = /\\sectors\\|\\proxy\\|_proxy\b|\\_external\\/i;
+/** World proxies and sector meshes: far stand-ins for whole blocks, not props (_mproxy files, _proxyhelper folders too). */
+const NotAProp = /\\sectors\\|proxy|\\_external\\/i;
 
 /**
  * The game's meshes whose path holds every word (by the longest word through REDbridge's search, then the rest),
@@ -241,6 +245,13 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
       }
       for (const prim of m.listPrimitives()) {
         prim.setMaterial(mat);
+        // The game's vertex colors are data for its shaders (all 0 on the air conditioner), not colors: a viewer
+        // multiplies them in and draws the prop black (EDGEweb's FMd run, 2026-12-10).
+        const colors = prim.getAttribute("COLOR_0");
+        if (colors) {
+          prim.setAttribute("COLOR_0", null);
+          if (!colors.listParents().some((p) => p.propertyType === "Primitive")) colors.dispose();
+        }
         const count = (prim.getIndices()?.getCount() ?? prim.getAttribute("POSITION")!.getCount()) / 3;
         if (lod === 1) triangles.set(part.material, (triangles.get(part.material) ?? 0) + count);
         submeshes.push({ name: m.getName(), lod, material: part.material, vertices: prim.getAttribute("POSITION")!.getCount(), triangles: count, attributes: prim.listSemantics() });
@@ -260,7 +271,9 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
     const shaped = parts.filter((p) => p.kind !== "decal" && materials.has(p.material));
     const preparedParts: PreparedPart[] = shaped.map((p) => ({ name: p.name, material: p.material, pieces: 1, triangles: triangles.get(p.material) ?? 0, share: Math.round(((triangles.get(p.material) ?? 0) / total) * 1000) / 1000 }));
     const notes = [
-      `From the game: ${mesh}, with its ${appearances.length} appearance${appearances.length === 1 ? "" : "s"} and ${lods.size} level${lods.size === 1 ? "" : "s"} of detail. The game's file stays as it is: a look you make goes into your project on a copy.`,
+      req.file
+        ? `Read from your project's copy of ${mesh} (${req.file}), with its ${appearances.length} appearance${appearances.length === 1 ? "" : "s"} and ${lods.size} level${lods.size === 1 ? "" : "s"} of detail. Add to Project starts from the game's own file.`
+        : `From the game: ${mesh}, with its ${appearances.length} appearance${appearances.length === 1 ? "" : "s"} and ${lods.size} level${lods.size === 1 ? "" : "s"} of detail. The game's file stays as it is: a look you make goes into your project on a copy.`,
       ...(decals ? [`Its ${decals} decal${decals === 1 ? "" : "s"} are left out of the shape here; they stay on the copy.`] : []),
       ...shaped.filter((p) => p.kind === "layered").map((p) => `${p.name} is layered (${p.layers ?? "?"} game surfaces through its own mask): weathering goes on top of them.`),
       "The preview colors are plain: the game's materials show in REDcode's 3D view on the mesh itself.",
@@ -274,7 +287,7 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
       kind: "prop",
       main: null,
       version: 1,
-      from: { game: { mesh } },
+      from: { game: { mesh, ...(req.file ? { file: req.file } : {}) } },
       license: { source: "game", note: "The game's own mesh, CD PROJEKT RED's. A look made on it goes into a mod for the game, on a copy; don't release the mesh outside a mod of the game." },
       history: [{ tool: `EDGEfab ${req.version}`, did: `Opened from the game: ${mesh}`, date: new Date().toISOString() }],
       tools: { edgefab: req.version },
