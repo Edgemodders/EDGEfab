@@ -118,9 +118,17 @@ console.log = console.info = console.debug = (...args: unknown[]) => console.err
 
 const server = new McpServer({ name: "edgefab", version: __VERSION__ });
 
+// MCP tool annotations (EDGEfab #12), which Codex reads to decide whether to ask before a call: reads never ask;
+// work on this PC (the Desk, a project, the EDGE Library) is not destructive and stays off the network; a tool
+// that can call an outside service billed to the modder's key (OpenAI, Tripo) is open world, so Codex asks first.
+const Reads = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const OnThisPc = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+const OutsideService = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
+
 server.registerTool(
   "fab_picture",
   {
+    annotations: OutsideService,
     description:
       "Picture first, step 1 of making a prop from words (the extension's Generate from Words): OpenAI's GPT Image draws the object from four sides (front, left, back, right) as one 2 by 2 picture, " +
       "with the modder's own OpenAI key (from REDcode's Keys, shared by every EDGE tool, or OPENAI_API_KEY). About 30 seconds and a few cents of OpenAI credit. Show the user the sheet (it's a PNG). " +
@@ -159,6 +167,7 @@ server.registerTool(
 server.registerTool(
   "fab_make",
   {
+    annotations: OutsideService,
     description:
       "Makes a prop for Cyberpunk 2077 from a textured 3D model and prepares it for the game: real size, standing on its base, three levels of detail (full, half, a fifth), MikkTSpace tangents, " +
       "parts under the game's 65,535 vertices, and its textures written out for its materials. from 'file' takes a .glb or .gltf on disk, or a .blend, .fbx or .obj, which Blender opens in the background " +
@@ -211,6 +220,7 @@ server.registerTool(
 server.registerTool(
   "fab_size",
   {
+    annotations: OnThisPc,
     description: "Sets a Desk prop's height in metres (the extension's Set Size), scaling it evenly: for a model that came without a real size (Tripo's in parts) or the wrong one. Free and offline. A prop already added to a project needs fab_add again.",
     inputSchema: {
       prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
@@ -230,6 +240,7 @@ server.registerTool(
 server.registerTool(
   "fab_fix",
   {
+    annotations: OnThisPc,
     description:
       "Fix Mesh on a Desk prop (the extension's Fix Mesh): Blender in the background cleans up its shape, then it is prepared again with " +
       "the same size, facing, parts and painted glow. It merges doubled vertices, turns faces flipped against their surface back, fills small " +
@@ -266,6 +277,7 @@ const editing = new Map<string, EditSession & { saves: number; last?: string }>(
 server.registerTool(
   "fab_edit",
   {
+    annotations: OnThisPc,
     description:
       "Edit in Blender on a Desk prop (the extension's Edit in Blender). The prop opens in Blender as the game gets it: one object per part, " +
       "named by the part, with its materials and textures, at its real size, its front on Blender's front view (-Y). Each save of that " +
@@ -367,6 +379,7 @@ server.registerTool(
 server.registerTool(
   "fab_desk",
   {
+    annotations: Reads,
     description: "Lists what is on EDGEfab's Desk (the extension's Desk view), its own scratch workspace kept between sessions: each prop's folder, name, size, levels of detail, textures and license, and `view`: a GLB with its textures, parts and levels of detail to open in REDcode's 3D view (the game's GLB has no textures). Props wait there until they go into a project or the Library.",
     inputSchema: {},
   },
@@ -410,6 +423,7 @@ server.registerTool(
 server.registerTool(
   "fab_glow",
   {
+    annotations: OnThisPc,
     description:
       "Glow on a Desk prop (the extension's Make the Painted Lights Glow, Glow Strength and Stop the Glow). Tripo's models send no glow: their lights are only painted into the color texture. " +
       "action 'paint' makes a glow map from the bright, strongly colored painted areas: amount 0 to 1 is how much counts as a light (0.5 by default), and it returns the share of the texture that lights up. A material with a glow of its own keeps it. Painting again replaces the last try. " +
@@ -441,6 +455,7 @@ server.registerTool(
 server.registerTool(
   "fab_weather",
   {
+    annotations: OnThisPc,
     description:
       "Weathering on a part of a Desk prop, as a new look (the extension's Weather...). The original look stays as it is. " +
       "Each kind is a game surface (rust, grime, dust, worn steel) and where it goes, worked out from the part's shape: worn edges and corners, " +
@@ -535,6 +550,7 @@ const getBridge = () => {
 server.registerTool(
   "fab_decal",
   {
+    annotations: OnThisPc,
     description:
       "Decals on a part of a Desk prop, in a look (the extension's Put a Decal On...): one of the game's own mesh decals (graffiti, brands, signs, stickers, bumps) placed on a part, " +
       "as the game's props carry theirs: a patch of the part's surface cut to the decal's box and lifted 2 mm, its own submesh, shown in that look only (the original look never shows it). " +
@@ -602,6 +618,7 @@ server.registerTool(
 server.registerTool(
   "fab_add",
   {
+    annotations: OnThisPc,
     description:
       "Add to Project: puts a prop into a WolvenKit project (the extension's Add to Project), ready to place with EDGEbuilder or spawn. " +
       "from 'desk' (default): a prop from EDGEfab's Desk is built into the project under source\\archive\\<mod>\\props\\<name>\\: the .mesh (imported over a game barrel template with its levels of detail, " +
@@ -660,6 +677,7 @@ function needRoot(): string {
 server.registerTool(
   "fab_library",
   {
+    annotations: Reads,
     description:
       "The EDGE Library: one folder every EDGE tool shares (in %APPDATA%\\EDGE\\library.json), outside any project, where the modder keeps reusable things in folders of their own. " +
       "EDGEfab's items are props (<name>.prop.asset folders, with their game files built in); other tools' items (mesh, sound, quickhack assets, scenes) and model files (GLB, FBX, .blend) show too. " +
@@ -707,6 +725,7 @@ function needRootMessage(): string {
 server.registerTool(
   "fab_library_add",
   {
+    annotations: OnThisPc,
     description:
       "Add to Library: a prop on EDGEfab's Desk goes into the EDGE Library with its game files built in (mesh, materials, entity with collision; REDbridge, as fab_add), under the modder's own " +
       "game folder <modder>\\props\\<name>\\, so it is the same in every project. The same prop again (it keeps its id) updates the Library's item where it is, one version up; projects that took it see the newer " +
@@ -743,6 +762,7 @@ server.registerTool(
 server.registerTool(
   "fab_library_edit",
   {
+    annotations: OnThisPc,
     description:
       "Edit on the Desk: a prop from the EDGE Library copied back onto EDGEfab's Desk, keeping its id, to change (fab_glow, fab_size, fab_make again from its picture). fab_library_add then updates " +
       "the Library's item, one version up. A Desk prop with the same id is replaced only with replace: true (it may hold changes not yet in the Library).",
@@ -765,6 +785,7 @@ server.registerTool(
 server.registerTool(
   "fab_refresh",
   {
+    annotations: OnThisPc,
     description:
       "Refresh from Library: EDGEfab's props in a WolvenKit project that came from the EDGE Library (its source\\library.json), each 'newer' (the Library has a later version), 'same' or 'missing' " +
       "(not found in the Library). update: true copies the newer versions in, as fab_add from 'library' does. Other tools' items in the note are left alone.",
@@ -793,6 +814,7 @@ server.registerTool(
 server.registerTool(
   "fab_rename",
   {
+    annotations: OnThisPc,
     description:
       "Rename: a prop on EDGEfab's Desk gets a new name, and its folder, model, textures and materials take it too (lowercase, no spaces; _2 when taken), so Add to Project names every game file after it. It keeps its id, so the Library still knows it. " +
       "A project it was added to keeps the old name until fab_add again.",
@@ -813,6 +835,7 @@ server.registerTool(
 server.registerTool(
   "fab_tripo",
   {
+    annotations: OutsideService,
     description:
       "Tripo, EDGEfab's 3D model service. action 'status': whether a Tripo key is set and where it comes from (REDcode's Keys, shared by every EDGE tool, or TRIPO_API_KEY; the key itself is never shown), the plan recorded, and the credit balance. " +
       "action 'set_plan' records whether the modder's Tripo plan is 'paid' (the models are theirs to release) or 'free' (Tripo keeps all rights): ask the user, don't guess.",

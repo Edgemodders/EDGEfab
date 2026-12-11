@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-10 | **Pass** (17 checks) |
 | [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (29 checks). Part B **pass** (EDGEweb by script: steps 1, 3, 4, 5 on `43d8924`; step 2's button fixed and steps 1 to 3 again on `84c116a`). Part C **not run** (the game, with FMa's, EF8) |
 | [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (35 checks since 2026-12-09, with the warnings for a spot hidden or in a recess). Part B **pass** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look a yes from the owner 2026-12-09; one finding fixed 2026-12-09). Part C **not run** (the game, the owner) |
 | [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (28 checks since 2026-12-09, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 and 5 as expected, again on `eb931a1`; two findings fixed 2026-12-09; step 3's Look waits for the owner's answer). Part C **not run** (the game, the owner) |
@@ -57,6 +58,27 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## MCP tool annotations (EDGEfab #12)
+
+Asked by EDGEchat for its Codex version (EDGEfab #12, 2026-12-09). Codex decides whether to ask before a tool call from the tool's MCP annotations: `readOnlyHint: true`, or `destructiveHint: false` with `openWorldHint: false`, runs without asking, and anything else asks. Built 2026-12-10 in `packages/edgefab-mcp/src/server.ts`, in three groups:
+
+| Group | Annotations | Tools |
+|---|---|---|
+| Reads | `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false` | `fab_desk`, `fab_library` |
+| Work on this PC (the Desk, a project, the EDGE Library) | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false` | `fab_size`, `fab_fix`, `fab_edit`, `fab_glow`, `fab_weather`, `fab_decal`, `fab_add`, `fab_library_add`, `fab_library_edit`, `fab_refresh`, `fab_rename` |
+| Can call an outside service billed to the modder's key | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: true` | `fab_picture` (OpenAI), `fab_make` (Tripo, from words or a picture), `fab_tripo` (Tripo's balance) |
+
+**Steps:**
+
+1. `npm run build` in `packages/edgefab-mcp`.
+2. `node extensions/edgefab/scripts/annotations-check.mjs`. It starts the built server, lists its tools, and checks each tool's annotations against its group.
+
+**Expected:** every tool listed with its group's annotations; Codex would run 13 of them without asking and ask before `fab_picture`, `fab_make` and `fab_tripo`.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-10 | main, after the change | **Pass**: 16 tools listed, each with its group's annotations (17 checks). Codex runs 13 without asking and asks before the 3 that can reach a paid service |
 
 ## FMc: Weathering recipes
 
