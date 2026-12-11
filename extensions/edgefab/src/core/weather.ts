@@ -20,6 +20,7 @@ import { quiet } from "./quiet";
 import { decode, encodePng, resize, type Pixels } from "./pixels";
 import { readPrepared, type PrepareResult } from "./prepare";
 import type { AssetRecord } from "./make";
+import { readGame } from "./gameRecord";
 
 export class WeatherError extends Error {}
 
@@ -827,7 +828,9 @@ export interface WeatherLook {
   /** The appearance's name in the game: <prop>_<look>. */
   appearance: string;
   /** Per part (its material): the base surface (when one is chosen), then its weathering layers, in mask order. */
-  parts: Record<string, { base?: string; layers: WeatherLayer[]; recipe?: string }>;
+  parts: Record<string, { base?: string; layers: WeatherLayer[]; recipe?: string; own?: number }>;
+  // own: a game prop's layered part keeps its own layers under the weathering (FMd): their masks are the
+  // .masklist's first `own` pictures, and `layers` follow from there.
   /** Game decals placed on its parts (FMb, core decal.ts): each a patch of a part's surface, shown in this look only. */
   decals?: LookDecal[];
   /** A model to look at in REDcode's 3D view: view.glb with each part's color tinted where its layers go. */
@@ -946,17 +949,27 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
   const seed = req.seed ?? 1;
   const notes: string[] = [];
   const layerFile = (i: number) => `${part.material}_layers/${part.material}_${i}.png`;
-  // Layer 0, the base, reads no mask: the game's own masks keep it at 4×4.
-  const base = new Uint8Array(4 * 4 * 4).fill(255);
-  fs.writeFileSync(path.join(folder, layerFile(0)), encodePng({ width: 4, height: 4, data: base }));
+  // A game prop's layered part (FMd, core gameProp.ts) keeps its own layers: its own masks first, as the game has
+  // them, then the weathering's (EDGEmat #25). With a base named, it starts afresh like any other part.
+  const gamePart = readGame(raw)?.parts.find((p) => p.material === part.material);
+  if (gamePart?.kind === "decal") throw new WeatherError(`${part.name} is a decal: weather the part it lies on.`);
+  const own = !req.base && gamePart?.kind === "layered" && gamePart.masks?.length ? gamePart.masks : undefined;
+  if (own) own.forEach((m, i) => fs.copyFileSync(path.join(raw, m), path.join(folder, layerFile(i))));
+  else {
+    // Layer 0, the base, reads no mask: the game's own masks keep it at 4×4.
+    const base = new Uint8Array(4 * 4 * 4).fill(255);
+    fs.writeFileSync(path.join(folder, layerFile(0)), encodePng({ width: 4, height: 4, data: base }));
+  }
+  const first = own ? own.length : 1;
   const layers: WeatherLayer[] = recipes.map((recipe, i) => {
     const baked = bakeMask(model, recipe, { size: req.size, amount, seed });
-    fs.writeFileSync(path.join(folder, layerFile(i + 1)), encodePng(baked.mask));
+    fs.writeFileSync(path.join(folder, layerFile(first + i)), encodePng(baked.mask));
     if (baked.coverage < 0.01) notes.push(`${recipe.label} found almost nowhere to go on ${part.name}: it has few ${describeWhere(recipe.where)}. Try more weathering, or another kind.`);
-    return { recipe: recipe.id, label: recipe.label, surface: recipe.surface, amount, seed, mask: layerFile(i + 1), coverage: Math.round(baked.coverage * 1000) / 1000 };
+    return { recipe: recipe.id, label: recipe.label, surface: recipe.surface, amount, seed, mask: layerFile(first + i), coverage: Math.round(baked.coverage * 1000) / 1000 };
   });
+  if (own) notes.push(`${part.name} keeps its own ${own.length} game layers; the weathering goes on top of them.`);
   const masklist = path.join(folder, `${part.material}.masklist`);
-  fs.writeFileSync(masklist, [0, ...layers.map((_, i) => i + 1)].map((i) => layerFile(i)).join("\n") + "\n");
+  fs.writeFileSync(masklist, Array.from({ length: first + layers.length }, (_, i) => layerFile(i)).join("\n") + "\n");
 
   const record = readWeather(raw);
   let entry = record.looks.find((l) => l.appearance === appearance);
@@ -964,7 +977,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     entry = { appearance, parts: {}, made: new Date().toISOString() };
     record.looks.push(entry);
   }
-  entry.parts[part.material] = { ...(req.base ? { base: weatherBase(req.base) } : {}), layers, ...(req.recipe ? { recipe: req.recipe } : {}) };
+  entry.parts[part.material] = { ...(req.base ? { base: weatherBase(req.base) } : {}), ...(own ? { own: own.length } : {}), layers, ...(req.recipe ? { recipe: req.recipe } : {}) };
   entry.made = new Date().toISOString();
   if (prepared.view && fs.existsSync(prepared.view)) {
     const view = path.join(folder, "view.glb");

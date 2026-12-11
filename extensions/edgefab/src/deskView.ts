@@ -136,6 +136,7 @@ Add to Library again updates it there, one version up.` });
       const label =
         entry.license.source === "tripo" ? (entry.license.plan === "free" ? "Tripo, free plan: not yours to release" : "Tripo, paid plan: yours")
         : entry.license.source === "openai" ? "A picture by OpenAI: yours"
+        : entry.license.source === "game" ? "From the game: for mods of the game only"
         : "From a file: record its source";
       lines.push({ kind: "line", label, icon: entry.license.plan === "free" ? "warning" : "law", tooltip: entry.license.note });
     }
@@ -159,7 +160,7 @@ Add to Library again updates it there, one version up.` });
     // "picture" for a picture waiting for Make 3D; "desk" for a model, with what it has: .preview for Tripo's
     // picture, .glow when it glows, .views when it has four views to make again from, .fixed when Undo Fix Mesh can
     // put its mesh back, .edited when Undo Blender Edits can, .weathered when it has a weathered look (package.json's menus match these).
-    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.looks?.length ? ".weathered" : ""}`;
+    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.looks?.length ? ".weathered" : ""}${entry.from && "game" in entry.from ? ".game" : ""}`;
     t.resourceUri = vscode.Uri.file(entry.folder);
     if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
     else if (entry.picture) t.command = { command: "edgefab.openPicture", title: "Open the Pictures", arguments: [item] };

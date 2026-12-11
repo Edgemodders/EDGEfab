@@ -14,6 +14,7 @@
 // names as parts), keeps as edited.glb (the item's source from then on, so Fix Mesh starts from it) and puts the
 // painted glow back on. The model before the first save is kept in before_edit/, for Undo Blender Edits.
 
+import { notForGameProps } from "./gameRecord";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -546,6 +547,7 @@ export async function openInBlender(
     alsoRun?: string[];
   },
 ): Promise<EditSession & { stale: boolean; started: boolean }> {
+  notForGameProps(folder, "edit");
   const blender = opts.blender ?? (await findBlender());
   if (!blender) throw new BlenderError("Blender isn't found: install it (blender.org or Steam), or set EDGEfab's Blender Path (edgefab.blenderPath) to blender.exe.");
   const files = await editFiles(folder, { fresh: opts.fresh });

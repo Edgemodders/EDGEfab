@@ -357,6 +357,17 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.openGameProp",
+        "title": "Open a Game Prop...",
+        "category": "EDGEfab",
+        "icon": "$(search)"
+      },
+      {
+        "command": "edgefab.openInEdgefab",
+        "title": "Open in EDGEfab",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.refreshFromLibrary",
         "title": "Refresh Project from Library...",
         "category": "EDGEfab",
@@ -384,6 +395,11 @@
           "command": "edgefab.generate",
           "when": "view == edgefab.desk",
           "group": "navigation@2"
+        },
+        {
+          "command": "edgefab.openGameProp",
+          "when": "view == edgefab.desk",
+          "group": "navigation@3"
         },
         {
           "command": "edgefab.refresh",
@@ -419,17 +435,17 @@
         },
         {
           "command": "edgefab.addToProject",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
           "group": "inline"
         },
         {
           "command": "edgefab.addToProject",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
           "group": "1@0"
         },
         {
           "command": "edgefab.openInEdgemat",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/ && edgefab.hasEdgemat",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && edgefab.hasEdgemat && !(viewItem =~ /\\.game/)",
           "group": "inline"
         },
         {
@@ -474,7 +490,7 @@
         },
         {
           "command": "edgefab.openInEdgemat",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
           "group": "1@1"
         },
         {
@@ -494,7 +510,7 @@
         },
         {
           "command": "edgefab.paintGlow",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
           "group": "1@3"
         },
         {
@@ -539,12 +555,12 @@
         },
         {
           "command": "edgefab.setSize",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
           "group": "1@2"
         },
         {
           "command": "edgefab.fixMesh",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
           "group": "1@6"
         },
         {
@@ -574,7 +590,7 @@
         },
         {
           "command": "edgefab.editInBlender",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
           "group": "1@8"
         },
         {
@@ -584,7 +600,7 @@
         },
         {
           "command": "edgefab.addToLibrary",
-          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/ && !(viewItem =~ /\\.game/)",
           "group": "1@0"
         },
         {
@@ -783,6 +799,11 @@
         {
           "command": "edgefab.makeProp",
           "when": "resourceExtname =~ /^\\.(glb|gltf|blend|fbx|obj)$/i",
+          "group": "navigation@90"
+        },
+        {
+          "command": "edgefab.openInEdgefab",
+          "when": "resourceExtname == .mesh",
           "group": "navigation@90"
         }
       ]

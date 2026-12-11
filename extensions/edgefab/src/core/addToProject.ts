@@ -9,6 +9,7 @@
 // Every REDbridge call goes through one call function (docs/tools-together.md, rule 4), so the extension
 // passes REDcode's bridge and the MCP server its own.
 
+import { notForGameProps } from "./gameRecord";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -452,6 +453,7 @@ const onDisk = (root: string, gamePath: string) => path.join(root, ...gamePath.s
 export async function addToProject(req: AddRequest): Promise<AddResult> {
   const log = req.log ?? (() => undefined);
   const collision = req.collision ?? DefaultCollision;
+  notForGameProps(req.item, "add");
   const { name: itemName, asset, prepared, raw: itemRaw } = readItem(req.item);
   const name = slug(req.name ?? itemName, "prop");
   const mod = slug(req.mod ?? req.project.name, "mod");

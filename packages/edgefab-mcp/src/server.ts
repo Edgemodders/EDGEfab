@@ -25,6 +25,7 @@ import {
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
+  findGameMeshes, openGameMesh,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -608,6 +609,52 @@ server.registerTool(
         setBack: r.setBack,
         view: r.look.view ? path.join(raw, r.look.view) : undefined,
         notes: r.notes,
+      });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "fab_open",
+  {
+    annotations: OnThisPc,
+    description:
+      "Open in EDGEfab on one of the game's own props (the extension's Open in EDGEfab): a game .mesh goes onto EDGEfab's Desk as a prop, so fab_weather and fab_decal work on it as on a made one. " +
+      "The game's file is only read: a look made on it goes into a project on a copy (Add to Project for a game prop is the next stage, not built yet). " +
+      "action 'find' lists the game's meshes whose path holds the words in `query` (such as 'air conditioner'; world proxies left out, shortest paths first). " +
+      "action 'open' takes `mesh`, a game path: its parts are its material entries as its first appearance uses them, named in plain words (body, glass, ...); its decals are left out of the shape. " +
+      "A layered part (the game's multilayered material, several surfaces through its own mask) keeps its own layers when weathered: fab_weather without base puts the weathering on top of them. " +
+      "Returns the Desk item, its parts (kind layered, material or decal; a layered one's layer count), its size, appearances and levels of detail, and `view`, a plain-colored GLB for REDcode's 3D view " +
+      "(the game's look shows on the mesh itself). Needs REDbridge (the game's files, not the game running); about 2 seconds.",
+    inputSchema: {
+      action: z.enum(["find", "open"]).default("open"),
+      query: z.string().optional().describe("For 'find': words in the mesh's path, such as 'air conditioner' or 'vending machine'."),
+      mesh: z.string().optional().describe("For 'open': the game mesh's path, such as base\\environment\\decoration\\electronics\\appliances\\rich_airconditioner\\rich_airconditioner_a.mesh."),
+      name: z.string().optional().describe("For 'open': the Desk item's name; default the mesh's file name."),
+    },
+  },
+  async ({ action, query, mesh, name }) => {
+    try {
+      const { call } = await getBridge();
+      if (action === "find") {
+        if (!query) throw new Error("Pass query: words in the mesh's path, such as 'air conditioner'.");
+        const found = await findGameMeshes(call, query);
+        return text({ count: found.length, meshes: found, ...(found.length ? {} : { note: "Nothing found: try fewer or other words (game paths often join words, such as airconditioner)." }) });
+      }
+      if (!mesh) throw new Error("Pass mesh: the game mesh's path (action 'find' lists them).");
+      const r = await openGameMesh({ mesh, name, call, version: __VERSION__, log });
+      return text({
+        prop: r.name,
+        folder: r.folder,
+        mesh: r.game.mesh,
+        parts: r.game.parts.map((p) => ({ name: p.name, material: p.material, kind: p.kind, ...(p.layers ? { layers: p.layers } : {}) })),
+        size: r.prepared.size,
+        appearances: r.game.appearances.map((a) => a.name),
+        lods: r.game.lods,
+        view: r.prepared.view,
+        notes: r.prepared.notes,
       });
     } catch (e) {
       return failure(e);

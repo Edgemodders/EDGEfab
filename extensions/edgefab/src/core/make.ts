@@ -13,7 +13,8 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { drawViews, readPictures, takeWhat, type PictureCall, type PictureTake } from "./picture";
 import { generateModel, type TextToModel, type TripoCall, type TripoTask } from "./tripo";
 import { blenderToGlb, ModelExtensions, needsBlender, type BlenderReport } from "./blender";
-import { renameWeather } from "./weather";
+import { readWeather, renameWeather, weatherFile } from "./weather";
+import { isGameItem, notForGameProps } from "./gameRecord";
 
 /** Tripo's settings for a model from an item's pictures (the words and views come from the item). */
 export type FromPictureRequest = Omit<TextToModel, "prompt" | "views">;
@@ -48,6 +49,8 @@ export interface AssetRecord {
   from:
     /** `blender`: the version that turned a .blend, .fbx or .obj into the GLB. */
     | { file: string; blender?: string }
+    /** A game mesh opened in EDGEfab (FMd, core gameProp.ts): its game path. */
+    | { game: { mesh: string } }
     | { picture: { words: string; model: string; take: number } }
     | {
         tripo: {
@@ -63,7 +66,7 @@ export interface AssetRecord {
           picture?: { words: string; model: string; take: number };
         };
       };
-  license: { source: "own" | "tripo" | "openai"; plan?: TripoPlan; terms?: string; note: string };
+  license: { source: "own" | "tripo" | "openai" | "game"; plan?: TripoPlan; terms?: string; note: string };
   history: { tool: string; did: string; date: string }[];
   tools: Record<string, string>;
   /** On the Desk only: where Add to Library put it (under the root, with `/`) and its version there. */
@@ -72,7 +75,7 @@ export interface AssetRecord {
 
 const TripoTerms = "https://www.tripo3d.ai/terms";
 
-function freeFolder(base: string, name: string): { folder: string; name: string } {
+export function freeFolder(base: string, name: string): { folder: string; name: string } {
   for (let n = 1; ; n++) {
     const candidate = n === 1 ? name : `${name}_${n}`;
     const folder = path.join(base, `${candidate}.prop.asset`);
@@ -255,6 +258,7 @@ export async function makeModel(
  */
 export async function setSize(folder: string, height: number, opts: { version: string }): Promise<PrepareResult> {
   if (!(height > 0 && height <= 100)) throw new Error("A height in metres, above 0 and up to 100.");
+  notForGameProps(folder, "size");
   const name = itemName(folder);
   const raw = path.join(folder, "source", "raw", name);
   const preparedFile = path.join(raw, "prepared.json");
@@ -301,6 +305,22 @@ export async function renameInside(raw: string, name: string): Promise<void> {
   const was = path.basename(prepared.glb, ".glb");
   if (was === name) return;
   const renamed = (s: string) => (s === was ? name : s.startsWith(`${was}_`) ? name + s.slice(was.length) : s);
+  if (isGameItem(raw)) {
+    // A game prop (FMd): its materials are the game mesh's entries and its masks are named by them, so they keep
+    // their names; only the model's file and the looks' appearances (<prop>_<look>) take the new name.
+    const to = path.join(raw, `${name}.glb`);
+    if (fs.existsSync(to)) throw new Error(`Can't rename: ${to} is already there.`);
+    fs.renameSync(prepared.glb, to);
+    const preparedFile = path.join(raw, "prepared.json");
+    const record = JSON.parse(fs.readFileSync(preparedFile, "utf8")) as PrepareResult;
+    fs.writeFileSync(preparedFile, JSON.stringify({ ...record, glb: to }, null, 2));
+    const looks = readWeather(raw);
+    if (looks.looks.length) {
+      for (const l of looks.looks) l.appearance = renamed(l.appearance);
+      fs.writeFileSync(weatherFile(raw), JSON.stringify(looks, null, 2));
+    }
+    return;
+  }
   const files = new Map<string, string>();
   for (const e of fs.readdirSync(raw, { withFileTypes: true })) {
     if (!e.isFile()) continue;

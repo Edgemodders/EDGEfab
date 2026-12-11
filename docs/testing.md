@@ -18,7 +18,8 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-10 | **Pass** (17 checks) |
+| [FMd: A game prop in EDGEfab](#fmd-a-game-prop-in-edgefab) | Offline by Claude (REDbridge, the game's air conditioner, a scratch Desk, the MCP server); VS Code steps by script or the owner | FM | 2026-12-10 | Part A **pass** (42 checks). Part B **not run** (6 VS Code steps, by script; step 5's Look) |
+| [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-10 | **Pass** (17 checks; 18 with `fab_open`) |
 | [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (29 checks). Part B **pass** (EDGEweb by script: steps 1, 3, 4, 5 on `43d8924`; step 2's button fixed and steps 1 to 3 again on `84c116a`). Part C **not run** (the game, with FMa's, EF8) |
 | [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (35 checks since 2026-12-09, with the warnings for a spot hidden or in a recess). Part B **pass** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look a yes from the owner 2026-12-09; one finding fixed 2026-12-09). Part C **not run** (the game, the owner) |
 | [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (28 checks since 2026-12-09, with Add to Library). Part B **partly run** (EDGEweb by script: steps 1, 2, 4 and 5 as expected, again on `eb931a1`; two findings fixed 2026-12-09; step 3's Look waits for the owner's answer). Part C **not run** (the game, the owner) |
@@ -59,6 +60,48 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
 
+## FMd: A game prop in EDGEfab
+
+FMd's first two steps, built 2026-12-10 (core `gameProp.ts`, `gameRecord.ts`; plan.md, "FM in stages"): **Open in EDGEfab** puts one of the game's own props on the Desk, and **Weather a Part** works on it. A layered part (most game props' bodies) keeps its own layers, with the weathering on top. The game's file is only read. Into the project (a copy of the mesh with each look as a new appearance) is the next step; it needs EDGEmat #25 for layered parts.
+
+**What was read first** (2026-12-10, game 2.5, through REDbridge): `base\environment\decoration\electronics\appliances\rich_airconditioner\rich_airconditioner_a.mesh`. Its 5 material entries: the body `rich_airconditioner_a_material_masksset` on `multilayered.mt`, whose setup has 4 layers (`plastic_pattern_smooth_01_30`, `polyester_knit_metallic_01_30`, `steel_dented_annodised_01_100`, `dust_light_01_50`) and whose `.mlmask` exports as 4 PNGs (64², 64², 128², 64²); and 4 decals (`mesh_decal.mt` and decal normals), 3 of them in the `default` appearance and 1 in `device`. It has 3 levels of detail (submeshes `submesh_00_LOD_1` to `submesh_08_LOD_4`). WolvenKit's export with materials off names every material `Default`, so each submesh's entry is read from `chunkMaterials`. UV0 covers the body once, 0 to 1. The mesh carries its own collision, a box in `parameters` (`physicsData`).
+
+### Part A: offline (Claude)
+
+**Steps:** `npm run build`, then `npm run build` in `packages/edgefab-mcp`, then `node scripts/gameprop-check.mjs` (from `extensions/edgefab`). It needs the game's files, not the game running. It uses a scratch Desk (`EDGEFAB_DATA`), never the modder's. `--mesh <game path>` and `--part <name>` try another prop.
+
+**Expected:**
+- The item on the Desk with `asset.json` (from the game, license `game`) and `game.json`: 2 appearances, levels 1, 2 and 4.
+- One part, `body`: layered, 4 layers, its 4 own masks beside it. The 3 decals of the default look are left out of the shape.
+- The model's only material is the body's entry, and it keeps UV0. About 0.55 m tall and 1.84 m wide.
+- Weathered with Rusty edges and Dust: the look has `own: 4`, and the `.masklist` has 6 lines (the 4 own masks copied byte for byte, then the 2 weathering masks). Each kind covers between 1% and 90% of the body. A preview is drawn.
+- With a base (steel): no own layers, 2 lines.
+- Each of these refused in plain words, "is from the game": a decal as a part, a mesh that isn't there (nothing left on the Desk), Set Size, Add to Project, Fix Mesh.
+- "air conditioner" finds the mesh among 33, with no world proxies.
+- Rename: the model file and the looks' appearances take the new name; the parts keep the game's entry names; weathering works after.
+- Through the MCP server: `fab_open` `find` and `open`.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-10 | main, after the change | **Pass, 42 of 42.** Opened in 2.0 s, weathered in 8.7 s. Rusty edges covered 30% of the body, Dust on top 22%. The first run failed 1, which was the check's own expectation: the default look uses 3 of the mesh's 4 decals. Also on this build: `weather-check.mjs` (30), `recipe-check.mjs` (29), `rename-check.mjs` on a copy of `vending_small` (the original unchanged), `annotations-check.mjs` (18, with `fab_open`); typecheck clean (extension and MCP server) |
+
+### Part B: in VS Code (by script or the owner)
+
+With a build of main and REDcode (for REDbridge and the 3D view). Use a scratch `EDGEFAB_DATA` or the modder's own Desk; the game's files are only read.
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | On the Desk's title bar, **Open a Game Prop...** (the search icon). Type `air conditioner` | A list of game meshes (about 33), names first, folders beside them. No `sectors` or `proxy` paths |
+| 2 | Pick `rich_airconditioner_a` | "EDGEfab put rich_airconditioner_a on the Desk, from the game: 1 part to weather (body), 0.55 m tall..." with **Weather a Part...** and **Open in 3D**. On the Desk: its notes (from the game; 3 decals left out; body layered, 4 game surfaces) and "From the game: for mods of the game only" |
+| 3 | **Open in 3D** | The air conditioner in REDcode's 3D view, plain-colored, without decals |
+| 4 | Right-click it on the Desk | No Add to Project, Add to Library, Set Size, Fix Mesh, Edit in Blender, Make the Painted Lights Glow or Open in EDGEmat. Weather a Part..., Put a Decal On..., Rename, Delete are there |
+| 5 | **Weather a Part...** on it: Rusty edges and Dust on top, look `rusty`, no base | The look on the Desk; its note says the body keeps its own 4 game layers. **Look:** the preview (the look's line, in 3D): rust tint on the edges, dust on the top faces |
+| 6 | In a project's Explorer, right-click a `.mesh` under `source\archive` (add a game mesh to the project first from REDcode's Game Assets view) and pick **Open in EDGEfab** | The same as step 2, for that mesh, read from the project's copy |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| | | | Not run |
+
 ## MCP tool annotations (EDGEfab #12)
 
 Asked by EDGEchat for its Codex version (EDGEfab #12, 2026-12-09). Codex decides whether to ask before a tool call from the tool's MCP annotations: `readOnlyHint: true`, or `destructiveHint: false` with `openWorldHint: false`, runs without asking, and anything else asks. Built 2026-12-10 in `packages/edgefab-mcp/src/server.ts`, in three groups:
@@ -66,7 +109,7 @@ Asked by EDGEchat for its Codex version (EDGEfab #12, 2026-12-09). Codex decides
 | Group | Annotations | Tools |
 |---|---|---|
 | Reads | `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false` | `fab_desk`, `fab_library` |
-| Work on this PC (the Desk, a project, the EDGE Library) | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false` | `fab_size`, `fab_fix`, `fab_edit`, `fab_glow`, `fab_weather`, `fab_decal`, `fab_add`, `fab_library_add`, `fab_library_edit`, `fab_refresh`, `fab_rename` |
+| Work on this PC (the Desk, a project, the EDGE Library) | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false` | `fab_open` (since FMd), `fab_size`, `fab_fix`, `fab_edit`, `fab_glow`, `fab_weather`, `fab_decal`, `fab_add`, `fab_library_add`, `fab_library_edit`, `fab_refresh`, `fab_rename` |
 | Can call an outside service billed to the modder's key | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: true` | `fab_picture` (OpenAI), `fab_make` (Tripo, from words or a picture), `fab_tripo` (Tripo's balance) |
 
 **Steps:**
@@ -79,6 +122,7 @@ Asked by EDGEchat for its Codex version (EDGEfab #12, 2026-12-09). Codex decides
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1 | 2026-12-10 | main, after the change | **Pass**: 16 tools listed, each with its group's annotations (17 checks). Codex runs 13 without asking and asks before the 3 that can reach a paid service |
+| 2 | 2026-12-10 | main, with FMd's `fab_open` (work on this PC) | **Pass**: 17 tools, 18 checks |
 
 ## FMc: Weathering recipes
 

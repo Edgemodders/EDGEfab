@@ -7,6 +7,7 @@
 // color dimming under strength 1. 0.25 is a saturated glow, 1 a soft one, 8 white-hot; about 0.125 is the limit
 // of what shows. How much suits a prop depends on the use, where it appears and how much of it glows.
 
+import { notForGameProps } from "./gameRecord";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { NodeIO } from "@gltf-transform/core";
@@ -186,6 +187,7 @@ export async function paintedLightsGlow(folder: string, opts: { amount?: number;
   const amount = Math.min(1, Math.max(0, opts.amount ?? DefaultLightsAmount));
   const strength = opts.strength ?? DefaultGlowStrength;
   checkStrength(strength);
+  notForGameProps(folder, "glow");
   const item = readGlowItem(folder);
   const p = item.prepared;
   const notes = [...dimNote(strength)];

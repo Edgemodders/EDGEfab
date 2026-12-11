@@ -14,6 +14,7 @@
 // Project from the Library is a copy. A project notes what it took in source\library.json, the came-from
 // note every tool writes the same way. No VS Code imports: the MCP server uses this too.
 
+import { notForGameProps } from "./gameRecord";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -342,6 +343,7 @@ export async function addToLibrary(req: LibraryAddRequest): Promise<LibraryAddRe
   if (!fs.existsSync(root)) throw new LibraryError(`The Library's folder is missing: ${root}`);
   if (req.gameDir && isInside(root, req.gameDir)) throw new LibraryError(`The Library must not be inside the game's folder: ${root}`);
   if (isInside(req.item, root)) throw new LibraryError("That prop is in the Library already. Edit on the Desk first, then Add to Library again to update it.");
+  notForGameProps(req.item, "library");
   const { name, asset, prepared } = readItem(req.item);
   if (prepared.sizeUnknown) throw new LibraryError(`${name}'s size is unknown: Set Size first, so it goes in the Library at its real size.`);
   const props = libraryAssets(root, "prop");

@@ -12,6 +12,7 @@ import {
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
   removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets, gameDecals, placeDecal, removeDecal, DecalSides,
   allRecipes, describeWeathering, libraryRecipes, markRecipe, readWeather, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
+  findGameMeshes, openGameMesh, isGameItem,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -176,6 +177,68 @@ async function makeFromFile(file: string, view: DeskView): Promise<void> {
     if (!blender) return;
   }
   await make((progress) => makeModel({ from: "file", file }, { version: __VERSION__, onProgress: progress, blender }), view);
+}
+
+/**
+ * Open in EDGEfab on one of the game's props (FMd): by words ("air conditioner", a pick from the game's meshes), or a
+ * .mesh file in a project (its game path from source\archive). It goes onto the Desk to weather and put decals on.
+ */
+async function openGameProp(view: DeskView, uri?: vscode.Uri): Promise<void> {
+  try {
+    let mesh: string | undefined;
+    let file: string | undefined;
+    if (uri) {
+      const p = uri.fsPath.replace(/\//g, "\\");
+      const at = p.toLowerCase().indexOf("\\source\\archive\\");
+      if (!p.toLowerCase().endsWith(".mesh")) throw new Error("Open in EDGEfab takes a .mesh file.");
+      // A project's copy is read as it is; a .mesh anywhere else is taken as a game path by its name only if the game has it.
+      if (at >= 0) {
+        mesh = p.slice(at + "\\source\\archive\\".length);
+        file = uri.fsPath;
+      } else file = uri.fsPath;
+    }
+    if (!mesh && !file) {
+      const words = await vscode.window.showInputBox({
+        title: "Open a game prop in EDGEfab",
+        prompt: "Words in its file name, such as air conditioner, vending machine or dumpster",
+        ignoreFocusOut: true,
+      });
+      if (!words?.trim()) return;
+      const found = await withBridge("EDGEfab: looking in the game's files", (call) => findGameMeshes(call, words));
+      if (!found.length) {
+        void vscode.window.showWarningMessage(`EDGEfab found no game mesh for "${words}". Try fewer or other words: game file names often join them (airconditioner).`);
+        return;
+      }
+      const pick = await vscode.window.showQuickPick(
+        found.map((m) => ({ label: path.win32.basename(m, ".mesh"), description: path.win32.dirname(m), mesh: m })),
+        { title: `${found.length} game meshes for "${words}"`, placeHolder: "Pick the prop to open on the Desk", matchOnDescription: true, ignoreFocusOut: true },
+      );
+      if (!pick) return;
+      mesh = pick.mesh;
+    }
+    if (!mesh && file) {
+      void vscode.window.showWarningMessage("EDGEfab opens a .mesh from a project's source\\archive folder (its game path), or one picked from the game: Open a Game Prop... on the Desk.");
+      return;
+    }
+    const opened = await withBridge(`EDGEfab: opening ${path.win32.basename(mesh!)}`, (call, step) => openGameMesh({ mesh: mesh!, file, call, version: __VERSION__, log: step }));
+    log(`Opened ${opened.game.mesh} on the Desk as ${opened.name}: ${opened.game.parts.map((p) => `${p.name} (${p.kind}${p.layers ? `, ${p.layers} layers` : ""})`).join(", ")}`);
+    view.refresh();
+    const parts = opened.prepared.parts?.map((p) => p.name) ?? [];
+    const pick = await vscode.window.showInformationMessage(
+      `EDGEfab put ${opened.name} on the Desk, from the game: ${parts.length} part${parts.length === 1 ? "" : "s"} to weather (${parts.join(", ")}), ${opened.prepared.size.height.toFixed(2)} m tall. The game's file stays as it is.`,
+      "Weather a Part...",
+      "Open in 3D",
+    );
+    if (pick === "Weather a Part...") {
+      const entry = listDesk().find((e) => e.folder === opened.folder);
+      if (entry?.prepared) await weatherDeskPart(entry, view);
+    }
+    if (pick === "Open in 3D") await openIn3D(opened.prepared.view);
+  } catch (e) {
+    log(`Open in EDGEfab failed: ${message(e)}`);
+    const pick = await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log");
+    if (pick) output.show();
+  }
 }
 
 /** blender.exe, or undefined after saying it isn't found, with Set Blender Path and Get Blender. */
@@ -1223,6 +1286,8 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       await makeFromFile(file, deskView);
     }),
+    vscode.commands.registerCommand("edgefab.openGameProp", () => openGameProp(deskView)),
+    vscode.commands.registerCommand("edgefab.openInEdgefab", (uri?: vscode.Uri) => openGameProp(deskView, uri ?? vscode.window.activeTextEditor?.document.uri)),
     vscode.commands.registerCommand("edgefab.refreshFromLibrary", refreshFromLibrary),
     ...registerWithEditor(version, log),
 

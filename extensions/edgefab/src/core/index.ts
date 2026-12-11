@@ -42,6 +42,8 @@ export {
   decalCatalogFile, decalSide, findDecal, gameDecals, glbWithDecals, makePatch, placeDecal, removeDecal, ChunkInvisible, DecalError, DecalSides,
   type DecalRequest, type DecalResult, type GameDecal, type Patch,
 } from "./decal";
+export { findGameMeshes, gamePath, openGameMesh, GamePropError, type OpenGameRequest, type OpenGameResult } from "./gameProp";
+export { gameFile, isGameItem, notForGameProps, readGame, type GamePart, type GameRecord } from "./gameRecord";
 export {
   allRecipes, describeWeathering, findRecipe, libraryRecipes, markRecipe, readRecipe, saveRecipe, weatheringOf, RecipeError, StarterRecipes,
   type SaveRecipeRequest, type SaveRecipeResult, type Weathering, type WeatheringRecipe,

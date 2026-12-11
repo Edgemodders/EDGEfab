@@ -11,6 +11,7 @@
 // It always starts from the item's source model (the last save from Edit in Blender, else Tripo's original.glb or
 // Blender's from_blender.glb), so fixing again doesn't stack. The model as it was before the first fix is kept in before_fix/, for Undo Fix. No VS Code.
 
+import { notForGameProps } from "./gameRecord";
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -539,6 +540,7 @@ export function fixState(folder: string): FixRecord | undefined {
  * item only: a prop in a project needs Add to Project again.
  */
 export async function fixMesh(folder: string, opts: { version: string; blender?: string; angle?: number; onProgress?: (step: string) => void }): Promise<FixResult> {
+  notForGameProps(folder, "fix");
   const item = itemOf(folder);
   const { raw, name } = item;
   const old = readPrepared(raw);
