@@ -645,6 +645,8 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
   const lib = render ? loadLibrary(defaultCacheDir()) : undefined;
   const bridge = render ? bridgeOver(opts.call) : undefined;
   const pngs = new Map<string, Map<string, string>>(); // mesh@appearance -> material -> png file
+  const unkept = new Set<string>();
+  if (render && !lib) notes.push("EDGEmat's material library isn't on this PC yet, so layered paint shows plain: open EDGEmat once (it builds the library), then Switch Look draws it again.");
   if (render) {
     for (const key of new Set(shown.filter((p) => infos.has(p.mesh)).map((p) => `${p.mesh}@${p.appearance}`))) {
       const [mesh, appearance] = key.split("@");
@@ -655,8 +657,15 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
       if (fs.existsSync(done)) {
         for (const [m, f] of Object.entries(JSON.parse(fs.readFileSync(done, "utf8")) as Record<string, string>)) if (fs.existsSync(path.join(texturesDir, f))) map.set(m, path.join(texturesDir, f));
       } else {
+        // EDGEmat's core says what it couldn't render through its log. A render with problems is drawn but not kept,
+        // so the next draw tries again: EDGEweb's first run of FVa1 part B (2026-12-11) drew the Type-66's body
+        // plain, the reopened car red, and the plain one would otherwise have stayed until the car was reopened.
+        const problems: string[] = [];
         try {
-          const r = await renderMaterials(bridge!, lib, path.join(texturesDir, "_work"), { mesh, appearance }, (l) => log(`  ${l}`));
+          const r = await renderMaterials(bridge!, lib, path.join(texturesDir, "_work"), { mesh, appearance }, (l) => {
+            problems.push(l);
+            log(`  ${path.basename(mesh)} @${appearance}: ${l}`);
+          });
           fs.mkdirSync(texturesDir, { recursive: true });
           const list: Record<string, string> = {};
           for (const [m, out] of Object.entries(r)) {
@@ -666,8 +675,11 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
             list[m] = f;
             map.set(m, path.join(texturesDir, f));
           }
-          fs.writeFileSync(done, JSON.stringify(list));
+          log(`  ${path.basename(mesh)} @${appearance}: ${Object.keys(list).length} materials rendered${problems.length ? `, ${problems.length} problem(s), not kept` : ""}`);
+          if (problems.length) unkept.add(path.basename(mesh));
+          else fs.writeFileSync(done, JSON.stringify(list));
         } catch (e) {
+          unkept.add(path.basename(mesh));
           log(`  ${path.basename(mesh)} @${appearance}: not rendered (${e instanceof Error ? e.message : String(e)})`);
         }
       }
@@ -754,6 +766,7 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
   fs.writeFileSync(vehicleFile(raw), JSON.stringify(vehicle, null, 2));
   const off = look.parts.filter((p) => p.off).map((p) => p.name);
   if (off.length) notes.push(`Turned off in this look: ${off.join(", ")}.`);
+  if (unkept.size) notes.push(`${unkept.size} mesh${unkept.size === 1 ? "'s" : "es'"} materials had problems rendering (the log names them): drawn as far as they went, and drawn again next time this look is shown.`);
   if (render && renderedParts.size < drawn) notes.push(`${drawn - renderedParts.size} part${drawn - renderedParts.size === 1 ? "" : "s"} in plain colors: their materials couldn't be rendered.`);
   notes.push("The colors are EDGEmat's rendering of the game's materials, close but not exact; the game's own show in the game.");
   return { view, look: look.name, parts: drawn, rendered: renderedParts.size, notes };

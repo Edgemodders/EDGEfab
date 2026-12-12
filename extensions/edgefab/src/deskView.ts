@@ -201,7 +201,8 @@ Add to Library again updates it there, one version up.` });
     t.description = entry.name;
     if (entry.vehicle) {
       // "vehicle": a game car, with its own commands (package.json's menus); none of a prop's.
-      t.iconPath = new vscode.ThemeIcon("car");
+      // A speedometer: VS Code's icons have no car (codicon-car draws nothing, EDGEweb's run 2026-12-11).
+      t.iconPath = new vscode.ThemeIcon("dashboard");
       t.tooltip = new vscode.MarkdownString(`**${entry.title}**\n\n${entry.vehicle.looks.length} looks\n\n${entry.folder}`);
       t.contextValue = "vehicle";
       t.resourceUri = vscode.Uri.file(entry.folder);
