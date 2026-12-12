@@ -68,12 +68,12 @@ Checked 2026-12-12, after the REDnode session asked (it had moved REDcode's left
 
 | File | From | Replaces a game file? | State |
 |---|---|---|---|
-| `archive\pc\mod\edgefab_collision_test.archive` (4 files, 0.8 MB, 2026-11-04) | F0's collision check (`Projects\EDGEfab_Collision`) | No: only `edgefab_test\collision\drum_{a,b}.{ent,mesh}` | Test passed 2026-11-09; waiting on the owner's word to move it out |
-| `archive\pc\mod\edgefab_f1_test.archive` (64 files, 149 MB, 2026-11-09) | F1's glow and quality checks (`Projects\EDGEfab_F1`) | No: only `edgefab_f1\props\vending_*\...` (eight vending machines) | Tests passed 2026-11-09; waiting on the owner's word to move it out |
-| `red4ext\plugins\REDnode\apps\edgefab-pins\` (2026-11-09) | The world-pin test package (REDnode's `world.pin`) | No (a REDnode app, no archive) | Waiting on the owner's word; meant to go when REDnode's own `world_pin` tools come |
-| `red4ext\plugins\REDnode\apps\edgefab-ls2-shapes\` (2026-11-20) | Lip sync's LS2 spike, which moved to REDcode's branch `lipsync` on 2026-11-22 | No (a REDnode app, no archive) | Waiting on the owner's word; REDcode's `lipsync/README.md` lists it as left on the owner's PC |
+| `archive\pc\mod\edgefab_collision_test.archive` (4 files, 0.8 MB, 2026-11-04) | F0's collision check (`Projects\EDGEfab_Collision`) | No: only `edgefab_test\collision\drum_{a,b}.{ent,mesh}` | Test passed 2026-11-09; moved out 2026-12-12 |
+| `archive\pc\mod\edgefab_f1_test.archive` (64 files, 149 MB, 2026-11-09) | F1's glow and quality checks (`Projects\EDGEfab_F1`) | No: only `edgefab_f1\props\vending_*\...` (eight vending machines) | Tests passed 2026-11-09; moved out 2026-12-12 |
+| `red4ext\plugins\REDnode\apps\edgefab-pins\` (2026-11-09) | The world-pin test package (REDnode's `world.pin`) | No (a REDnode app, no archive) | Moved out 2026-12-12 |
+| `red4ext\plugins\REDnode\apps\edgefab-ls2-shapes\` (2026-11-20) | Lip sync's LS2 spike, which moved to REDcode's branch `lipsync` on 2026-11-22 | No (a REDnode app, no archive) | Moved out 2026-12-12 (REDcode's `lipsync/README.md` lists it as left on the owner's PC) |
 
-None of them changes the game's own files; the archives only add paths of their own, and the apps run only inside REDnode. Moving them out is the owner's call, to `Projects\Removed from game\<date>\` as the REDnode session did for REDcode's.
+None of them changed the game's own files; the archives only added paths of their own, and the apps ran only inside REDnode. **Moved out 2026-12-12 at the owner's word** (the game closed), to `E:\Modding\Cyberpunk 2077\Projects\Removed from game\2026-12-12\`, under the same folders as in the game (`archive\pc\mod\`, `red4ext\plugins\REDnode\apps\`). Nothing of EDGEfab's is left in the game folder. To put one back, move it to the same folder in the game.
 
 **From now on:** an in-game test that installs an archive or an app into the game ends with a step that removes it (REDcode's rule, the same here).
 
