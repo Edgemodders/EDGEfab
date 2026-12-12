@@ -62,6 +62,21 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
 
+## Test files in the game
+
+Checked 2026-12-12, after the REDnode session asked (it had moved REDcode's leftover test archives out). Everything of EDGEfab's in the game folder (`E:\SteamLibrary\steamapps\common\Cyberpunk 2077`), searched by name:
+
+| File | From | Replaces a game file? | State |
+|---|---|---|---|
+| `archive\pc\mod\edgefab_collision_test.archive` (4 files, 0.8 MB, 2026-11-04) | F0's collision check (`Projects\EDGEfab_Collision`) | No: only `edgefab_test\collision\drum_{a,b}.{ent,mesh}` | Test passed 2026-11-09; waiting on the owner's word to move it out |
+| `archive\pc\mod\edgefab_f1_test.archive` (64 files, 149 MB, 2026-11-09) | F1's glow and quality checks (`Projects\EDGEfab_F1`) | No: only `edgefab_f1\props\vending_*\...` (eight vending machines) | Tests passed 2026-11-09; waiting on the owner's word to move it out |
+| `red4ext\plugins\REDnode\apps\edgefab-pins\` (2026-11-09) | The world-pin test package (REDnode's `world.pin`) | No (a REDnode app, no archive) | Waiting on the owner's word; meant to go when REDnode's own `world_pin` tools come |
+| `red4ext\plugins\REDnode\apps\edgefab-ls2-shapes\` (2026-11-20) | Lip sync's LS2 spike, which moved to REDcode's branch `lipsync` on 2026-11-22 | No (a REDnode app, no archive) | Waiting on the owner's word; REDcode's `lipsync/README.md` lists it as left on the owner's PC |
+
+None of them changes the game's own files; the archives only add paths of their own, and the apps run only inside REDnode. Moving them out is the owner's call, to `Projects\Removed from game\<date>\` as the REDnode session did for REDcode's.
+
+**From now on:** an in-game test that installs an archive or an app into the game ends with a step that removes it (REDcode's rule, the same here).
+
 ## Wiki buttons (EDGEfab #13)
 
 Asked by REDcode for the owner (EDGEfab #13, 2026-12-11), as REDcode built it (its `5d9e87e`, `f102b6a`). Built 2026-12-11: `src/wiki.ts` (the commands; VS Code's Simple Browser, else the browser), `src/wikiPages.ts` (the map, no VS Code imports), `scripts/wiki-check.mjs` (`npm run check:wiki`). A `$(book)` button at the right end of each view's title (`navigation@9`): Desk → `edgefab/desk.html`, Project → `edgefab/add-to-project.html` (the Project view isn't released, so the wiki has no section for it yet; told EDGEweb), Library → `edgefab/library.html#the-library-view`. On the Pictures tab (`editor/title`, `navigation@99`) → `edgefab/pictures.html#the-pictures-tab`. **EDGEfab: Open the Wiki** in the palette → `edgefab/index.html`. The view buttons' commands are hidden from the palette.
