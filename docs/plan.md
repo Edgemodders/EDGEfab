@@ -136,7 +136,7 @@ Asked by the owner after EDGEquest's Trauma Team experiments (2026-11-03): reusi
 | Looks; voice; placing in the world | EDGEmat; EDGEwave; EDGEbuilder |
 | Heavy keyframe work | Blender, through its MCP server or its background |
 
-Vehicles and weapons fit the same way later: whole assets with their own rigs and animations (an AV's doors, its landing). **Vehicles have their own phases since 2026-12-10** ([Vehicles](#vehicles-the-owner-2026-12-10)).
+Vehicles and weapons fit the same way later: whole assets with their own rigs and animations (an AV's doors, its landing). **Vehicles have their own phases since 2026-12-10** ([Vehicles](#vehicles-the-owner-2026-12-10)); **weapons are proposed as FG since 2026-12-12** ([Weapons](#weapons-proposed-2026-12-12-at-the-owners-ask)).
 
 **Moving between tabs.** One subject, many tabs. Clicking an NPC opens EDGEfab's character tab with the character assembled and playing its idle. Its toolbar offers change clothes (F4), change the look (EDGEmat on that part), open an animation in the animation tab, Edit in Blender, and Try it in the game (REDnode). Every tab works on the same Desk item, so a change anywhere (a clip edited, a recolor, a Blender round trip) redraws the character in the others. A breadcrumb row leads back, as EDGEquest's step view has.
 
@@ -680,6 +680,66 @@ The full process: a car changed part by part, then built. Each part kind is a st
 
 **Agreed by the owner, 2026-12-10** (Claude's proposal, taken as it was): **FVa right after FM**, before FW. It needs FM's pieces (Open in EDGEfab on a game mesh in FMd, weathering, decals, the live view in FMe) and nothing from FW or FS, and the owner wants it soon. **FVb right after F7a.** **Order: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9.** **FVa is in 1.0** (the owner, the same day): 1.0 is props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN). FVb comes after 1.0.
 
+## Weapons (proposed 2026-12-12, at the owner's ask)
+
+The owner, 2026-12-12, asked whether weapons were on the roadmap: "editing and making new weapons, such as guns", with "the shooting and reload animations needed for V's arms as well as any gun components that are animated or sync'd to V's hands (such as loading or cocking a gun)". They weren't: the plan only said weapons "fit the same way later" ([above](#rigs-and-animation-where-they-live-owner-2026-11-04)). The owner asked for this proposal and said weapons need to be in the build plan eventually. **Everything below is a proposal until the owner agrees it.**
+
+**FG** is the id (F5 to F9, FA, FB, FM, FN, FS, FV and FW are taken; FW is Wearables, so G for guns). It splits as FV does: looks first, then a new weapon, then its animations.
+
+### How the game builds a gun (read 2026-12-12, game 2.5)
+
+Read through REDbridge on one gun, the Militech Lexington (`Items.Preset_Lexington_Default`, "M-10AF Lexington"). Field names, counts and lengths only.
+
+| Step | File | Found |
+|---|---|---|
+| 1 | The record (TweakDB, `gamedataWeaponItem_Record`) | `entityName` `weapon_root`; `appearanceResourceName` `Preset_Base_Lexington`; `visualTags` `Default`; stats as `statModifierGroups` (handling, recoil, spread, aim, damage: `Base_Lexington_Recoil_Stats`, ...); `baseReloadTime` and `baseEmptyReloadTime` 0.9; mod slots in `slotPartList` (scopes, muzzles); `audioName` `wea_set_lexington`; `fxPackage`; `placementSlots` from `WeaponRight` and `WeaponLeft` to the holster slots; `hudIcon`, `icon`, `displayName`, `localizedDescription` |
+| 2 | `weapons_appearances.csv` (`base\gameplay\factories\items\weapons\`, 97 rows; Phantom Liberty has its own) | Columns `name`, `path`, `preload`. Row 0: `Preset_Base_Lexington` is `w_handgun__militech_lexington.app` |
+| 3 | The `.app` | 17 looks (`default`, `wilson`, `toygun`, `training`, `military1` to `4`, `neon1` and `2`, `pimp1` and `2`, `krausser`, `rook`, `dying_night`, `jurij`, `debug`). Each look is the whole gun as 23 components: the frame, the rail and the magazine as `entSkinnedMeshComponent`s (two each: a mesh and a second one, likely its shadow), the muzzle lights, and three `entAnimatedComponent`s: **`Barrel`** (the gun), **`Magazine`** (the one in the gun) and **`MagazineReload`** (the fresh one in V's hand during a reload) |
+| 4 | The gun's entity (`w_handgun__militech_lexington__base1.ent`) | `Barrel` plays the rig `w_handgun__militech_lexington__base1.rig` through `weapon.animgraph`, with 5 animation sets (the gun's own, two for NPCs holding it, two for dual wield). Muzzle lights, an `entSlotComponent` for effects, an effect spawner |
+| 5 | The gun's rig | **11 bones:** `barrel_plug` (root), then `barrel`, and under it `fx_ejection_port`, `barrel_back`, `barrel_top`, `fx_muzzle`, `muzzle_slot`, `scope_slot`, `trigger`, `pos_ironsight`, `mag_slot`. So the bones are the moving parts (the barrel, which slides, and the trigger), the places mods go (scope, muzzle, magazine), the sights V aims down (`pos_ironsight`), and where the effects start (muzzle flash, ejected cases) |
+| 6 | The magazine | Its own entity (`__mag_std.ent`) with its own `entAnimatedComponent` `Magazine` and its own clips (`w_handgun_right__militech_lexington__mag_std.anims`), tied to the gun through an `entExternalComponent` naming `Barrel` |
+| 7 | The looks' materials | Layered (`.mlsetup` per look, `.mlmask`), with a second, smaller mask per look for the third person view (`..._maskssettpp.mlmask`, 24 KB beside 334 KB). So EDGEmat and FM's weathering apply as they do to cars. Decals as their own meshes per look (`__decals_01.mesh`, `__wilson_decal_d01.mesh`) |
+
+**V's arms and the gun, in step.** The first-person animation is two sets that play together:
+
+| Set | Rig | Clips |
+|---|---|---|
+| V's arms: `pwa_w_handgun__militech_lexington.anims` (female) and `pma_...` (male), `base\animations\weapon\firearms\handgun\militech_lexington\` | `player_woman_skeleton.rig` (V's whole skeleton) | 62: idle poses (shoulder, ironsight, slide, sprint), recoil (`add_recoil_single_shot_shoulder`, `add_recoil_loop`, ...), reloads, equip and unequip, melee, vault, sprint, cover, and additive sways (`add_inertia_*`, `add_walk_weapon_0`, ...) |
+| The gun: `w_handgun__militech_lexington__base1.anims` | The gun's rig above | 11: `reload`, `reload_01`, `reload_02`, `empty_reload`, `empty_reload_01`, `empty_reload_02`, `first_equip`, `safe_action`, `weapon_empty`, `idlepose_shoulder`, `recoil_shoulder` |
+
+**The gun's clips have the same names as V's, and the same lengths:** `reload` 2.3 s in both, `first_equip` 4.9 s in both, `empty_reload_01` 2.67 s in both. So the game plays the gun's clip of the same name beside V's, and the slide racking back during a reload is the gun's `barrel` bone keyed in the gun's clip while V's hand is keyed in V's. Editing a reload means editing both clips together (and the magazine's). Dual wield has its own sets for both (`dual_wield\...\pwa_w_handgun_dual_wield_left__...`), and NPCs holding the gun play their own gun clips (`base\animations\npc\gameplay\man_average\...\w_handgun_ma__militech_lexington__base1.anims`).
+
+**Unverified, read when FG starts:** how `entityName` `weapon_root` reaches the gun's entity (a `weapons.csv` row) and which look `visualTags` picks; how the record's `baseReloadTime` (0.9 s) relates to the 2.3 s reload clip (scaled, or cut short when the reload counts as done); that the two clips play in step by name (the names and lengths say so, not the game's graph); whether a new gun built on a game gun's rig can use that gun's clips unchanged; melee weapons (the same pattern is likely, not read); ArchiveXL adding a look to a weapon's `.app` (as for cars, FVa3); the second skinned mesh per part.
+
+### Where the work falls
+
+As agreed for animation on 2026-11-24 (animation editing is REDcode's), and for skeletons on 2026-11-26 (made in EDGEfab):
+
+| Piece | Home |
+|---|---|
+| A gun opened whole (its parts, its looks, its mods' places), a look changed, a new look | EDGEfab, as FVa does for cars; the materials EDGEmat's, weathering and decals FM's |
+| A new gun's mesh (Tripo in parts, Blender through F3, later Unreal through F8) laid on a game gun's rig: each part on its bone (the slide on `barrel`, the trigger on `trigger`, the magazine on its own entity), the sights at `pos_ironsight`, the muzzle and ejection port where the effects start | EDGEfab |
+| New moving parts a game gun doesn't have (a revolver's cylinder, a bolt, a pump, a hammer): bones added in the skeleton tab | EDGEfab (F7a's skeleton tab) |
+| V's arm clips and the gun's clips, edited **together on one timeline** (both bodies, first person seen through V's eyes) | REDcode's Animation Editor, asked as [REDcode #52](https://github.com/Edgemodders/REDcode/issues/52) (2026-12-12) |
+| The record, its stats in plain words ("faster reload, less recoil"), its mods' slots, a new item the game sells or drops | EDGEfab, through TweakXL |
+| Its sounds (`audioName`) | EDGEwave |
+| Trying it in the running game | REDnode (equip on V, spawn) |
+
+### Proposed stages (Claude, 2026-12-12; to agree when FG starts)
+
+| Stage | Builds | Needs |
+|---|---|---|
+| **FGa Weapon looks** | **Open a Game Weapon...**: a gun on the Desk by its name in the game, its looks listed and switched, its parts named (frame, slide, magazine, the reload magazine, rail, sights) in 3D on its rig. A look changed with EDGEmat's paint, FM's weathering and decals; **New Look from This One** as a new name in the `.app` and a record copied from the gun's (an iconic of the modder's own), through ArchiveXL and TweakXL. MCP `fab_weapon` | FVa's code (a whole asset from an `.app`'s components; looks; records) |
+| **FGb A new weapon** | A model (Tripo in parts, Blender, a GLB) laid on a game gun of the same kind: its parts bound to that gun's bones, the sights and muzzle placed with handles, the magazine split off as its own entity; the game gun's clips kept, so the new gun reloads and fires on day one. The record copied from the base gun with its own name, icon, stats in plain words and mod slots | F7a's skeleton tab (bones and pivots); F2's parts |
+| **FGc Weapon animations** | **Animate** opens V's arms, the gun and its magazine together in REDcode's Animation Editor (REDcode #52): a reload made faster or slower on both sets at once, a new cocking motion on the gun's bones in step with V's hand, both bodies. EDGEfab writes the entity and the animation sets; REDcode edits the clips | REDcode #52; REDcode #37 (TL7, a rig that isn't human) |
+| **FGd In the game** | The weapon equipped on V through REDnode, fired and reloaded in first person; refreshed after each change | REDnode; the game |
+
+**FG's phase test (proposed):** a gun of the modder's own, made from a model on a game gun's base, with a new look and a reload changed in REDcode (faster, and the slide racked by V's other hand), equipped and fired by V in the game on both bodies, with the game's own gun unchanged.
+
+### FG in the order (proposed)
+
+**After FVb: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9.** FGb needs F7a's skeleton tab and FGc needs REDcode's paired clips, both later; FG reuses FVa's and FVb's way of opening a whole asset from its `.app`. **FGa could move up right after FVa** if the owner wants weapon looks sooner: it needs nothing FVa doesn't. Whether any of FG is in 1.0 is the owner's to say (proposed: no; 1.0 stays props, clothing, NPC looks and vehicle appearances).
+
 ## Phases
 
 Each phase ends with a test the owner runs, recorded in [Tests](testing.html). After it come the release gate and, from the first preview on, a release. The order goes from small assets to large ones. **Simple textured props come first**, because they are useful alone and every later asset reuses their path into the game. **Characters and NPCs are the big effort**, split into viewing them whole, then editing them.
@@ -742,6 +802,7 @@ Filed as `request` issues when its phase starts, with the shape that would work:
 | EDGEwave | A character's voice lines: list them, play them, and replace them in a voice the modder chooses | F5, F6 |
 | REDnode | `world.spawn` and `world.load` of a project's prop or NPC after a hot load (H2c), equip on V | F2, F6 |
 | EDGEbuilder | Its B3c: the `npc` scene kind | F6 |
+| REDcode | V's arm clips and a weapon's clips (the gun's rig, its magazine) edited together on one timeline, in step, both bodies, seen through V's eyes; `openAnimationEditor` with `pairedWith` ([REDcode #52](https://github.com/Edgemodders/REDcode/issues/52), filed 2026-12-12) | FGc |
 
 ## How it is built and released
 
