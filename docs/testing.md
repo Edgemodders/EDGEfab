@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | Part A **pass** (13 checks). Part B **not run** (4 VS Code steps) |
 | [FVa1: Open a Car](#fva1-open-a-car) | Offline by Claude (REDbridge, the game's Type-66 and Galena, a scratch Desk, EDGEmat's core from npm, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-11 | Part A **pass** (23 checks on the Type-66 Jen Rowley; 14 on the Galena "Gecko"). Part B **not run** (6 VS Code steps, by script or the owner) |
 | [FMd: A game prop in EDGEfab](#fmd-a-game-prop-in-edgefab) | Offline by Claude (REDbridge, the game's air conditioner, a scratch Desk, the MCP server); VS Code steps by script or the owner | FM | 2026-12-11 | Part A **pass** (67 checks, with Add to Project through EDGEmat's main `ee488e4`). Part B **pass** (EDGEweb by script: run 1 on `d55469d` found six things, fixed; run 2 on `2980df4`, all 7 steps as written; the Looks of steps 5 and 7 a yes from the owner 2026-12-11) |
 | [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-11 | **Pass** (17 checks; 18 with `fab_open`; 19 with `fab_vehicle`) |
@@ -60,6 +61,30 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## Wiki buttons (EDGEfab #13)
+
+Asked by REDcode for the owner (EDGEfab #13, 2026-12-11), as REDcode built it (its `5d9e87e`, `f102b6a`). Built 2026-12-11: `src/wiki.ts` (the commands; VS Code's Simple Browser, else the browser), `src/wikiPages.ts` (the map, no VS Code imports), `scripts/wiki-check.mjs` (`npm run check:wiki`). A `$(book)` button at the right end of each view's title (`navigation@9`): Desk → `edgefab/desk.html`, Project → `edgefab/add-to-project.html` (the Project view isn't released, so the wiki has no section for it yet; told EDGEweb), Library → `edgefab/library.html#the-library-view`. On the Pictures tab (`editor/title`, `navigation@99`) → `edgefab/pictures.html#the-pictures-tab`. **EDGEfab: Open the Wiki** in the palette → `edgefab/index.html`. The view buttons' commands are hidden from the palette.
+
+### Part A: offline (Claude)
+
+**Steps:** from `extensions/edgefab`, `npm run check:wiki`. It bundles `wikiPages.ts`, checks the page for each kind of tab, checks every view in package.json has its page, command and button, then fetches each page from the live wiki and looks for each heading id.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-11 | main, after the change | **Pass, 13 of 13**: 4 tab cases, 3 views with their buttons, 5 pages and headings on the live wiki. Typecheck clean |
+
+### Part B: in VS Code (by script or the owner)
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | Point at the Desk view's title bar | A book button at the right end, "Open the Desk in the Wiki"; click it: an editor tab with the wiki's Desk page |
+| 2 | The same on the Project view and the Library view | Project: the Add to Project page; Library: the Library page at "The Library view" |
+| 3 | Open a Pictures tab (Generate from Words, or a Desk item's pictures), then the book button on the tab's title bar | The wiki's Pictures page at "The Pictures tab" |
+| 4 | The command palette: **EDGEfab: Open the Wiki** | EDGEfab's front page in an editor tab. The view buttons' commands are not in the palette |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
 
 ## FVa1: Open a Car
 

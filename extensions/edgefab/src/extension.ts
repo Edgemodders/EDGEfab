@@ -24,6 +24,7 @@ import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryVie
 import { askForKey, clearKey, getKey, hasKeyStore, initKeys, keyOrAsk, keysPlace, knowsWhy, noKeyWhy, setKey, showNoKeyWhy } from "./keys";
 import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks } from "./pictureTab";
 import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
+import { registerWiki } from "./wiki";
 
 declare const __VERSION__: string;
 
@@ -1290,6 +1291,7 @@ export function activate(context: vscode.ExtensionContext): void {
   void initKeys(context, log);
   const version = __VERSION__;
   log(`EDGEfab ${version}`);
+  registerWiki(context);
   // The inline Open in EDGEmat shows only with EDGEmat installed and on (the menu's stays, to find it).
   const edgematContext = () => void vscode.commands.executeCommand("setContext", "edgefab.hasEdgemat", hasEdgemat());
   edgematContext();

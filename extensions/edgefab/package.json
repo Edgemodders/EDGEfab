@@ -209,6 +209,32 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "edgefab.wiki",
+        "title": "Open the Wiki",
+        "category": "EDGEfab",
+        "icon": "$(book)"
+      },
+      {
+        "command": "edgefab.wiki.desk",
+        "title": "Open the Desk in the Wiki",
+        "icon": "$(book)"
+      },
+      {
+        "command": "edgefab.wiki.project",
+        "title": "Open the Project View in the Wiki",
+        "icon": "$(book)"
+      },
+      {
+        "command": "edgefab.wiki.library",
+        "title": "Open the Library in the Wiki",
+        "icon": "$(book)"
+      },
+      {
+        "command": "edgefab.wiki.editor",
+        "title": "Open This in the Wiki",
+        "icon": "$(book)"
+      },
+      {
         "command": "edgefab.reveal",
         "title": "Reveal in File Explorer",
         "category": "EDGEfab",
@@ -422,6 +448,21 @@
           "command": "edgefab.refresh",
           "when": "view == edgefab.desk",
           "group": "navigation@3"
+        },
+        {
+          "command": "edgefab.wiki.desk",
+          "when": "view == edgefab.desk",
+          "group": "navigation@9"
+        },
+        {
+          "command": "edgefab.wiki.project",
+          "when": "view == edgefab.project",
+          "group": "navigation@9"
+        },
+        {
+          "command": "edgefab.wiki.library",
+          "when": "view == edgefab.library",
+          "group": "navigation@9"
         },
         {
           "command": "edgefab.refreshFromLibrary",
@@ -682,6 +723,22 @@
           "when": "false"
         },
         {
+          "command": "edgefab.wiki.desk",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.wiki.project",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.wiki.library",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.wiki.editor",
+          "when": "false"
+        },
+        {
           "command": "edgefab.reveal",
           "when": "false"
         },
@@ -826,6 +883,13 @@
           "when": "false"
         }
       ],
+      "editor/title": [
+        {
+          "command": "edgefab.wiki.editor",
+          "when": "activeCustomEditorId =~ /^edgefab\\./ || activeWebviewPanelId =~ /edgefab\\./",
+          "group": "navigation@99"
+        }
+      ],
       "explorer/context": [
         {
           "command": "edgefab.makeProp",
@@ -881,7 +945,8 @@
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "check:wiki": "node scripts/wiki-check.mjs"
   },
   "devDependencies": {
     "@edgemodders/edgemat-core": "~0.3.2",
