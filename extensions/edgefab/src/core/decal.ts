@@ -222,6 +222,11 @@ export interface Patch {
   hidden?: { tri: number; by: number };
   /** How far the spot is set back from the part's own frontmost point on that side, in metres (a recess). */
   setBack: number;
+  /** The deepest seam or groove laid flat under the decal, in metres; absent when it follows the surface throughout. */
+  bridged?: number;
+  /** The part's own surface in front of the spot over some of the decal (a shelf's lip): how far in front, in metres,
+   *  and the share of the decal behind it. That piece is left out; seen from that side it is hidden. */
+  ahead?: { by: number; share: number };
 }
 
 /**
@@ -327,14 +332,25 @@ export function makePatch(m: Model, opts: { side: (typeof DecalSides)[number]; a
   const ly = (p: V3) => dot(add(p, center, -1), up);
   const lz = (p: V3) => dot(add(p, center, -1), n);
 
-  const pos: number[] = [], nrm: number[] = [], tan: number[] = [], uv: number[] = [], idx: number[] = [];
+  // How far in front of the spot the part's own surface may come and still be the surface the decal is on: beyond it is
+  // something in front (a shelf's lip across the vending machine's back wall, 2026-12-11). A piece of the decal
+  // there floated on the lip with a gap under it, so it is left out, and the decal is said to be partly hidden.
+  const bridge = Math.min(0.02, Math.max(0.005, 0.1 * Math.max(opts.width, opts.height)));
+  const aheadLimit = Math.max(bridge, 0.01);
+  let aheadArea = 0, aheadBy = 0;
+  // The part's triangles under the decal, cut to its box: those facing it, and the steep ones (a groove's walls), kept
+  // aside in case a seam is bridged.
+  const cut: { poly: Corner[]; facing: number }[] = [];
   for (const t of partTris) {
-    const f = scale(fnOf(t), toward);
-    if (dot(f, n) < 0.2) continue;
+    const facingDot = dot(scale(fnOf(t), toward), n);
+    if (facingDot < -0.2) continue;
     const ids = [m.tris[t * 3], m.tris[t * 3 + 1], m.tris[t * 3 + 2]];
     let poly: Corner[] = ids.map((i) => ({ p: P(i), n: scale(N(t, i), toward) }));
     const zs = poly.map((c) => lz(c.p));
-    if (Math.max(...zs) < -depth || Math.min(...zs) > depth) continue;
+    // In front of the spot, past the decal's depth (a shelf, the cans before the vending machine's back wall): only
+    // counted, for the word on what hides it.
+    const inFront = Math.min(...zs) > aheadLimit && Math.min(...zs) < 1;
+    if (!inFront && (Math.max(...zs) < -depth || Math.min(...zs) > depth)) continue;
     const xs = poly.map((c) => lx(c.p)), ys = poly.map((c) => ly(c.p));
     if (Math.min(...xs) > hw || Math.max(...xs) < -hw || Math.min(...ys) > hh || Math.max(...ys) < -hh) continue;
     poly = clip(poly, lx, hw);
@@ -342,18 +358,65 @@ export function makePatch(m: Model, opts: { side: (typeof DecalSides)[number]; a
     poly = clip(poly, ly, hh);
     poly = clip(poly, (p) => -ly(p), hh);
     if (poly.length < 3) continue;
+    const ahead = Math.max(...poly.map((c) => lz(c.p)));
+    if (ahead > aheadLimit) {
+      if (facingDot >= 0.2) {
+        let a = 0;
+        for (let k = 1; k + 1 < poly.length; k++) a += Math.abs(dot(cross(add(poly[k].p, poly[0].p, -1), add(poly[k + 1].p, poly[0].p, -1)), n)) / 2;
+        aheadArea += a;
+        aheadBy = Math.max(aheadBy, ahead);
+      }
+      continue;
+    }
+    cut.push({ poly, facing: facingDot });
+  }
+
+  // A seam or groove under a decal on a flat surface (panels meeting, the vending machine's back, 2026-12-11): the
+  // groove's walls don't face the decal and were left out, so the picture was cut along the seam. When most of the
+  // decal's area is one flat surface, corners up to `bridge` below it are raised to it, walls included, as a sticker
+  // lies over a seam; a bump keeps its shape (a screw head doesn't lift the whole sticker). A curved surface (a car's
+  // body, a barrel) has no such plane and keeps its shape; a deep recess or a tall rib stays as it is.
+  const flatArea = (poly: Corner[]) => {
+    let a = 0;
+    for (let k = 1; k + 1 < poly.length; k++) a += dot(cross(add(poly[k].p, poly[0].p, -1), add(poly[k + 1].p, poly[0].p, -1)), n) / 2;
+    return Math.abs(a);
+  };
+  const Flat = Math.cos((10 * Math.PI) / 180);
+  const levels = cut.filter((c) => c.facing >= Flat).map((c) => ({ z: c.poly.reduce((s, x) => s + lz(x.p), 0) / c.poly.length, a: flatArea(c.poly) })).sort((a, b) => a.z - b.z);
+  const facingArea = cut.filter((c) => c.facing >= 0.2).reduce((s, c) => s + flatArea(c.poly), 0);
+  let level = 0;
+  {
+    const half = levels.reduce((s, l) => s + l.a, 0) / 2;
+    let run = 0;
+    for (const l of levels) if ((run += l.a) >= half) { level = l.z; break; }
+  }
+  // Within 1.5 mm of one level: a drum 30 cm across has only 40% of a 15 cm decal there, flat panels nearly all of it.
+  const onLevel = levels.filter((l) => Math.abs(l.z - level) <= 0.0015).reduce((s, l) => s + l.a, 0);
+  const flat = facingArea > 0 && onLevel / facingArea >= 0.6;
+  const within = (poly: Corner[]) => poly.every((c) => Math.abs(lz(c.p) - level) <= bridge);
+  let bridged = 0;
+
+  const pos: number[] = [], nrm: number[] = [], tan: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (const { poly: original, facing: facingDot } of cut) {
+    const lay = flat && within(original);
+    if (!lay && facingDot < 0.2) continue;
+    const raised = (c: Corner) => Math.max(0, level - lz(c.p));
+    const poly = lay ? original.map((c) => (raised(c) > 0 ? { p: add(c.p, n, raised(c)), n } : c)) : original;
+    // A wall laid flat is a sliver, or folds back over the decal: those add nothing.
+    const wound = dot(cross(add(poly[1].p, poly[0].p, -1), add(poly[2].p, poly[0].p, -1)), n) >= 0;
+    if (lay && (flatArea(poly) < 1e-9 || (facingDot < 0.2 && !wound))) continue;
+    if (lay) for (const c of original) bridged = Math.max(bridged, raised(c));
     const base = pos.length / 3;
-    for (const c of poly) {
+    poly.forEach((c, k) => {
       const p = add(c.p, n, opts.lift);
       pos.push(...p);
       nrm.push(...c.n);
       // glTF's tangent: the picture's left to right on the surface; w 1, so cross(normal, tangent) is its top.
       const tg = unit(add(rt, c.n, -dot(rt, c.n)));
       tan.push(...tg, 1);
-      uv.push(lx(c.p) / opts.width + 0.5, 0.5 - ly(c.p) / opts.height);
-    }
+      uv.push(lx(original[k].p) / opts.width + 0.5, 0.5 - ly(original[k].p) / opts.height);
+    });
     // The cut polygon is convex: a fan, wound as the triangle was (facing the decal).
-    const wound = dot(cross(add(poly[1].p, poly[0].p, -1), add(poly[2].p, poly[0].p, -1)), n) >= 0;
     for (let k = 1; k + 1 < poly.length; k++) idx.push(base, wound ? base + k : base + k + 1, wound ? base + k + 1 : base + k);
   }
   if (!idx.length) throw new DecalError("Nothing of the part faces that way under the decal: try another spot or side.");
@@ -363,6 +426,10 @@ export function makePatch(m: Model, opts: { side: (typeof DecalSides)[number]; a
     center, normal: n, ...(hidden ? { hidden } : {}),
     // The ray starts 1 m out from the part's frontmost point on that side.
     setBack: Math.max(0, best - 1),
+    // Only a step a sticker would show is worth a word: under 1 mm is the surface's own noise.
+    ...(bridged >= 0.001 ? { bridged } : {}),
+    // Over 5% of the decal behind the part's own surface: worth a word.
+    ...(aheadArea / (opts.width * opts.height) > 0.05 ? { ahead: { by: aheadBy, share: Math.min(1, aheadArea / (opts.width * opts.height)) } } : {}),
   };
 }
 
@@ -414,6 +481,11 @@ export interface DecalResult {
   /** How far the spot is set back from the part's frontmost point on that side, in metres: over 5 cm, a note says it
    *  sits in a recess, where it may be in shadow in the game. */
   setBack: number;
+  /** The deepest seam or groove the decal lies flat over, in metres, as a sticker over a join; absent when none. */
+  bridged?: number;
+  /** Part of the decal behind the part's own surface in front of the spot (a shelf's lip): how far in front, in
+   *  metres, and the share behind it (0 to 1). That piece is left out, and a note says so. */
+  ahead?: { by: number; share: number };
   notes: string[];
 }
 
@@ -501,7 +573,11 @@ export async function placeDecal(req: DecalRequest): Promise<DecalResult> {
   fs.writeFileSync(weatherFile(raw), JSON.stringify(record, null, 2));
   history(req.item, `put the decal ${decal.title} on ${part.name} (${side.id}) in the look ${look}`, req.version);
   notes.push("Add to Project carries it into the game: a patch on the part, shown in this look only.");
-  return { look: entry, decal: placed, triangles: patch.indices.length / 3, ...(hidden ? { hidden } : {}), setBack: round(patch.setBack), notes };
+  if (patch.bridged) notes.push(`It lies flat over a seam or groove there, up to ${Math.max(1, Math.round(patch.bridged * 1000))} mm deep, as a sticker would.`);
+  const ahead = patch.ahead ? { by: round(patch.ahead.by), share: Math.round(patch.ahead.share * 100) / 100 } : undefined;
+  if (ahead)
+    notes.push(`About ${Math.round(ahead.share * 100)}% of it is hidden from the ${side.id} behind something of ${part.name}'s own, up to ${Math.max(1, Math.round(ahead.by * 100))} cm in front of that spot (a shelf, its lip, or what stands in front). Try a spot higher or lower, or make it smaller.`);
+  return { look: entry, decal: placed, triangles: patch.indices.length / 3, ...(hidden ? { hidden } : {}), setBack: round(patch.setBack), ...(patch.bridged ? { bridged: round(patch.bridged) } : {}), ...(ahead ? { ahead } : {}), notes };
 }
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
