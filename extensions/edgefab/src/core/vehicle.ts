@@ -18,7 +18,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Document, NodeIO, type Material, type Node, type Primitive, type Texture } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { copyToDocument, unpartition, prune } from "@gltf-transform/functions";
-import { bridgeOver, defaultCacheDir, loadLibrary, renderMaterials, type BridgeCall } from "@edgemodders/edgemat-core";
+import { bridgeOver, buildLibrary, defaultCacheDir, isCurrent, loadLibrary, renderMaterials, type BridgeCall } from "@edgemodders/edgemat-core";
 import { deskDir, slug } from "./config";
 import { quiet } from "./quiet";
 
@@ -482,6 +482,11 @@ export interface ShowResult {
   parts: number;
   rendered: number;
   notes: string[];
+  /**
+   * EDGEmat's material library, which layered paint needs: "ready" (there already), "built" (EDGEfab built it this
+   * time, about half a minute) or "missing" (couldn't be built: the paint shows plain). Absent when nothing rendered.
+   */
+  library?: "ready" | "built" | "missing";
 }
 
 export interface OpenVehicleResult extends ShowResult {
@@ -642,11 +647,39 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
 
   // 2. The game's materials, rendered once per mesh and appearance.
   const render = opts.render !== false;
-  const lib = render ? loadLibrary(defaultCacheDir()) : undefined;
   const bridge = render ? bridgeOver(opts.call) : undefined;
+  // Layered paint needs EDGEmat's material library (the game's surfaces). Without it the body renders plain grey
+  // (EDGEweb's FVa1 part B, 2026-12-11 and 12, on a PC with no EDGEmat\library.json), so EDGEfab builds it here
+  // when it is missing or from another game version: the same library, in the same place EDGEmat keeps it.
+  let lib = render ? loadLibrary(defaultCacheDir()) : undefined;
+  let library: ShowResult["library"] = render ? "ready" : undefined;
+  if (render) {
+    let current = false;
+    try {
+      current = !!lib && (await isCurrent(lib, bridge!));
+    } catch {
+      current = !!lib; // can't tell: use what is there
+    }
+    if (!current) {
+      log(lib ? "EDGEmat's material library is from another game version: building it again (about half a minute)" : "EDGEmat's material library isn't on this PC yet: building it once (about half a minute)");
+      try {
+        let last = 0;
+        lib = await buildLibrary(bridge!, defaultCacheDir(), (m, done, total) => {
+          if (Date.now() - last > 5000) { last = Date.now(); log(`  ${m}${total ? ` ${done ?? 0}/${total}` : ""}`); }
+        });
+        library = "built";
+        log(`  Built: ${lib.counts.templates} surfaces, ${lib.counts.microblends} microblends`);
+      } catch (e) {
+        log(`  Couldn't build it: ${e instanceof Error ? e.message : String(e)}`);
+        if (!lib) {
+          library = "missing";
+          notes.push(`EDGEmat's material library couldn't be built (${e instanceof Error ? e.message : String(e)}), so layered paint shows plain grey. Switch Look draws it again once the library is there (opening EDGEmat builds it too).`);
+        }
+      }
+    }
+  }
   const pngs = new Map<string, Map<string, string>>(); // mesh@appearance -> material -> png file
   const unkept = new Set<string>();
-  if (render && !lib) notes.push("EDGEmat's material library isn't on this PC yet, so layered paint shows plain: open EDGEmat once (it builds the library), then Switch Look draws it again.");
   if (render) {
     for (const key of new Set(shown.filter((p) => infos.has(p.mesh)).map((p) => `${p.mesh}@${p.appearance}`))) {
       const [mesh, appearance] = key.split("@");
@@ -654,8 +687,11 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
       // mesh and appearance naming each material's.
       const done = path.join(texturesDir, `${slug(path.basename(mesh, ".mesh"), "mesh")}@${slug(appearance, "default")}_${createHash("sha1").update(key).digest("hex").slice(0, 8)}.json`);
       const map = new Map<string, string>();
-      if (fs.existsSync(done)) {
-        for (const [m, f] of Object.entries(JSON.parse(fs.readFileSync(done, "utf8")) as Record<string, string>)) if (fs.existsSync(path.join(texturesDir, f))) map.set(m, path.join(texturesDir, f));
+      // A kept render names the library it was drawn with; one drawn with no library, another game's, or before
+      // 2026-12-12 (a plain list, no library named) is drawn again.
+      const kept = fs.existsSync(done) ? (JSON.parse(fs.readFileSync(done, "utf8")) as { library?: string; materials?: Record<string, string> }) : undefined;
+      if (kept?.materials && lib && kept.library === lib.key) {
+        for (const [m, f] of Object.entries(kept.materials)) if (fs.existsSync(path.join(texturesDir, f))) map.set(m, path.join(texturesDir, f));
       } else {
         // EDGEmat's core says what it couldn't render through its log. A render with problems is drawn but not kept,
         // so the next draw tries again: EDGEweb's first run of FVa1 part B (2026-12-11) drew the Type-66's body
@@ -675,9 +711,10 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
             list[m] = f;
             map.set(m, path.join(texturesDir, f));
           }
-          log(`  ${path.basename(mesh)} @${appearance}: ${Object.keys(list).length} materials rendered${problems.length ? `, ${problems.length} problem(s), not kept` : ""}`);
+          log(`  ${path.basename(mesh)} @${appearance}: ${Object.keys(list).length} materials rendered${lib ? "" : " without EDGEmat's library (layered paint plain), not kept"}${problems.length ? `, ${problems.length} problem(s), not kept` : ""}`);
           if (problems.length) unkept.add(path.basename(mesh));
-          else fs.writeFileSync(done, JSON.stringify(list));
+          else if (lib) fs.writeFileSync(done, JSON.stringify({ library: lib.key, materials: list }));
+          else fs.rmSync(done, { force: true });
         } catch (e) {
           unkept.add(path.basename(mesh));
           log(`  ${path.basename(mesh)} @${appearance}: not rendered (${e instanceof Error ? e.message : String(e)})`);
@@ -769,7 +806,7 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
   if (unkept.size) notes.push(`${unkept.size} mesh${unkept.size === 1 ? "'s" : "es'"} materials had problems rendering (the log names them): drawn as far as they went, and drawn again next time this look is shown.`);
   if (render && renderedParts.size < drawn) notes.push(`${drawn - renderedParts.size} part${drawn - renderedParts.size === 1 ? "" : "s"} in plain colors: their materials couldn't be rendered.`);
   notes.push("The colors are EDGEmat's rendering of the game's materials, close but not exact; the game's own show in the game.");
-  return { view, look: look.name, parts: drawn, rendered: renderedParts.size, notes };
+  return { view, look: look.name, parts: drawn, rendered: renderedParts.size, notes, library };
 }
 
 /** The parts of the look shown, grouped, in plain words, for the Desk and fab_vehicle. */

@@ -212,8 +212,14 @@ async function openGameCar(view: DeskView): Promise<void> {
     view.refresh();
     const shown = readVehicleItem(opened.folder);
     const look = shown.looks.find((l) => l.name === shown.shown)!;
-    const go = await vscode.window.showInformationMessage(
-      `EDGEfab put ${opened.vehicle.title} on the Desk: ${opened.vehicle.looks.length} looks, ${plainLook(look)} shown (${opened.parts} parts). The game's files stay as they are.`,
+    const lib =
+      opened.library === "built"
+        ? " It built EDGEmat's material library first, once, for the paint."
+        : opened.library === "missing"
+          ? ` ${opened.notes.find((n) => n.startsWith("EDGEmat's material library")) ?? ""}`
+          : "";
+    const go = await (opened.library === "missing" ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
+      `EDGEfab put ${opened.vehicle.title} on the Desk: ${opened.vehicle.looks.length} looks, ${plainLook(look)} shown (${opened.parts} parts). The game's files stay as they are.${lib}`,
       "Open in 3D",
       "Switch Look...",
     );
@@ -246,6 +252,8 @@ async function switchCarLook(folder: string, view: DeskView): Promise<void> {
     for (const n of r.notes) log(`  Note: ${n}`);
     view.refresh();
     await openIn3D(r.view);
+    const missing = r.library === "missing" ? r.notes.find((n) => n.startsWith("EDGEmat's material library")) : undefined;
+    if (missing) void vscode.window.showWarningMessage(`EDGEfab: ${missing}`);
   } catch (e) {
     log(`Switch Look failed: ${message(e)}`);
     const pick = await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log");

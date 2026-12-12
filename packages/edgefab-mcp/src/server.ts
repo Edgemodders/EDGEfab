@@ -694,6 +694,7 @@ server.registerTool(
       "action 'find': the game's cars whose name in the game or record holds the words in `query` (such as 'type 66 jen rowley' or 'quadra'), from TweakDB's Vehicle records; the player's own records first. " +
       "action 'open': `record` (a Vehicle record from 'find', such as Vehicle.v_sport2_quadra_type66_player) or `ent` (a car's .ent); `look` to show another look first. About 40 seconds the first time. " +
       "action 'look': `car` (the Desk item's name or folder) and `look` (its .ent name, its name in the .app, or the words after the car's, such as 'urban_01'): draws that look; parts shared with looks already drawn are kept, so a few seconds to 20. " +
+      "The paint needs EDGEmat's material library (the game's surfaces); 'open' and 'look' build it first when it is missing or from another game version (about half a minute, once), and say so in `library` ('ready', 'built', or 'missing', when it couldn't be built and the paint shows plain grey). " +
       "action 'describe': `car`, optional `look`: the looks it has and the parts of one, grouped (body, glass, wheels, lights, interior, extras), with each part's component, mesh and mesh appearance. " +
       "Needs REDbridge (the game's files, not the game running).",
     inputSchema: {
@@ -739,7 +740,7 @@ server.registerTool(
       return text({
         car: r.vehicle.title, desk: r.name, folder: r.folder, record: r.vehicle.record, ent: r.vehicle.ent,
         looks: r.vehicle.looks.map((x) => x.name), shown: r.look, parts: r.parts, rendered: r.rendered, view: r.view,
-        groups: describeLook(r.vehicle, r.look).groups, notes: r.notes,
+        groups: describeLook(r.vehicle, r.look).groups, library: r.library, notes: r.notes,
       });
     } catch (e) {
       return failure(e);

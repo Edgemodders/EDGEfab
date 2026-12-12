@@ -28,6 +28,14 @@ const check = (what, ok, detail = "") => {
 const near = (a, b, tol = 0.02) => a.every((x, i) => Math.abs(x - b[i]) <= tol);
 
 const bridge = await core.startBridge();
+// --no-library: a PC where EDGEmat's material library was never built (EDGEweb's FVa1 part B, 2026-12-12: the body
+// grey). EDGEmat's core keeps it in %LOCALAPPDATA%\EDGEmat; a scratch one, set after REDbridge has started.
+const noLibrary = args.includes("--no-library");
+const scratchLocal = noLibrary ? path.join(data, "localappdata") : undefined;
+if (scratchLocal) {
+  fs.mkdirSync(scratchLocal, { recursive: true });
+  process.env.LOCALAPPDATA = scratchLocal;
+}
 try {
   // ---- found by its name ------------------------------------------------------------------------------------
   let t0 = Date.now();
@@ -57,6 +65,14 @@ try {
   check("part names in plain words, unique", new Set(look.parts.map((p) => p.name)).size === look.parts.length);
   check("the view drawn", fs.existsSync(opened.view) && opened.parts > 10, `${opened.parts} parts, ${opened.rendered} with the game's materials, ${(fs.statSync(opened.view).size / 1e6).toFixed(1)} MB`);
   for (const n of opened.notes) console.log(`     note: ${n}`);
+  if (!args.includes("--plain")) {
+    if (noLibrary) {
+      check("no library on the PC: EDGEfab built EDGEmat's", opened.library === "built" && fs.existsSync(path.join(scratchLocal, "EDGEmat", "library.json")), opened.library);
+      check("every part painted, none plain", opened.rendered === opened.parts, `${opened.rendered} of ${opened.parts}`);
+    } else check("EDGEmat's library there", opened.library === "ready" || opened.library === "built", opened.library);
+    const lists = fs.readdirSync(path.join(path.dirname(opened.view), "textures")).filter((f) => f.endsWith(".json"));
+    check("each kept render names the library it was drawn with", lists.length > 0 && lists.every((f) => typeof JSON.parse(fs.readFileSync(path.join(path.dirname(opened.view), "textures", f), "utf8")).library === "string"), `${lists.length} lists`);
+  }
 
   if (isType66) {
     const part = (c) => look.parts.find((p) => p.component === c);
@@ -93,6 +109,22 @@ try {
   console.log(`     view box: width ${size[0].toFixed(2)} m, height ${size[1].toFixed(2)} m, length ${size[2].toFixed(2)} m`);
   check("car-sized: 1.6 to 2.4 m wide, 1 to 2 m tall, 3.5 to 6 m long", size[0] > 1.6 && size[0] < 2.4 && size[1] > 1 && size[1] < 2 && size[2] > 3.5 && size[2] < 6);
   check("textures in the view", doc.getRoot().listTextures().length > 0 || args.includes("--plain"), `${doc.getRoot().listTextures().length}`);
+  if (isType66 && !args.includes("--plain")) {
+    // "Rendered" can't tell grey from painted (EDGEweb, 2026-12-12): the Jen Rowley's body must come out red.
+    const { PNG } = require("pngjs");
+    const body = doc.getRoot().listNodes().find((n) => n.getName() === "body_01");
+    let best = { r: 0, g: 0, b: 0 };
+    for (const prim of body?.getMesh()?.listPrimitives() ?? []) {
+      const img = prim.getMaterial()?.getBaseColorTexture()?.getImage();
+      if (!img) continue;
+      const png = PNG.sync.read(Buffer.from(img));
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < png.data.length; i += 4) { r += png.data[i]; g += png.data[i + 1]; b += png.data[i + 2]; }
+      const n = png.data.length / 4;
+      if (r / n - g / n > best.r - best.g) best = { r: r / n, g: g / n, b: b / n };
+    }
+    check("the body painted red, not plain grey", best.r > 1.5 * best.g && best.r > 1.5 * best.b, `${body ? "" : "no node body_01; "}reddest of its pictures: ${[best.r, best.g, best.b].map((x) => x.toFixed(0)).join(",")}`);
+  }
 
   // ---- another look -----------------------------------------------------------------------------------------
   t0 = Date.now();
@@ -105,6 +137,19 @@ try {
   let threw = "";
   try { await core.showLook(opened.folder, "no_such_look", { call: bridge.call }); } catch (e) { threw = e.message; }
   check("a look it hasn't says so", /has no look/.test(threw), threw);
+
+  // A render kept before 2026-12-12 (a plain list, no library named: perhaps drawn grey) is drawn again.
+  if (!args.includes("--plain")) {
+    const tex = path.join(path.dirname(opened.view), "textures");
+    const lists = fs.readdirSync(tex).filter((f) => f.endsWith(".json"));
+    const key = JSON.parse(fs.readFileSync(path.join(tex, lists[0]), "utf8")).library;
+    for (const f of lists) fs.writeFileSync(path.join(tex, f), JSON.stringify(JSON.parse(fs.readFileSync(path.join(tex, f), "utf8")).materials));
+    const lines = [];
+    const redraw = await core.showLook(opened.folder, other.look, { call: bridge.call, log: (l) => lines.push(l) });
+    const renders = lines.filter((l) => /materials rendered/.test(l)).length;
+    const named = lists.filter((f) => JSON.parse(fs.readFileSync(path.join(tex, f), "utf8")).library === key).length;
+    check("old kept renders (no library named) drawn again and kept with the library", redraw.library === "ready" && renders > 0 && named === renders, `${renders} drawn again, ${named} kept with the library`);
+  }
   if (args.includes("--keep")) console.log(`     kept: ${opened.view}`);
 } finally {
   bridge.client.stop?.();
