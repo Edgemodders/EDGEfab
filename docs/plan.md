@@ -136,7 +136,7 @@ Asked by the owner after EDGEquest's Trauma Team experiments (2026-11-03): reusi
 | Looks; voice; placing in the world | EDGEmat; EDGEwave; EDGEbuilder |
 | Heavy keyframe work | Blender, through its MCP server or its background |
 
-Vehicles and weapons fit the same way later: whole assets with their own rigs and animations (an AV's doors, its landing). **Vehicles have their own phases since 2026-12-10** ([Vehicles](#vehicles-the-owner-2026-12-10)); **weapons are proposed as FG since 2026-12-12** ([Weapons](#weapons-proposed-2026-12-12-at-the-owners-ask)).
+Vehicles and weapons fit the same way later: whole assets with their own rigs and animations (an AV's doors, its landing). **Vehicles have their own phases since 2026-12-10** ([Vehicles](#vehicles-the-owner-2026-12-10)); **weapons are FG since 2026-12-12, after FVb** (the order agreed 2026-12-13; [Weapons](#weapons-the-owner-asked-2026-12-12)).
 
 **Moving between tabs.** One subject, many tabs. Clicking an NPC opens EDGEfab's character tab with the character assembled and playing its idle. Its toolbar offers change clothes (F4), change the look (EDGEmat on that part), open an animation in the animation tab, Edit in Blender, and Try it in the game (REDnode). Every tab works on the same Desk item, so a change anywhere (a clip edited, a recolor, a Blender round trip) redraws the character in the others. A breadcrumb row leads back, as EDGEquest's step view has.
 
@@ -680,9 +680,9 @@ The full process: a car changed part by part, then built. Each part kind is a st
 
 **Agreed by the owner, 2026-12-10** (Claude's proposal, taken as it was): **FVa right after FM**, before FW. It needs FM's pieces (Open in EDGEfab on a game mesh in FMd, weathering, decals, the live view in FMe) and nothing from FW or FS, and the owner wants it soon. **FVb right after F7a.** **Order: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9.** **FVa is in 1.0** (the owner, the same day): 1.0 is props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN). FVb comes after 1.0.
 
-## Weapons (proposed 2026-12-12, at the owner's ask)
+## Weapons (the owner asked, 2026-12-12)
 
-The owner, 2026-12-12, asked whether weapons were on the roadmap: "editing and making new weapons, such as guns", with "the shooting and reload animations needed for V's arms as well as any gun components that are animated or sync'd to V's hands (such as loading or cocking a gun)". They weren't: the plan only said weapons "fit the same way later" ([above](#rigs-and-animation-where-they-live-owner-2026-11-04)). The owner asked for this proposal and said weapons need to be in the build plan eventually. **Everything below is a proposal until the owner agrees it.**
+The owner, 2026-12-12, asked whether weapons were on the roadmap: "editing and making new weapons, such as guns", with "the shooting and reload animations needed for V's arms as well as any gun components that are animated or sync'd to V's hands (such as loading or cocking a gun)". They weren't: the plan only said weapons "fit the same way later" ([above](#rigs-and-animation-where-they-live-owner-2026-11-04)). The owner asked for this proposal and said weapons need to be in the build plan eventually. **FG's place in the order agreed by the owner 2026-12-13: after FVb, not in 1.0** ([below](#fg-in-the-order)). Its stages and test stay proposals until FG starts.
 
 **FG** is the id (F5 to F9, FA, FB, FM, FN, FS, FV and FW are taken; FW is Wearables, so G for guns). It splits as FV does: looks first, then a new weapon, then its animations.
 
@@ -736,9 +736,9 @@ As agreed for animation on 2026-11-24 (animation editing is REDcode's), and for 
 
 **FG's phase test (proposed):** a gun of the modder's own, made from a model on a game gun's base, with a new look and a reload changed in REDcode (faster, and the slide racked by V's other hand), equipped and fired by V in the game on both bodies, with the game's own gun unchanged.
 
-### FG in the order (proposed)
+### FG in the order
 
-**After FVb: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9.** FGb needs F7a's skeleton tab and FGc needs REDcode's paired clips, both later; FG reuses FVa's and FVb's way of opening a whole asset from its `.app`. **FGa could move up right after FVa** if the owner wants weapon looks sooner: it needs nothing FVa doesn't. Whether any of FG is in 1.0 is the owner's to say (proposed: no; 1.0 stays props, clothing, NPC looks and vehicle appearances).
+**Agreed by the owner, 2026-12-13** (Claude's proposal, taken as it was): **FG right after FVb**, whole (FGa not moved up after FVa). **Order: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9.** **FG is not in 1.0**: 1.0 stays props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN). FGb needs F7a's skeleton tab and FGc needs REDcode's paired clips (#52), both later; FG reuses FVa's and FVb's way of opening a whole asset from its `.app`.
 
 ## Phases
 

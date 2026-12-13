@@ -18,7 +18,7 @@ EDGEfab is the EDGE fabricator for Cyberpunk 2077, a VS Code extension with an M
 
 ## Roadmap status
 
-As of 2026-12-12. The first build (F1) is released (0.1.0 on 2026-11-18, 0.2.0 on 2026-11-22, 0.2.1 on 2026-11-25); the other phases are proposals ([build plan](plan.html)). EDGEfab covers **props, clothing and wearables, buildings, vehicles, bodies and NPC looks** (the owner, 2026-11-22, 2026-11-26, 2026-12-07 and 2026-12-10); animation editing is REDcode's (2026-11-24). The order, agreed with the owner 2026-11-26, 29, 2026-12-07 and 2026-12-10: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9. 1.0 is props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN). **Weapons (FG) proposed 2026-12-12**, after FVb, not yet agreed.
+As of 2026-12-13. The first build (F1) is released (0.1.0 on 2026-11-18, 0.2.0 on 2026-11-22, 0.2.1 on 2026-11-25); the other phases are proposals ([build plan](plan.html)). EDGEfab covers **props, clothing and wearables, buildings, vehicles, bodies and NPC looks** (the owner, 2026-11-22, 2026-11-26, 2026-12-07 and 2026-12-10); animation editing is REDcode's (2026-11-24). The order, agreed with the owner 2026-11-26, 29, 2026-12-07, 2026-12-10 and 2026-12-13: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9 (**weapons, FG, added 2026-12-13**). 1.0 is props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN); FG comes after it.
 
 | Phase | Status |
 |---|---|
@@ -40,7 +40,7 @@ As of 2026-12-12. The first build (F1) is released (0.1.0 on 2026-11-18, 0.2.0 o
 | F6 Characters, edited | Left EDGEfab 2026-11-22 (props and clothing only) |
 | F7a Animated props (a skeleton made in EDGEfab, the entity that plays its clip; the clip made in REDcode's Animation Editor or Blender) | Not started. Kept by the owner 2026-11-26, after FB |
 | FVb Vehicles, whole (part by part: body parts, wheels, lights, interior, doors on the rig, damage, handling and sound; then a new car from a model) | Not started. Asked by the owner 2026-12-10, after F7a and after 1.0 ([plan](plan.html#fvb-vehicles-whole-agreed-2026-12-10-after-f7a-stages-to-agree-when-it-starts)) |
-| FG Weapons (a game gun opened whole and given new looks; a new gun from a model on a game gun's rig; its reload and cocking edited with V's arms in REDcode; fired in the game) | Not started. **Proposed 2026-12-12** at the owner's ask, not yet agreed: after FVb, with FGa (looks) able to move up after FVa ([plan](plan.html#weapons-proposed-2026-12-12-at-the-owners-ask)). Read the same day on the Lexington: V's arm clips and the gun's own clips share names and lengths, so they are edited together (asked of REDcode, #52) |
+| FG Weapons (a game gun opened whole and given new looks; a new gun from a model on a game gun's rig; its reload and cocking edited with V's arms in REDcode; fired in the game) | Not started. Proposed 2026-12-12 at the owner's ask; **agreed 2026-12-13: after FVb, not in 1.0**; its stages are proposals until it starts ([plan](plan.html#weapons-the-owner-asked-2026-12-12)). Read the same day on the Lexington: V's arm clips and the gun's own clips share names and lengths, so they are edited together (asked of REDcode, #52) |
 | F7b-1 Small animation edits (a key focus) | Left EDGEfab 2026-11-22 (props and clothing only) |
 | F7b-2 Character animation (a key focus) | Left EDGEfab 2026-11-22 (props and clothing only) |
 | F8 Unreal assets | Not started |
