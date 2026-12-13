@@ -14,6 +14,7 @@ import {
   allRecipes, describeWeathering, libraryRecipes, markRecipe, readWeather, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
   findGameMeshes, openGameMesh, isGameItem, readGame,
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
+  changeLook, deleteLook, findLook, lookChanges, lookPaints, newLook, ownLooks, paintLook, partPieces, unpaintLook, type VehiclePart,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -239,7 +240,7 @@ async function switchCarLook(folder: string, view: DeskView): Promise<void> {
     const pick = await vscode.window.showQuickPick(
       v.looks.map((l) => ({
         label: plainLook(l),
-        description: [l.name === v.shown ? "shown now" : "", l.name === v.look && v.record ? "the look it spawns with" : ""].filter(Boolean).join(", "),
+        description: [l.made ? "yours" : "", l.name === v.shown ? "shown now" : "", l.name === v.look && v.record ? "the look it spawns with" : ""].filter(Boolean).join(", "),
         detail: `${l.name}: ${l.parts.filter((p) => !p.off).length} parts`,
         look: l.name,
       })),
@@ -258,6 +259,220 @@ async function switchCarLook(folder: string, view: DeskView): Promise<void> {
     log(`Switch Look failed: ${message(e)}`);
     const pick = await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log");
     if (pick === "Show Log") output.show();
+  }
+}
+
+/** A failed car command: said in plain words, the log one click away. */
+async function carFailed(what: string, e: unknown): Promise<void> {
+  log(`${what} failed: ${message(e)}`);
+  const pick = await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log");
+  if (pick === "Show Log") output.show();
+}
+
+/** Draws a car's look again after a change and opens it in 3D; offers another change. */
+async function drawCarLook(folder: string, look: string, done: string[], notes: string[], view: DeskView): Promise<void> {
+  await releaseFolder(folder);
+  const r = await withBridge(`EDGEfab: drawing ${plainLook(findLook(readVehicleItem(folder), look)!)}`, (call, step) => showLook(folder, look, { call, log: step }));
+  for (const n of [...notes, ...r.notes]) log(`  Note: ${n}`);
+  view.refresh();
+  await openIn3D(r.view);
+  const said = notes.filter((n) => !/^The colors are EDGEmat's/.test(n));
+  const again = await vscode.window.showInformationMessage(
+    `EDGEfab: ${done.length ? done.join("; ") : "nothing changed"}.${said.length ? ` ${said.join(" ")}` : ""}`,
+    "Change Again...",
+  );
+  if (again) await changeCarLook(folder, view, look);
+}
+
+/**
+ * Change Look on a car on the Desk (FVa2): a look of the modder's own, made from one of the game's (New Look from
+ * This One), then changed: its paint by words through EDGEmat's core, the paint like another look, a part's
+ * appearance, stickers, stripes and decals on or off, parts on or off. The game's looks stay as they are.
+ */
+async function changeCarLook(folder: string, view: DeskView, lookName?: string): Promise<void> {
+  try {
+    let v = readVehicleItem(folder);
+    const shown = findLook(v, v.shown) ?? v.looks[0];
+    let look = lookName ? findLook(v, lookName) : undefined;
+    if (!look?.made) {
+      const own = ownLooks(v);
+      type Pick = vscode.QuickPickItem & { look?: string; from?: string; other?: boolean };
+      const items: Pick[] = [
+        ...own.map((l) => ({ label: plainLook(l), description: `yours, from ${plainLook(v.looks.find((x) => x.name === l.made!.from) ?? l)}${l.name === v.shown ? ", shown now" : ""}`, detail: lookChanges(v, l.name).join("; ") || "no changes yet", look: l.name })),
+        { label: `$(add) New Look from ${plainLook(shown)}...`, description: "the look shown now", from: shown.name },
+        { label: "$(add) New Look from Another Look...", other: true },
+      ];
+      const pick = own.length
+        ? await vscode.window.showQuickPick(items, { title: `${v.title}: which look to change?`, placeHolder: "The game's looks stay as they are: change one of yours, or make one from a look of the game's", ignoreFocusOut: true })
+        : items[1];
+      if (!pick) return;
+      if (pick.look) look = findLook(v, pick.look);
+      else {
+        let from = pick.from;
+        if (pick.other) {
+          const f = await vscode.window.showQuickPick(
+            v.looks.map((l) => ({ label: plainLook(l), description: l.made ? "yours" : l.name === v.look && v.record ? "the look it spawns with" : "", look: l.name })),
+            { title: "Start the new look from", ignoreFocusOut: true },
+          );
+          if (!f) return;
+          from = f.look;
+        }
+        const title = await vscode.window.showInputBox({
+          title: `A new look of ${v.title}, from ${plainLook(findLook(v, from!)!)}`,
+          prompt: "Its name, such as Night Rider. The game's looks stay as they are.",
+          ignoreFocusOut: true,
+          validateInput: (s) => (!s.trim() ? "Give it a name." : v.looks.some((l) => plainLook(l).toLowerCase() === s.trim().toLowerCase()) ? "The car has a look by that name already." : undefined),
+        });
+        if (!title?.trim()) return;
+        look = newLook({ folder, from: from!, title });
+        log(`${v.title}: new look ${look.made!.title} (${look.name}) from ${look.made!.from}`);
+        v = readVehicleItem(folder);
+      }
+    }
+    if (!look) return;
+    const name = look.name;
+    type What = vscode.QuickPickItem & { id: string };
+    const whats: What[] = [
+      { label: "$(paintcan) Paint...", description: "a color or surface, in words", id: "paint" },
+      { label: "$(symbol-color) Paint Like Another Look...", description: "the game's paint jobs", id: "like" },
+      { label: "$(layers) Another Appearance on a Part...", description: "what one part shows", id: "appearance" },
+      { label: "$(eye-closed) Stickers, Stripes and Decals...", description: "on or off, per part", id: "pieces" },
+      { label: "$(eye) Parts On or Off...", id: "parts" },
+      ...(look.paints?.length ? [{ label: "$(discard) Paint Back as the Game Has It", id: "unpaint" }] : []),
+      { label: `$(history) Start Over from ${plainLook(v.looks.find((l) => l.name === look!.made!.from) ?? look)}`, description: "every change undone", id: "reset" },
+    ];
+    const what = await vscode.window.showQuickPick(whats, { title: `${v.title}: change ${plainLook(look)}`, placeHolder: lookChanges(v, name).join("; ") || "No changes yet", ignoreFocusOut: true });
+    if (!what) return;
+    const parts = look.parts;
+    const pickPart = async (title: string, only?: (p: VehiclePart) => boolean) => {
+      const order = ["body", "glass", "wheels", "lights", "interior", "extras"];
+      const list = parts.filter((p) => !p.off && (!only || only(p))).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+      const p = await vscode.window.showQuickPick(list.map((x) => ({ label: x.name, description: `${x.group}, shows ${x.appearance}`, detail: path.basename(x.mesh), part: x.name })), { title, matchOnDetail: true, ignoreFocusOut: true });
+      return p?.part;
+    };
+    let result: { changed: string[]; notes: string[] } | undefined;
+    if (what.id === "paint") {
+      const paints = await withBridge("EDGEfab: reading the paints", (call, step) => lookPaints(call, folder, name, step));
+      if (!paints.length) {
+        void vscode.window.showWarningMessage(`EDGEfab: no part of ${plainLook(look)} wears a layered paint to change.`);
+        return;
+      }
+      const p = await vscode.window.showQuickPick(
+        paints.map((x, i) => ({ label: `${i === 0 ? "$(star) " : ""}${path.basename(x.setup, ".mlsetup").replace(/_/g, " ")}`, description: `${x.changed ? "changed, " : ""}${x.parts.length} part${x.parts.length === 1 ? "" : "s"}`, detail: x.parts.join(", "), x })),
+        { title: "Which paint? The parts that wear it change together", placeHolder: "The first is the body's", matchOnDetail: true, ignoreFocusOut: true },
+      );
+      if (!p) return;
+      const l = await vscode.window.showQuickPick(
+        p.x.layers.map((y, i) => ({ label: `${i === 0 ? "The main color: " : ""}${y.color ?? "no color"} ${y.surface}`, description: `layer ${y.index}${y.share !== undefined ? `, ${Math.round(y.share * 100)}% of it` : ""}`, layer: y.index })),
+        { title: "Which layer? Biggest first", ignoreFocusOut: true },
+      );
+      if (!l) return;
+      const kind = await vscode.window.showQuickPick(
+        [{ label: "Color...", id: "color" }, { label: "Surface...", description: "what it is made of: car paint, chrome, matte plastic", id: "surface" }],
+        { title: "Change its", ignoreFocusOut: true },
+      );
+      if (!kind) return;
+      const said = await vscode.window.showInputBox({
+        title: kind.id === "color" ? "The new color" : "The new surface",
+        prompt: kind.id === "color" ? "In words (dark blue, matte black), or #rrggbb. The surface's closest color is used." : "In words, such as car paint glossy, chrome, plastic matte",
+        ignoreFocusOut: true,
+      });
+      if (!said?.trim()) return;
+      result = await withBridge("EDGEfab: changing the paint", (call, step) => paintLook({ folder, look: name, paint: p.x.setup, layer: l.layer, words: { [kind.id]: said.trim() }, call, log: step }));
+    } else if (what.id === "like") {
+      const o = await vscode.window.showQuickPick(
+        v.looks.filter((x) => x.name !== name).map((x) => ({ label: plainLook(x), description: x.made ? "yours" : "", look: x.name })),
+        { title: "Paint it like", placeHolder: "Every part shows what it shows in that look", ignoreFocusOut: true },
+      );
+      if (!o) return;
+      result = await changeLook(folder, name, { what: "like", look: o.look });
+    } else if (what.id === "appearance") {
+      const part = await pickPart("Which part?");
+      if (!part) return;
+      const pp = await withBridge("EDGEfab: reading the part", (call) => partPieces(call, folder, name, part));
+      const a = await vscode.window.showQuickPick(
+        pp.appearances.map((x) => ({ label: x, description: x === pp.appearance ? "shown now" : "" })),
+        { title: `${part}: its mesh's appearances`, placeHolder: "Other parts on the same mesh follow", ignoreFocusOut: true },
+      );
+      if (!a || a.label === pp.appearance) return;
+      result = await withBridge("EDGEfab: changing the part", (call) => changeLook(folder, name, { what: "appearance", part, appearance: a.label }, call));
+    } else if (what.id === "pieces") {
+      const part = await pickPart("Which part's stickers, stripes or decals?", (p) => p.group === "body" || p.group === "extras");
+      if (!part) return;
+      const pp = await withBridge("EDGEfab: reading the part", (call) => partPieces(call, folder, name, part));
+      const optional = pp.pieces.filter((x) => x.optional);
+      if (!optional.length) {
+        void vscode.window.showInformationMessage(`EDGEfab: ${part} has no stickers, stripes or decals in ${pp.appearance}.`);
+        return;
+      }
+      const picked = await vscode.window.showQuickPick(
+        optional.map((x) => ({ label: x.kind, description: x.materials.join(", "), picked: x.on, piece: x.kind })),
+        { title: `${part}: the pieces that show (ticked)`, canPickMany: true, ignoreFocusOut: true },
+      );
+      if (!picked) return;
+      const on = new Set(picked.map((x) => x.piece));
+      result = { changed: [], notes: [] };
+      await withBridge("EDGEfab: changing the pieces", async (call) => {
+        for (const x of optional) {
+          if (x.on === on.has(x.kind)) continue;
+          const r = await changeLook(folder, name, { what: "pieces", part, pieces: x.kind, on: on.has(x.kind) }, call);
+          result!.changed.push(...r.changed);
+          result!.notes.push(...r.notes);
+        }
+      });
+    } else if (what.id === "parts") {
+      const order = ["body", "glass", "wheels", "lights", "interior", "extras"];
+      const picked = await vscode.window.showQuickPick(
+        [...parts].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map((x) => ({ label: x.name, description: x.group, picked: !x.off, part: x.name })),
+        { title: `${plainLook(look)}: the parts that show (ticked)`, canPickMany: true, ignoreFocusOut: true },
+      );
+      if (!picked) return;
+      const on = new Set(picked.map((x) => x.part));
+      result = { changed: [], notes: [] };
+      for (const x of parts) {
+        if (!x.off === on.has(x.name)) continue;
+        const r = await changeLook(folder, name, { what: "part", part: x.name, on: on.has(x.name) });
+        result.changed.push(...r.changed);
+      }
+    } else if (what.id === "unpaint") {
+      result = unpaintLook(folder, name);
+    } else {
+      const sure = await vscode.window.showWarningMessage(`Start ${plainLook(look)} over? Every change to it is undone; the look stays, as ${look.made!.from} is.`, { modal: true }, "Start Over");
+      if (!sure) return;
+      result = await changeLook(folder, name, { what: "reset" });
+    }
+    log(`${v.title}, ${plainLook(look)}: ${result.changed.join("; ") || "nothing changed"}`);
+    await drawCarLook(folder, name, result.changed, result.notes, view);
+  } catch (e) {
+    await carFailed("Change Look", e);
+  }
+}
+
+/** Delete one of the modder's looks of a car on the Desk. */
+async function deleteCarLook(folder: string, view: DeskView): Promise<void> {
+  try {
+    const v = readVehicleItem(folder);
+    const own = ownLooks(v);
+    if (!own.length) {
+      void vscode.window.showInformationMessage(`EDGEfab: ${v.title} has no looks of yours. The game's looks can't be deleted.`);
+      return;
+    }
+    const pick = await vscode.window.showQuickPick(own.map((l) => ({ label: plainLook(l), description: lookChanges(v, l.name).join("; ") || "no changes", look: l.name })), { title: `${v.title}: delete one of your looks`, ignoreFocusOut: true });
+    if (!pick) return;
+    const sure = await vscode.window.showWarningMessage(`Delete your look ${pick.label} of ${v.title}? Its changes go with it.`, { modal: true }, "Delete");
+    if (!sure) return;
+    const wasShown = v.shown === pick.look;
+    if (wasShown) await releaseFolder(folder);
+    const r = deleteLook(folder, pick.look);
+    log(`${v.title}: deleted the look ${r.deleted}`);
+    view.refresh();
+    if (wasShown) {
+      const d = await withBridge("EDGEfab: drawing the car", (call, step) => showLook(folder, r.shown, { call, log: step }));
+      view.refresh();
+      await openIn3D(d.view);
+    }
+  } catch (e) {
+    await carFailed("Delete a Look", e);
   }
 }
 
@@ -1385,6 +1600,14 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.switchLook", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.vehicle) await switchCarLook(entry.folder, deskView);
+    }),
+    vscode.commands.registerCommand("edgefab.changeCarLook", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.vehicle) await changeCarLook(entry.folder, deskView);
+    }),
+    vscode.commands.registerCommand("edgefab.deleteCarLook", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.vehicle) await deleteCarLook(entry.folder, deskView);
     }),
     vscode.commands.registerCommand("edgefab.openInEdgefab", (uri?: vscode.Uri) => openGameProp(deskView, uri ?? vscode.window.activeTextEditor?.document.uri)),
     vscode.commands.registerCommand("edgefab.refreshFromLibrary", refreshFromLibrary),

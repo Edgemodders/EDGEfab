@@ -401,6 +401,17 @@
         "icon": "$(paintcan)"
       },
       {
+        "command": "edgefab.changeCarLook",
+        "title": "Change Look...",
+        "category": "EDGEfab",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "edgefab.deleteCarLook",
+        "title": "Delete a Look...",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.openInEdgefab",
         "title": "Open in EDGEfab",
         "category": "EDGEfab"
@@ -500,6 +511,21 @@
           "command": "edgefab.switchLook",
           "when": "view == edgefab.desk && viewItem == vehicle",
           "group": "1@1"
+        },
+        {
+          "command": "edgefab.changeCarLook",
+          "when": "view == edgefab.desk && viewItem == vehicle",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.changeCarLook",
+          "when": "view == edgefab.desk && viewItem == vehicle",
+          "group": "1@2"
+        },
+        {
+          "command": "edgefab.deleteCarLook",
+          "when": "view == edgefab.desk && viewItem == vehicle",
+          "group": "2@0"
         },
         {
           "command": "edgefab.addToProject",
@@ -756,6 +782,14 @@
         },
         {
           "command": "edgefab.switchLook",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.changeCarLook",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.deleteCarLook",
           "when": "false"
         },
         {

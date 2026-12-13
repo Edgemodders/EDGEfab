@@ -19,9 +19,10 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
-| [FVa1: Open a Car](#fva1-open-a-car) | Offline by Claude (REDbridge, the game's Type-66 and Galena, a scratch Desk, EDGEmat's core from npm, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-12 | Part A **pass** (30 checks on the Type-66 Jen Rowley with no material library, 28 with it; 17 on the Galena "Gecko"). Part B **partly run** (EDGEweb by script: run 1 2026-12-11, run 2 2026-12-12 on `e67ac53`: steps 1, 2, 4, 5 as expected; 3 grey without EDGEmat's material library, the cause, as expected with it; 6 as expected. Fixed: EDGEfab builds the library itself and redraws renders made without it. Steps 2, 3 and 6 to see again on a fresh `LOCALAPPDATA`) |
+| [FVa2: Change a look](#fva2-change-a-look) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner | FVa | 2026-12-13 | Part A **pass** (35 checks: a look of the modder's own, its paint blue by words with the game's look still red, stickers and parts off, an appearance, like another look, reset, delete; `fab_vehicle_look` through the MCP server). Part B **not run** (8 VS Code steps) |
+| [FVa1: Open a Car](#fva1-open-a-car) | Offline by Claude (REDbridge, the game's Type-66 and Galena, a scratch Desk, EDGEmat's core from npm, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-13 | Part A **pass** (30 checks on the Type-66 Jen Rowley with no material library, 28 with it; 17 on the Galena "Gecko"; again 2026-12-13 after FVa2's change to the view). Part B **pass** (EDGEweb by script: run 2 2026-12-12 on `e67ac53`, steps 1, 4, 5; run 3 2026-12-13 on `c0d17dd`, steps 2, 3, 6 on a fresh `LOCALAPPDATA`, the library built by EDGEfab, the car red at the first open) |
 | [FMd: A game prop in EDGEfab](#fmd-a-game-prop-in-edgefab) | Offline by Claude (REDbridge, the game's air conditioner, a scratch Desk, the MCP server); VS Code steps by script or the owner | FM | 2026-12-11 | Part A **pass** (67 checks, with Add to Project through EDGEmat's main `ee488e4`). Part B **pass** (EDGEweb by script: run 1 on `d55469d` found six things, fixed; run 2 on `2980df4`, all 7 steps as written; the Looks of steps 5 and 7 a yes from the owner 2026-12-11) |
-| [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-11 | **Pass** (17 checks; 18 with `fab_open`; 19 with `fab_vehicle`) |
+| [MCP tool annotations (EDGEfab #12)](#mcp-tool-annotations-edgefab-12) | Offline by Claude, the built MCP server | After 0.2.1 | 2026-12-13 | **Pass** (17 checks; 18 with `fab_open`; 19 with `fab_vehicle`; 20 with `fab_vehicle_look`, 2026-12-13) |
 | [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (29 checks). Part B **pass** (EDGEweb by script: steps 1, 3, 4, 5 on `43d8924`; step 2's button fixed and steps 1 to 3 again on `84c116a`). Part C **not run** (the game, with FMa's, EF8) |
 | [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (35 checks since 2026-12-09, with the warnings for a spot hidden or in a recess). Part B **pass** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look a yes from the owner 2026-12-09; one finding fixed 2026-12-09). The logo in the recess, seen 2026-12-10: the owner, 2026-12-11, sees it on the back but cut by the seams between the rear panels. The cause was a shelf, built 2026-12-11: a warning when the part's own surface hides some of the decal, and a decal bridging real seams (`decal-seam-check.mjs` 10 of 10, `decal-check` 35 again); step 4's new warning to see in VS Code by script. Part C **not run** (the game, the owner) |
 | [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-12 | Part A **pass** (28 checks since 2026-12-09, with Add to Library). Part B **pass** (EDGEweb by script: steps 1, 2, 4 and 5 as expected, again on `eb931a1`; two findings fixed 2026-12-09; step 3's Look "Yes" from the owner, 2026-12-12). Part C **not run** (the game, the owner, EF8) |
@@ -102,6 +103,57 @@ Asked by REDcode for the owner (EDGEfab #13, 2026-12-11), as REDcode built it (i
 |---|---|---|---|
 | 1 | 2026-12-11 | `dist/edgefab-0.2.1-689132d.vsix`, REDcode `f102b6a`, scratch data (EDGEweb by script) | **All 4 as expected:** Desk → `wiki/edgefab/desk.html` ("The Desk"), Project → `edgefab/add-to-project.html`, Library → `edgefab/library.html#the-library-view`, the Pictures tab ("Open This in the Wiki") → `edgefab/pictures.html#the-pictures-tab`, EDGEfab: Open the Wiki → `edgefab/index.html`; no view-button commands in the palette. **Pass** |
 
+## FVa2: Change a look
+
+FVa2, built 2026-12-13 (core `carLook.ts`, `vehicle.ts`'s `showLook`; plan.md, "FVa in stages"):
+- **Change Look...** on a car on the Desk (the pencil, and its menu) works on looks of the modder's own. The game's looks stay as they are: the first time, it makes one, **New Look from** the look shown (or another look), named in plain words ("Night Rider") and in the game as the car names its own (`quadra_type66__basic_night_rider`). It is kept in `vehicle.json` beside the game's looks.
+- **Paint...**: the layered paints the look's parts wear (each an `.mlsetup` shared by the parts that wear it, the body's first), a layer (biggest first: the first is the main color), then a color in words or #rrggbb, or a surface in words, through EDGEmat's core (`patchFromWords`, `applyLayerEdit`: the surface's closest color preset, as `mat_edit`). The edited setup is kept as WolvenKit JSON in `looks\<look>\`; the game's is only read. The view draws it through `renderMaterials`'s `live` hook (the edited setup's color map in place of the game's); kept renders name the paint they were drawn with.
+- **Paint Like Another Look...** (every part shows what it shows in that look), **Another Appearance on a Part...** (other parts on the same mesh follow), **Stickers, Stripes and Decals...** (ticked pieces show; the part's chunk mask, as the game hides them per look), **Parts On or Off...**, **Paint Back as the Game Has It**, **Start Over from** the look it was made from.
+- After each change the look is drawn again and opens in 3D, with **Change Again...**. The Desk lists "Your look: ..." with its changes in plain words; **Switch Look...** marks them "yours"; **Delete a Look...** deletes one (the game's can't be).
+- MCP `fab_vehicle_look` (`new`, `paints`, `paint`, `unpaint`, `pieces`, `change` with `appearance`, `part`, `pieces`, `like`, `reset`, `delete`); `fab_vehicle` `describe` marks the modder's looks with their changes.
+- **Not yet:** FM's weathering and decals on a car's body (FVa2's next step), a look into a project (FVa3).
+
+**What was read first** (2026-12-13, game 2.5, the Type-66): each look's body paint is its own `.mlsetup` on `vehicle_destr_blendshape.mt` (`special_ext_01`, `urban_ext01`, `rogue_ext01`, ...), all through one mask set (`type66__ext01.mlmask`); stickers, stripes (`stripes_black`, `stripes_gold`), decals and branding are their own materials on their own submeshes (`vehicle_mesh_decal.mt`, `metal_base`). The Jen Rowley's main paint is layer 0 (`plastic tech hq 01 30`, 34% of the mask), with dust layers over it. The Type-66 Jen Rowley wears 15 layered setups (body, interior, tires, rims, engine, chassis, pedals, ...).
+
+### Part A: offline (Claude)
+
+**Steps:**
+1. `npm run build` in `extensions/edgefab` and in `packages/edgefab-mcp`.
+2. From `extensions/edgefab`: `node scripts/carlook-check.mjs` (`--keep` keeps the scratch Desk, `--verbose` the log and each body material's color).
+
+It needs the game's files, not the game running, and EDGEmat's core from npm. A scratch Desk (`EDGEFAB_DATA`), never the modder's. About 5 minutes.
+
+**Expected (the Type-66 Jen Rowley):**
+- **A new look** "Night Rider" from jen rowley: named `quadra_type66__basic_night_rider`, its parts the Jen Rowley's, kept beside the game's looks, found by its plain name. The same name again is refused; a game look can't be changed or deleted.
+- **Its paints:** the body's first (`special_ext_01.mlsetup`, on 7 parts), its layers biggest first.
+- **Paint:** before any change it draws as the Jen Rowley (red, about 82,34,24). Color "blue" goes to the main layer (layer 0), kept in `looks\night_rider\`; drawn, the body's paint is blue; the Jen Rowley drawn again is still red.
+- **Pieces:** the body's appearances listed (it shows `special_01`), decals among its pieces; decals off changes the body's chunk mask and draws fewer pieces; off twice says so; a piece it hasn't is refused.
+- **Parts and appearances:** the hood off is not drawn; the body shows `urban_01`; an appearance the mesh hasn't is refused; painted like the Rogue, the body shows `rogue_01`; the changes listed in plain words.
+- **From a look, reset, delete:** a look made from the Night Rider keeps its paint as its own copy; reset puts the Night Rider back as the Jen Rowley with its paint gone; Paint Back works; a deleted look's folder goes, the view back on the look it came from.
+- **Through the MCP server:** `fab_vehicle_look` `new` (from urban_01, "From MCP"), `paints` (`urban_ext01.mlsetup` first), `paint` color "dark green" (drawn, the body green), `pieces`, `change` stickers off, a game look refused, `delete`.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-13 | main, after the change | **Pass, 35 of 35** (after one fix to the check itself: it first measured the body's biggest picture, the stickers' sheet, not its paint). Opened in 63 s; the paints read in 24 s; the Night Rider drawn blue in 36 s (body paint 31,53,89, the Jen Rowley still 82,34,24); "blue" went to the surface's closest preset `7c4101_null`; decals off: 10 pieces drawn on the body against 12; "From MCP" painted dark green through the MCP server, 30,60,29. Also on this build: `vehicle-check.mjs` (FVa1, after `showLook`'s change), `annotations-check.mjs` 20 checks (19 tools), typecheck clean (extension and MCP server) |
+
+### Part B: in VS Code (by script or the owner)
+
+With a build of main and REDcode (for REDbridge and the 3D view), and the Type-66 Jen Rowley on the Desk (FVa1's part B, or Open a Game Car...). A scratch `EDGEFAB_DATA` or the modder's own Desk; the game's files are only read.
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | Right-click the car on the Desk | **Change Look...** and **Delete a Look...** beside Switch Look...; inline, a pencil beside the eye and the paint can |
+| 2 | **Change Look...** (no looks of yours yet) | Asks the new look's name, "A new look of Type-66 "Jen Rowley", from jen rowley". Type `Night Rider`. Then a list: Paint..., Paint Like Another Look..., Another Appearance on a Part..., Stickers, Stripes and Decals..., Parts On or Off..., Start Over from jen rowley |
+| 3 | **Paint...**; pick the first paint, then the first layer, **Color...**, type `blue` | The paints listed, the body's first (special ext 01, "7 parts", the parts named under it); its layers, "The main color: red plastic tech hq 01 30" first. Then about half a minute, then the 3D view opens on the car with a blue body (the stickers, rims and lights as before). The message names the change ("special_ext_01, layer 0: color blue") and the preset it chose, with **Change Again...** |
+| 4 | Expand the car on the Desk | "Look shown: Night Rider", "27 looks in the game" (the game's only), "Your look: Night Rider, 1 change from jen rowley" (its tooltip names the change) |
+| 5 | **Change Again...**, **Stickers, Stripes and Decals...**, pick **body** | The body's pieces, ticked: stickers, branding, stripes, decals. Untick **decals** and **stickers**, OK. Drawn again: the white door number and the stickers gone, the paint still blue |
+| 6 | **Change Look...**, pick **Night Rider**, **Parts On or Off...**, untick **hood** | Drawn without its hood |
+| 7 | **Switch Look...** | The looks in words, Night Rider marked "yours, shown now". Pick **jen rowley**: red, its door number and stickers back |
+| 8 | **Change Look...**, **Night Rider**, **Start Over from jen rowley**, confirm | Drawn red again, as the Jen Rowley. Then **Delete a Look...**, **Night Rider**, confirm: gone from the Desk's lines and Switch Look |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+
 ## FVa1: Open a Car
 
 FVa1, built 2026-12-11 (core `vehicle.ts`; plan.md, "FVa in stages"):
@@ -138,6 +190,7 @@ It needs the game's files, not the game running, and EDGEmat's core from npm (`r
 | 3 | 2026-12-12 | main, EDGEfab builds the material library | **Pass, 30 of 30** with `--no-library` (a scratch `LOCALAPPDATA` with no EDGEmat library): the library built during the open (50 s in all, 26 s of it the library), 39 of 39 parts painted, the body's reddest picture 82,34,24 (red), 35 kept renders each naming the library, 33 old-style ones (no library named) drawn again and kept with it |
 | 4 | 2026-12-12 | the same, with the library on this PC | **Pass, 28 of 28**: `library` "ready", opened in 26 s, the body red |
 | 5 | 2026-12-12 | the same, `--words "galena gecko"` | **Pass, 17 of 17** |
+| 6 | 2026-12-13 | main, with FVa2's change to `showLook` (the library helper shared, the `live` hook) | **Pass, 28 of 28**: opened in 48 s, 39 parts all rendered, the body red (82,34,24), urban 01 in 26 s, 33 old-style renders drawn again |
 
 ### Part B: in VS Code (by script or the owner)
 
@@ -156,6 +209,7 @@ With a build of main and REDcode (for REDbridge and the 3D view). A scratch `EDG
 |---|---|---|---|
 | 1 | 2026-12-11 | `dist/edgefab-0.2.1-71fe6d0.vsix`, REDcode `f102b6a`, EDGEmat main `d81d3a1`, scratch data (EDGEweb by script); steps 3 and 6 again on `689132d` with EDGEmat `b9514c8`, the car opened afresh | Steps 1, 2 and 5 as expected (2: 43 s, "40 parts"; the step said 39, now "about 40"). **3 and 6 differed on `71fe6d0`:** every part in place (146 submeshes, 2.39 × 1.44 × 5.77 m), but the body plain grey: its materials and the chassis's shared one 1.9 KB picture (17 pictures in all). **As expected on `689132d`:** 33 pictures, red, white door number, push bar, hood scoop; urban 01 dark blue-purple with a black hood and silver stripes in about 25 s, back to jen rowley in 1 to 2 s. The cause is not found: nothing that renders changed between the two builds; EDGEfab bundles its own copy of EDGEmat's core, so EDGEmat's extension shouldn't matter; EDGEmat's material library on this PC was written 2026-12-09 and still matches the 2.51 game. **Made sturdier 2026-12-12:** a render EDGEmat's core reports problems with is drawn but not kept (it used to be kept until the car was reopened), a note says so, and the log names each mesh's renders; a missing material library is said in plain words. `vehicle-check.mjs` 23 of 23 again, no render problems on a normal run. **4 differed:** no icon; the `car` codicon doesn't exist in that VS Code (a blank gap on the title bar). Now `dashboard` (a speedometer). Steps 1, 3, 4 and 6 to see again |
 | 2 | 2026-12-12 | `dist/edgefab-0.2.1-e67ac53.vsix`, EDGEmat `093232b`, REDcode `957102f`, a fresh scratch Desk and a fresh scratch `LOCALAPPDATA` (EDGEweb by script) | Steps 1, 2 and 4 as expected (1: 21 cars, the speedometer icon; 2: 25 s, 40 parts). **3 grey again, and the cause found:** the log's note said EDGEmat's material library wasn't on the PC (the scratch `LOCALAPPDATA` had no `EDGEmat\library.json`); run 1 had none either, and by its rerun EDGEmat's tests had built it. Without the library layered paint renders plain, yet each mesh's line said "N materials rendered", and the plain renders were kept. **Two findings:** (a) the note's advice didn't hold: after EDGEmat built its library, Switch Look to jen rowley or urban 01 stayed grey (their plain renders kept); only a look never drawn, or the car opened again, came out painted; (b) only the log said the library was missing, not the message. Step 3 with the library as expected (red, white door number, rims, push bar, hood scoop); step 6 as expected (urban 01 in about 20 s, back to jen rowley in under a second). **Fixed 2026-12-12:** EDGEfab builds EDGEmat's material library itself when it is missing or from another game version (edgemat-core's `buildLibrary`, about 26 s once, in the same place EDGEmat keeps it); a render is kept with the library's key, so one drawn without it, or before this fix, is drawn again; the result's `library` (`ready`, `built`, `missing`) reaches the message after Open a Game Car and a warning after Switch Look when it couldn't be built; each mesh's log line says when it rendered without the library. `vehicle-check.mjs` gains `--no-library` (a scratch `LOCALAPPDATA`) and checks the body comes out red by its pictures' color; part A runs 3 to 5. Steps 2, 3 and 6 to see again on a fresh `LOCALAPPDATA` |
+| 3 | 2026-12-13 | `dist/edgefab-0.2.1-c0d17dd.vsix`, a fresh scratch Desk and a fresh scratch `LOCALAPPDATA` with no `EDGEmat\library.json`, EDGEmat's side bar never opened (EDGEweb by script) | **Steps 2, 3 and 6 as expected; with run 2's steps 1, 4 and 5, part B passes.** Step 2: 53 s, "...27 looks, jen rowley shown (39 parts)... It built EDGEmat's material library first, once, for the paint.", Open in 3D and Switch Look...; the log: the library built in 25 s (386 surfaces, 131 microblends, 11.3 MB). Step 3: red at the first open. Step 6: urban 01 in 15.8 s, dark blue-purple with a black roof. 39 parts where runs 1 and 2 read 40: the roof sticker's mesh exports nothing (the log's note), as the step's "about 40" allows. Not tried: a render kept from before the library was built (this build builds it first) |
 
 ## FMd: A game prop in EDGEfab
 
@@ -245,7 +299,7 @@ Asked by EDGEchat for its Codex version (EDGEfab #12, 2026-12-09). Codex decides
 | Group | Annotations | Tools |
 |---|---|---|
 | Reads | `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false` | `fab_desk`, `fab_library` |
-| Work on this PC (the Desk, a project, the EDGE Library) | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false` | `fab_open` (since FMd), `fab_vehicle` (since FVa1), `fab_size`, `fab_fix`, `fab_edit`, `fab_glow`, `fab_weather`, `fab_decal`, `fab_add`, `fab_library_add`, `fab_library_edit`, `fab_refresh`, `fab_rename` |
+| Work on this PC (the Desk, a project, the EDGE Library) | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false` | `fab_open` (since FMd), `fab_vehicle` (since FVa1), `fab_vehicle_look` (since FVa2), `fab_size`, `fab_fix`, `fab_edit`, `fab_glow`, `fab_weather`, `fab_decal`, `fab_add`, `fab_library_add`, `fab_library_edit`, `fab_refresh`, `fab_rename` |
 | Can call an outside service billed to the modder's key | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: true` | `fab_picture` (OpenAI), `fab_make` (Tripo, from words or a picture), `fab_tripo` (Tripo's balance) |
 
 **Steps:**
@@ -260,6 +314,7 @@ Asked by EDGEchat for its Codex version (EDGEfab #12, 2026-12-09). Codex decides
 | 1 | 2026-12-10 | main, after the change | **Pass**: 16 tools listed, each with its group's annotations (17 checks). Codex runs 13 without asking and asks before the 3 that can reach a paid service |
 | 2 | 2026-12-10 | main, with FMd's `fab_open` (work on this PC) | **Pass**: 17 tools, 18 checks |
 | 3 | 2026-12-11 | main, with FVa1's `fab_vehicle` (work on this PC) | **Pass**: 18 tools, 19 checks |
+| 4 | 2026-12-13 | main, with FVa2's `fab_vehicle_look` (work on this PC) | **Pass**: 19 tools, 20 checks |
 
 ## FMc: Weathering recipes
 

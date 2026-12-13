@@ -27,6 +27,7 @@ import {
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
   findGameMeshes, openGameMesh,
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
+  changeLook, deleteLook, lookChanges, lookPaints, newLook, paintLook, partPieces, unpaintLook, type LookChange,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -690,7 +691,7 @@ server.registerTool(
     description:
       "Open a game car in EDGEfab (the extension's Open a Game Car, FVa's first stage): a car goes onto EDGEfab's Desk as a <name>.vehicle.asset item with every look the game has for it, " +
       "and one look is drawn whole in `view`, a GLB for REDcode's 3D view: each part placed on the car's rig as the game places it, its materials (the paint's layers included) rendered by EDGEmat's core, close to the game's but not exact. " +
-      "The game's files are only read. Changing a look and adding one of the modder's own are FVa's next stages, not built yet. " +
+      "The game's files are only read. A look of the modder's own, made from one of the game's and changed, is fab_vehicle_look's; writing it into a project is FVa's next stage, not built yet. " +
       "action 'find': the game's cars whose name in the game or record holds the words in `query` (such as 'type 66 jen rowley' or 'quadra'), from TweakDB's Vehicle records; the player's own records first. " +
       "action 'open': `record` (a Vehicle record from 'find', such as Vehicle.v_sport2_quadra_type66_player) or `ent` (a car's .ent); `look` to show another look first. About 40 seconds the first time. " +
       "action 'look': `car` (the Desk item's name or folder) and `look` (its .ent name, its name in the .app, or the words after the car's, such as 'urban_01'): draws that look; parts shared with looks already drawn are kept, so a few seconds to 20. " +
@@ -717,7 +718,7 @@ server.registerTool(
         if (!l) throw new Error(`${v.title} has no look ${look}. Its looks: ${v.looks.map((x) => x.name).join(", ")}.`);
         return text({
           car: v.title, record: v.record, ent: v.ent, folder, spawnsWith: v.look, shown: v.shown,
-          looks: v.looks.map((x) => ({ name: x.name, plain: plainLook(x), app: x.app, appLook: x.appLook })),
+          looks: v.looks.map((x) => ({ name: x.name, plain: plainLook(x), app: x.app, appLook: x.appLook, ...(x.made ? { yours: true, madeFrom: x.made.from, changes: lookChanges(v, x.name) } : {}) })),
           look: l.name,
           groups: describeLook(v, l.name).groups,
           parts: l.parts.map((p) => ({ name: p.name, group: p.group, component: p.component, mesh: p.mesh, appearance: p.appearance, ...(p.chunkMask ? { chunkMask: p.chunkMask } : {}), ...(p.excluded ? { excluded: true } : {}) })),
@@ -742,6 +743,102 @@ server.registerTool(
         looks: r.vehicle.looks.map((x) => x.name), shown: r.look, parts: r.parts, rendered: r.rendered, view: r.view,
         groups: describeLook(r.vehicle, r.look).groups, library: r.library, notes: r.notes,
       });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "fab_vehicle_look",
+  {
+    annotations: OnThisPc,
+    description:
+      "A look of the modder's own on a car on the Desk (the extension's Change Look..., FVa's second stage). The game's looks stay as they are: a look is made from one of them ('new'), then changed. " +
+      "Each change redraws the look in `view` (a GLB for REDcode's 3D view, the paint rendered by EDGEmat's core: close to the game's, not exact) unless draw is false. All of it stays on the Desk; FVa3, not built yet, writes a look into a project. " +
+      "action 'new': `from` (a look of the car's, the game's or the modder's) and `title` (its name in plain words, such as 'Night Rider'); it is named in the game as the car's looks are (quadra_type66__basic_night_rider). " +
+      "action 'paints': the layered paints the look's parts wear (each an .mlsetup, shared by the parts that wear it, the body's first) with their layers that show, biggest first: the first is the main color. " +
+      "action 'paint': one layer of a paint changed by words, as EDGEmat's mat_edit takes them: `color` (words such as 'dark blue', #rrggbb, or 'r g b': the surface's closest color preset is used, and `notes` says which), `surface` (words or a game .mltemplate path), `roughness`, `metal`; " +
+      "`paint` picks which (a setup's name or a part that wears it; default the body's), `layer` which layer (default the main color). Changing it again builds on the last change; 'unpaint' puts a paint (or all) back as the game has it. " +
+      "action 'pieces': a part's appearances (its mesh's, for 'appearance') and its pieces (stickers, stripes, decals, branding, ... by their materials) with on or off. " +
+      "action 'change' with `what`: 'appearance' (a `part` shows another `appearance` of its mesh; other parts on the same mesh follow), 'part' (a `part` turned `on` or off), " +
+      "'pieces' (a kind of piece on a `part`, such as 'stickers', 'stripes' or 'decals', turned `on` or off: the game hides them per look by their submeshes), 'like' (every part shows what it shows in another `like` look: the game's paint jobs), 'reset' (back as the look it was made from). " +
+      "action 'delete': deletes one of the modder's looks. Parts by their plain names (fab_vehicle 'describe' lists them: 'body', 'hood', 'front left door') or component names. Needs REDbridge (the game's files, not the game running).",
+    inputSchema: {
+      car: z.string().describe("The car on the Desk: its name or folder (fab_desk lists cars)."),
+      action: z.enum(["new", "paints", "paint", "unpaint", "pieces", "change", "delete"]),
+      look: z.string().optional().describe("The modder's look to change, by its title or name; for 'paints' and 'pieces' any look. Not for 'new'."),
+      from: z.string().optional().describe("For 'new': the look it starts as."),
+      title: z.string().optional().describe("For 'new': its name in plain words."),
+      what: z.enum(["appearance", "part", "pieces", "like", "reset"]).optional().describe("For 'change'."),
+      part: z.string().optional().describe("For 'pieces' and 'change': the part."),
+      appearance: z.string().optional().describe("For change 'appearance'."),
+      pieces: z.string().optional().describe("For change 'pieces': stickers, stripes, decals, branding, or a material's name."),
+      on: z.boolean().optional().describe("For change 'part' and 'pieces': true on, false off."),
+      like: z.string().optional().describe("For change 'like': the other look."),
+      paint: z.string().optional().describe("For 'paint' and 'unpaint': which paint, by its setup's name or a part that wears it."),
+      layer: z.number().int().min(0).optional().describe("For 'paint': the layer; default the main color."),
+      color: z.string().optional().describe("For 'paint'."),
+      surface: z.string().optional().describe("For 'paint'."),
+      roughness: z.string().optional().describe("For 'paint'."),
+      metal: z.string().optional().describe("For 'paint'."),
+      draw: z.boolean().default(true).describe("Draw the look again after a change (seconds to half a minute)."),
+    },
+  },
+  async (a) => {
+    try {
+      const folder = vehicleFolder(a.car);
+      const { call } = await getBridge();
+      const v0 = readVehicleItem(folder);
+      const lookName = a.look ?? (a.action === "paints" || a.action === "pieces" ? v0.shown : undefined);
+      const need = (x: unknown, what: string) => {
+        if (x === undefined || x === "") throw new Error(`Pass ${what}.`);
+      };
+      const drawn = async (name: string, rest: Record<string, unknown>) => {
+        if (!a.draw) return text({ ...rest, note: "Not drawn: fab_vehicle 'look' draws it." });
+        const r = await showLook(folder, name, { call, log });
+        return text({ ...rest, view: r.view, parts: r.parts, notes: r.notes, changes: lookChanges(readVehicleItem(folder), name) });
+      };
+      if (a.action === "new") {
+        need(a.from, "from: the look it starts as");
+        need(a.title, "title: its name in plain words");
+        const l = newLook({ folder, from: a.from!, title: a.title! });
+        return drawn(l.name, { look: l.name, title: l.made!.title, madeFrom: l.made!.from });
+      }
+      need(lookName, "look: the modder's look (action 'new' makes one)");
+      if (a.action === "paints") return text({ look: lookName, paints: await lookPaints(call, folder, lookName!, log) });
+      if (a.action === "pieces") {
+        need(a.part, "part");
+        return text(await partPieces(call, folder, lookName!, a.part!));
+      }
+      if (a.action === "delete") return text(deleteLook(folder, lookName!));
+      if (a.action === "unpaint") {
+        const r = unpaintLook(folder, lookName!, a.paint);
+        return r.changed.length ? drawn(r.look, { ...r }) : text(r);
+      }
+      if (a.action === "paint") {
+        const words = Object.fromEntries(Object.entries({ color: a.color, surface: a.surface, roughness: a.roughness, metal: a.metal }).filter(([, x]) => x !== undefined));
+        if (!Object.keys(words).length) throw new Error("Pass what to change: color, surface, roughness or metal.");
+        const r = await paintLook({ folder, look: lookName!, paint: a.paint, layer: a.layer, words, call, log });
+        return drawn(r.look, { ...r });
+      }
+      need(a.what, "what: appearance, part, pieces, like or reset");
+      let change: LookChange;
+      if (a.what === "appearance") {
+        need(a.part, "part");
+        need(a.appearance, "appearance");
+        change = { what: "appearance", part: a.part!, appearance: a.appearance! };
+      } else if (a.what === "part" || a.what === "pieces") {
+        need(a.part, "part");
+        need(a.on, "on: true or false");
+        if (a.what === "pieces") need(a.pieces, "pieces: stickers, stripes, decals, ...");
+        change = a.what === "part" ? { what: "part", part: a.part!, on: a.on! } : { what: "pieces", part: a.part!, pieces: a.pieces!, on: a.on! };
+      } else if (a.what === "like") {
+        need(a.like, "like: the other look");
+        change = { what: "like", look: a.like! };
+      } else change = { what: "reset" };
+      const r = await changeLook(folder, lookName!, change, call);
+      return r.changed.length ? drawn(r.look, { ...r }) : text(r);
     } catch (e) {
       return failure(e);
     }

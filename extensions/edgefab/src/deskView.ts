@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
-  describeLook, deskDir, editState, findLook, fixState, glowWords, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
+  describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
   type EditRecord, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 
@@ -177,13 +177,25 @@ Add to Library again updates it there, one version up.` });
       label: `Look shown: ${plainLook(shown)}`,
       detail: `${shown.parts.filter((p) => !p.off).length} parts${own && own.name === shown.name && v.record ? ", the look it spawns with" : ""}`,
       icon: "eye",
-      tooltip: `${shown.name}\n${shown.app}, look ${shown.appLook}\n\nClick to see it in 3D. Switch Look... shows another.`,
+      tooltip: `${shown.name}\n${shown.app}, look ${shown.appLook}${shown.made ? "\nYours" : ""}\n\nClick to see it in 3D. Switch Look... shows another; Change Look... changes one of yours.`,
       open: entry.model,
     });
-    lines.push({ kind: "line", label: `${v.looks.length} looks in the game`, detail: v.looks.map(plainLook).join(", "), icon: "paintcan", tooltip: v.looks.map((l) => `${plainLook(l)}${l.name === v.look ? " (the look it spawns with)" : ""}`).join("\n") });
+    const game = v.looks.filter((l) => !l.made);
+    lines.push({ kind: "line", label: `${game.length} looks in the game`, detail: game.map(plainLook).join(", "), icon: "paintcan", tooltip: game.map((l) => `${plainLook(l)}${l.name === v.look ? " (the look it spawns with)" : ""}`).join("\n") });
+    for (const l of ownLooks(v)) {
+      const changes = lookChanges(v, l.name);
+      const from = v.looks.find((x) => x.name === l.made!.from);
+      lines.push({
+        kind: "line",
+        label: `Your look: ${plainLook(l)}`,
+        detail: changes.length ? `${changes.length} change${changes.length === 1 ? "" : "s"} from ${from ? plainLook(from) : l.made!.from}` : `as ${from ? plainLook(from) : l.made!.from}, no changes yet`,
+        icon: "edit",
+        tooltip: `${l.name}\n\n${changes.join("\n") || "No changes yet."}\n\nSwitch Look... shows it; Change Look... changes it. It stays on the Desk: the game's looks are untouched.`,
+      });
+    }
     const d = describeLook(v, shown.name);
     for (const [g, names] of Object.entries(d.groups)) if (names.length) lines.push({ kind: "line", label: GroupWords[g] ?? g, detail: names.join(", "), icon: GroupIcons[g] ?? "symbol-structure", tooltip: names.join("\n") });
-    lines.push({ kind: "line", label: v.record ? `From the game: ${v.title}` : `From the game: ${v.ent}`, detail: v.record, icon: "info", tooltip: `${v.record ?? ""}\n${v.ent}\n\nThe game's files are only read. Changing a look and adding one of your own come next (FVa's next stages).` });
+    lines.push({ kind: "line", label: v.record ? `From the game: ${v.title}` : `From the game: ${v.ent}`, detail: v.record, icon: "info", tooltip: `${v.record ?? ""}\n${v.ent}\n\nThe game's files are only read. Your looks stay on the Desk; writing one into a project comes next (FVa's next stage).` });
     return lines;
   }
 

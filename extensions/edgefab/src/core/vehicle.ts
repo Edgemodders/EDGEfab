@@ -18,7 +18,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { Document, NodeIO, type Material, type Node, type Primitive, type Texture } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { copyToDocument, unpartition, prune } from "@gltf-transform/functions";
-import { bridgeOver, buildLibrary, defaultCacheDir, isCurrent, loadLibrary, renderMaterials, type BridgeCall } from "@edgemodders/edgemat-core";
+import {
+  bridgeOver, buildLibrary, defaultCacheDir, isCurrent, loadLibrary, openSetup, parseSetup, renderMaterials, withSetup,
+  type BridgeCall, type Library,
+} from "@edgemodders/edgemat-core";
 import { deskDir, slug } from "./config";
 import { quiet } from "./quiet";
 
@@ -65,6 +68,24 @@ export interface VehicleLook {
   /** Its name inside the .app: jen_rowley. */
   appLook: string;
   parts: VehiclePart[];
+  /** A look of the modder's own (FVa2), made from one of the game's; absent on the game's looks. */
+  made?: { from: string; title: string; date: string };
+  /** Its paint changed (FVa2): each a layered setup its parts use, edited by EDGEmat's core. */
+  paints?: PaintEdit[];
+}
+
+/** One layered setup a look's parts use, edited for this look only. The game's setup is only read. */
+export interface PaintEdit {
+  /** The setup's game path, as the parts' materials name it. */
+  setup: string;
+  /** Its mask set, for drawing it. */
+  mask?: string;
+  /** The edited setup as WolvenKit JSON, relative to the item's raw folder. */
+  file: string;
+  /** The parts that wear it, in plain words, when it was edited. */
+  parts: string[];
+  /** Each change, in the words it was asked in, and what EDGEmat's core made of them. */
+  changes: { layer: number; words: Record<string, unknown>; notes: string[]; date: string }[];
 }
 
 /** vehicle.json in the item's raw folder. */
@@ -540,8 +561,8 @@ export function findLook(v: VehicleRecord, words: string): VehicleLook | undefin
   return v.looks.find((l) => l.name.toLowerCase() === w) ?? v.looks.find((l) => l.appLook.toLowerCase() === w) ?? v.looks.find((l) => l.name.toLowerCase().endsWith(`_${w}`));
 }
 
-/** A look's name in plain words: quadra_type66__basic_jen_rowley is "jen rowley". */
-export const plainLook = (l: VehicleLook) => l.appLook.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+/** A look's name in plain words: quadra_type66__basic_jen_rowley is "jen rowley"; the modder's own, as they named it. */
+export const plainLook = (l: VehicleLook) => l.made?.title ?? l.appLook.replace(/_/g, " ").replace(/\s+/g, " ").trim();
 
 // ---- the view -------------------------------------------------------------------------------------------------
 
@@ -578,6 +599,51 @@ function meshInfo(root: Json): MeshInfo {
     bases.set(str(e.name), isLocal ? (depot(local[e.index]?.baseMaterial) ?? "") : (depot(external[e.index]) ?? ""));
   }
   return { appearances, bases };
+}
+
+/**
+ * A mesh's appearances (each one's material per submesh) and its materials' bases: kept in the car's meshes\
+ * folder beside its model once the view has drawn it, else read from the game (no model exported).
+ */
+export async function vehicleMeshInfo(call: BridgeCall, folder: string, mesh: string): Promise<{ appearances: Map<string, string[]>; bases: Map<string, string> }> {
+  const kept = path.join(rawOf(folder), "meshes", mesh.replace(/\.mesh$/, ".json"));
+  if (fs.existsSync(kept)) {
+    const j = JSON.parse(fs.readFileSync(kept, "utf8"));
+    return { appearances: new Map(j.appearances), bases: new Map(j.bases) };
+  }
+  return meshInfo((await readJson(call, mesh, path.join(rawOf(folder), "work"))).Data.RootChunk);
+}
+
+/**
+ * EDGEmat's material library (the game's surfaces), which layered paint needs, built when it is missing or from
+ * another game version: the same library, in the same place EDGEmat keeps it. Without it the paint renders plain
+ * grey (EDGEweb's FVa1 part B, 2026-12-11 and 12, on a PC with no EDGEmat\library.json).
+ */
+export async function ensureLibrary(
+  bridge: ReturnType<typeof bridgeOver>,
+  log: (line: string) => void = () => undefined,
+): Promise<{ lib?: Library; state: "ready" | "built" | "missing"; error?: string }> {
+  let lib = loadLibrary(defaultCacheDir());
+  let current = false;
+  try {
+    current = !!lib && (await isCurrent(lib, bridge));
+  } catch {
+    current = !!lib; // can't tell: use what is there
+  }
+  if (current) return { lib, state: "ready" };
+  log(lib ? "EDGEmat's material library is from another game version: building it again (about half a minute)" : "EDGEmat's material library isn't on this PC yet: building it once (about half a minute)");
+  try {
+    let last = 0;
+    lib = await buildLibrary(bridge, defaultCacheDir(), (m, done, total) => {
+      if (Date.now() - last > 5000) { last = Date.now(); log(`  ${m}${total ? ` ${done ?? 0}/${total}` : ""}`); }
+    });
+    log(`  Built: ${lib.counts.templates} surfaces, ${lib.counts.microblends} microblends`);
+    return { lib, state: "built" };
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e);
+    log(`  Couldn't build it: ${error}`);
+    return lib ? { lib, state: "ready" } : { state: "missing", error };
+  }
 }
 
 /** The game's coordinates (Z up, Y forward) to glTF's (Y up, -Z forward), as WolvenKit exports meshes. */
@@ -648,44 +714,52 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
   // 2. The game's materials, rendered once per mesh and appearance.
   const render = opts.render !== false;
   const bridge = render ? bridgeOver(opts.call) : undefined;
-  // Layered paint needs EDGEmat's material library (the game's surfaces). Without it the body renders plain grey
-  // (EDGEweb's FVa1 part B, 2026-12-11 and 12, on a PC with no EDGEmat\library.json), so EDGEfab builds it here
-  // when it is missing or from another game version: the same library, in the same place EDGEmat keeps it.
-  let lib = render ? loadLibrary(defaultCacheDir()) : undefined;
-  let library: ShowResult["library"] = render ? "ready" : undefined;
+  let lib: Library | undefined;
+  let library: ShowResult["library"];
   if (render) {
-    let current = false;
-    try {
-      current = !!lib && (await isCurrent(lib, bridge!));
-    } catch {
-      current = !!lib; // can't tell: use what is there
-    }
-    if (!current) {
-      log(lib ? "EDGEmat's material library is from another game version: building it again (about half a minute)" : "EDGEmat's material library isn't on this PC yet: building it once (about half a minute)");
+    const got = await ensureLibrary(bridge!, log);
+    lib = got.lib;
+    library = got.state;
+    if (got.state === "missing")
+      notes.push(`EDGEmat's material library couldn't be built (${got.error}), so layered paint shows plain grey. Switch Look draws it again once the library is there (opening EDGEmat builds it too).`);
+  }
+  // A look of the modder's own with its paint changed: each edited setup's color map, drawn once here and handed
+  // to EDGEmat's renderer in place of the game's (its `live` hook, as EDGEmat's own editor does). The kept renders
+  // name the paint they were drawn with, so a changed paint draws again and the game's looks keep theirs.
+  const painted = new Map<string, string>(); // setup game path, lowercase -> color map
+  const paints = render && lib ? (look.paints ?? []) : [];
+  let paintKey = "";
+  if (paints.length) {
+    const work = path.join(texturesDir, "_work");
+    const hash = createHash("sha1");
+    for (const p of paints) {
+      const file = path.join(raw, p.file);
+      if (!fs.existsSync(file)) {
+        notes.push(`The paint changed on ${path.basename(p.setup)} is missing (${p.file}): drawn as the game has it.`);
+        continue;
+      }
+      const text = fs.readFileSync(file, "utf8");
+      hash.update(`${p.setup}|${text}|`);
       try {
-        let last = 0;
-        lib = await buildLibrary(bridge!, defaultCacheDir(), (m, done, total) => {
-          if (Date.now() - last > 5000) { last = Date.now(); log(`  ${m}${total ? ` ${done ?? 0}/${total}` : ""}`); }
-        });
-        library = "built";
-        log(`  Built: ${lib.counts.templates} surfaces, ${lib.counts.microblends} microblends`);
+        const opened = await openSetup(bridge!, lib, work, { gamePath: p.setup }, p.mask);
+        const drawn = withSetup(opened, parseSetup(JSON.parse(text)), lib, work).composite?.file;
+        if (drawn) painted.set(p.setup.toLowerCase(), drawn);
+        else notes.push(`The paint changed on ${path.basename(p.setup)} couldn't be drawn (no mask set): drawn as the game has it.`);
       } catch (e) {
-        log(`  Couldn't build it: ${e instanceof Error ? e.message : String(e)}`);
-        if (!lib) {
-          library = "missing";
-          notes.push(`EDGEmat's material library couldn't be built (${e instanceof Error ? e.message : String(e)}), so layered paint shows plain grey. Switch Look draws it again once the library is there (opening EDGEmat builds it too).`);
-        }
+        notes.push(`The paint changed on ${path.basename(p.setup)} couldn't be drawn (${e instanceof Error ? e.message : String(e)}): drawn as the game has it.`);
       }
     }
+    paintKey = hash.digest("hex").slice(0, 12);
   }
+  const live = painted.size ? (setup: string) => painted.get(setup.toLowerCase()) : undefined;
   const pngs = new Map<string, Map<string, string>>(); // mesh@appearance -> material -> png file
   const unkept = new Set<string>();
   if (render) {
     for (const key of new Set(shown.filter((p) => infos.has(p.mesh)).map((p) => `${p.mesh}@${p.appearance}`))) {
       const [mesh, appearance] = key.split("@");
       // Each picture is kept once, by its content (many meshes share the stickers' sheet), with a list per
-      // mesh and appearance naming each material's.
-      const done = path.join(texturesDir, `${slug(path.basename(mesh, ".mesh"), "mesh")}@${slug(appearance, "default")}_${createHash("sha1").update(key).digest("hex").slice(0, 8)}.json`);
+      // mesh and appearance naming each material's (and the look's paint, when it has its own).
+      const done = path.join(texturesDir, `${slug(path.basename(mesh, ".mesh"), "mesh")}@${slug(appearance, "default")}_${createHash("sha1").update(key + paintKey).digest("hex").slice(0, 8)}.json`);
       const map = new Map<string, string>();
       // A kept render names the library it was drawn with; one drawn with no library, another game's, or before
       // 2026-12-12 (a plain list, no library named) is drawn again.
@@ -698,10 +772,17 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
         // plain, the reopened car red, and the plain one would otherwise have stayed until the car was reopened.
         const problems: string[] = [];
         try {
-          const r = await renderMaterials(bridge!, lib, path.join(texturesDir, "_work"), { mesh, appearance }, (l) => {
-            problems.push(l);
-            log(`  ${path.basename(mesh)} @${appearance}: ${l}`);
-          });
+          const r = await renderMaterials(
+            bridge!,
+            lib,
+            path.join(texturesDir, "_work"),
+            { mesh, appearance },
+            (l) => {
+              problems.push(l);
+              log(`  ${path.basename(mesh)} @${appearance}: ${l}`);
+            },
+            live,
+          );
           fs.mkdirSync(texturesDir, { recursive: true });
           const list: Record<string, string> = {};
           for (const [m, out] of Object.entries(r)) {
