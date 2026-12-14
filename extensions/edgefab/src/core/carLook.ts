@@ -15,7 +15,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   applyLayerEdit, bridgeOver, meshMaterials, openSetup, parseSetup, patchFromWords, setupToJson, withSetup,
-  type BridgeCall, type LayerWords, type Setup,
+  type BridgeCall, type LayerWords, type Library, type Setup,
 } from "@edgemodders/edgemat-core";
 import { slug } from "./config";
 import {
@@ -166,13 +166,85 @@ export async function partPieces(call: BridgeCall, folder: string, lookName: str
   };
 }
 
+/** Slots most of the car sits on: parts there don't follow one another (the body, engine, interior and windscreen). */
+const SharedSlot = /\/(base|root|none)$/i;
+
+/**
+ * The parts that hang on a part, all the way down: those bound to it, and those on its own slot (the hood's
+ * deathrace piece sits on vehicle_slots/hood_a, as the hood does; a door's mirror on the door's slot).
+ */
+export function hangingOn(look: VehicleLook, part: VehiclePart): VehiclePart[] {
+  const out: VehiclePart[] = [];
+  const seen = new Set<string>([part.component]);
+  const walk = (p: VehiclePart) => {
+    for (const q of look.parts) {
+      if (seen.has(q.component) || !q.bind) continue;
+      const onIt = q.bind === p.component || q.bind.startsWith(`${p.component}/`);
+      const sameSlot = !!p.bind && q.bind === p.bind && p.bind.includes("/") && !SharedSlot.test(p.bind);
+      if (!onIt && !sameSlot) continue;
+      seen.add(q.component);
+      out.push(q);
+      walk(q);
+    }
+  };
+  walk(part);
+  return out;
+}
+
+/** A part that is itself a sticker, stripe or decal (the Type-66's door number stickers), by its mesh's name. */
+const pieceOfPart = (p: VehiclePart): string | undefined => {
+  const m = path.basename(p.mesh, ".mesh");
+  return Optional.test(m) && !/plate/i.test(m) ? pieceKind(m) : undefined;
+};
+
+export interface CarPieces {
+  /** Each kind of piece that can turn off, the parts that have it, and whether it shows on any of them. */
+  pieces: { kind: string; materials: string[]; parts: string[]; on: boolean }[];
+}
+
+/** The stickers, stripes, decals and such on every part of a look that shows: what "the whole car" turns off. */
+export async function lookPieces(call: BridgeCall, folder: string, lookName: string): Promise<CarPieces> {
+  const v = readVehicleItem(folder);
+  const look = lookOf(v, lookName);
+  const kinds = new Map<string, { materials: Set<string>; parts: Set<string>; on: boolean }>();
+  for (const part of look.parts.filter((p) => !p.off)) {
+    let info;
+    try {
+      info = await vehicleMeshInfo(call, folder, part.mesh);
+    } catch {
+      continue;
+    }
+    const chunks = info.appearances.get(part.appearance) ?? info.appearances.get("default") ?? [];
+    const mask = maskOf(part);
+    chunks.forEach((m, n) => {
+      if (!Optional.test(m)) return;
+      const k = pieceKind(m);
+      const e = kinds.get(k) ?? { materials: new Set<string>(), parts: new Set<string>(), on: false };
+      e.materials.add(m);
+      e.parts.add(part.name);
+      if ((mask >> BigInt(n)) & 1n) e.on = true;
+      kinds.set(k, e);
+    });
+  }
+  for (const part of look.parts) {
+    const k = pieceOfPart(part);
+    if (!k) continue;
+    const e = kinds.get(k) ?? { materials: new Set<string>(), parts: new Set<string>(), on: false };
+    e.parts.add(part.name);
+    if (!part.off) e.on = true;
+    kinds.set(k, e);
+  }
+  return { pieces: [...kinds].map(([kind, e]) => ({ kind, materials: [...e.materials], parts: [...e.parts], on: e.on })) };
+}
+
 export type LookChange =
   /** A part shows another of its mesh's appearances. */
   | { what: "appearance"; part: string; appearance: string }
   /** A part turned off or on in this look. */
   | { what: "part"; part: string; on: boolean }
-  /** A kind of piece on a part (stickers, stripes, decals, or a material's name) turned off or on. */
-  | { what: "pieces"; part: string; pieces: string; on: boolean }
+  /** A kind of piece (stickers, stripes, decals, or a material's name) turned off or on, on one part or, with no part
+   *  (or "car"), on every part that has it. */
+  | { what: "pieces"; part?: string; pieces: string; on: boolean }
   /** Every part shows what it shows in another look (its paint, stripes and stickers' sheet): the game's paint jobs. */
   | { what: "like"; look: string }
   /** Back as the look it was made from, paint and all. */
@@ -208,26 +280,58 @@ export async function changeLook(folder: string, lookName: string, change: LookC
     const part = partOf(look, change.part);
     if (!!part.off === !change.on) notes.push(`${part.name} is ${change.on ? "on" : "off"} already.`);
     else {
-      if (change.on) delete part.off;
-      else part.off = true;
-      changed.push(`${part.name} ${change.on ? "on" : "off"}`);
+      // What hangs on it follows: the deathrace piece on the hood's slot, the number sticker on a door.
+      const with_ = hangingOn(look, part).filter((p) => !!p.off === !!change.on);
+      for (const p of [part, ...with_]) {
+        if (change.on) delete p.off;
+        else p.off = true;
+      }
+      changed.push(`${part.name} ${change.on ? "on" : "off"}${with_.length ? `, with ${with_.map((p) => p.name).join(", ")}` : ""}`);
+      if (part.bind === undefined && look.parts.every((p) => p.bind === undefined)) notes.push("This car was opened before EDGEfab recorded what hangs on what: open it again to have a part's pieces follow it.");
     }
   } else if (change.what === "pieces") {
-    const part = partOf(look, change.part);
     if (!call) throw new VehicleError("Turning pieces off reads the part's mesh: it needs REDbridge.");
-    const info = await vehicleMeshInfo(call, folder, part.mesh);
-    const chunks = info.appearances.get(part.appearance) ?? info.appearances.get("default") ?? [];
+    const whole = !change.part || /^(the )?(whole )?car$|^all$/i.test(change.part.trim());
     const w = change.pieces.toLowerCase().trim();
-    const hit = chunks.map((m, n) => ({ m, n })).filter(({ m }) => pieceKind(m) === w || m.toLowerCase() === w || pieceKind(m) === `${w}s`);
-    if (!hit.length) throw new VehicleError(`${part.name} has no ${change.pieces} in ${part.appearance}. Its pieces: ${[...new Set(chunks.map(pieceKind))].join(", ")}.`);
-    let mask = maskOf(part);
-    const before = mask;
-    for (const { n } of hit) mask = change.on ? mask | (1n << BigInt(n)) : mask & ~(1n << BigInt(n));
-    if (mask === before) notes.push(`${part.name}'s ${change.pieces} are ${change.on ? "on" : "off"} already.`);
-    else {
+    // On the whole car a part that is itself a sticker turns off as a part (below), its submeshes left alone, so
+    // turning stickers on again brings it back whole.
+    const isPiece = (p: VehiclePart) => { const k = pieceOfPart(p); return !!k && (k === w || k === `${w}s`); };
+    const targets = whole ? look.parts.filter((p) => !p.off && !isPiece(p)) : [partOf(look, change.part!)];
+    const found = new Set<string>();
+    for (const part of targets) {
+      const info = await vehicleMeshInfo(call, folder, part.mesh);
+      const chunks = info.appearances.get(part.appearance) ?? info.appearances.get("default") ?? [];
+      chunks.forEach((m) => found.add(pieceKind(m)));
+      const hit = chunks.map((m, n) => ({ m, n })).filter(({ m }) => pieceKind(m) === w || m.toLowerCase() === w || pieceKind(m) === `${w}s`);
+      if (!hit.length) {
+        if (!whole) throw new VehicleError(`${part.name} has no ${change.pieces} in ${part.appearance}. Its pieces: ${[...found].join(", ")}.`);
+        continue;
+      }
+      let mask = maskOf(part);
+      const before = mask;
+      for (const { n } of hit) mask = change.on ? mask | (1n << BigInt(n)) : mask & ~(1n << BigInt(n));
+      if (mask === before) {
+        if (!whole) notes.push(`${part.name}'s ${change.pieces} are ${change.on ? "on" : "off"} already.`);
+        continue;
+      }
       if (mask === AllBits) delete part.chunkMask;
       else part.chunkMask = mask.toString();
       changed.push(`${part.name}: ${[...new Set(hit.map((h) => pieceKind(h.m)))].join(", ")} ${change.on ? "on" : "off"}`);
+    }
+    if (whole) {
+      // Parts that are themselves stickers (the door number stickers, the roof's flag and barcode) go too.
+      for (const p of look.parts) {
+        if (!isPiece(p)) continue;
+        found.add(pieceOfPart(p)!);
+        if (!!p.off === !change.on) continue;
+        if (change.on) delete p.off;
+        else p.off = true;
+        changed.push(`${p.name} ${change.on ? "on" : "off"}`);
+      }
+    }
+    if (whole && !changed.length) {
+      if (![...found].some((k) => k === w || k === `${w}s`)) throw new VehicleError(`No part of ${plainLook(look)} has ${change.pieces}. The pieces on its parts: ${[...found].filter((k) => Optional.test(k) || ["stickers", "stripes", "decals", "branding", "license plate"].includes(k)).join(", ") || "none to turn off"}.`);
+      notes.push(`The car's ${change.pieces} are ${change.on ? "on" : "off"} already.`);
     }
   } else if (change.what === "like") {
     const other = lookOf(v, change.look);
@@ -345,11 +449,14 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   const paints = await lookPaints(req.call, req.folder, look.name, req.log);
   if (!paints.length) throw new VehicleError(`No part of ${plainLook(look)} wears a layered paint to change.`);
   let paint = paints[0];
+  let named = false;
   if (req.paint) {
     const w = req.paint.toLowerCase().trim();
     const part = findPart(look, req.paint);
+    const bySetup = paints.find((p) => p.setup.toLowerCase() === w || path.basename(p.setup, ".mlsetup").toLowerCase() === w.replace(/\.mlsetup$/, ""));
+    named = !!bySetup;
     paint =
-      paints.find((p) => p.setup.toLowerCase() === w || path.basename(p.setup, ".mlsetup").toLowerCase() === w.replace(/\.mlsetup$/, "")) ??
+      bySetup ??
       (part ? paints.find((p) => p.parts.includes(part.name)) : undefined) ??
       (() => {
         throw new VehicleError(`${plainLook(look)} has no paint ${req.paint}. Its paints: ${paints.map((p) => `${path.basename(p.setup)} (${p.parts.slice(0, 4).join(", ")}${p.parts.length > 4 ? ", ..." : ""})`).join("; ")}.`);
@@ -358,6 +465,36 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   const bridge = bridgeOver(req.call);
   const { lib } = await ensureLibrary(bridge, req.log);
   if (!lib) throw new VehicleError("Changing a paint needs EDGEmat's material library (the game's surfaces), which couldn't be built here.");
+  const layer = req.layer ?? paint.layers[0]?.index ?? 0;
+  const said = Object.entries(req.words).map(([k, x]) => `${k} ${x}`).join(", ");
+  const first = await paintOne(req, look, paint, layer, lib, bridge);
+  const changed = [`${path.basename(paint.setup, ".mlsetup")}, layer ${layer}: ${said}`];
+  const notes = [...first];
+  const parts = new Set(paint.parts);
+  // The same paint's other setups, such as the doors' special_ext_01b beside the body's special_ext_01, change with
+  // it, on their layer of the same surface, so the car stays one color. A setup named on its own changes alone.
+  if (!named) {
+    const surface = paint.layers.find((l) => l.index === layer)?.surface;
+    for (const twin of paints.filter((p) => p !== paint && stemOf(p.setup) === stemOf(paint.setup))) {
+      const same = twin.layers.find((l) => l.index === layer && l.surface === surface) ?? twin.layers.find((l) => l.surface === surface);
+      if (!same) {
+        notes.push(`${path.basename(twin.setup, ".mlsetup")} (${twin.parts.join(", ")}) has no layer of ${surface ?? "that surface"}: left as it is.`);
+        continue;
+      }
+      notes.push(...(await paintOne(req, look, twin, same.index, lib, bridge)));
+      changed.push(`${path.basename(twin.setup, ".mlsetup")} (${twin.parts.join(", ")}), layer ${same.index}: ${said}`);
+      twin.parts.forEach((p) => parts.add(p));
+    }
+  }
+  writeItem(req.folder, v);
+  return { look: look.name, setup: paint.setup, layer, parts: [...parts], changed, notes: [...new Set(notes)] };
+}
+
+/** A setup's name without a trailing variant letter: special_ext_01b and special_ext_01 are one paint. */
+const stemOf = (setup: string) => path.basename(setup, ".mlsetup").toLowerCase().replace(/(\d)[a-z]$/, "$1");
+
+/** One layer of one setup changed by words, kept in the look (look is changed in place; the caller writes it). */
+async function paintOne(req: PaintRequest, look: VehicleLook, paint: LookPaint, layer: number, lib: Library, bridge: ReturnType<typeof bridgeOver>): Promise<string[]> {
   const edit = look.paints?.find((x) => x.setup.toLowerCase() === paint.setup.toLowerCase());
   const work = path.join(vehicleRaw(req.folder), "work", "paint");
   let setup: Setup;
@@ -368,7 +505,6 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
-  const layer = req.layer ?? paint.layers[0]?.index ?? 0;
   if (layer < 0 || layer >= setup.layers.length) throw new VehicleError(`${path.basename(paint.setup)} has layers 0 to ${setup.layers.length - 1}; ${layer} isn't one.`);
   const { patch, notes } = patchFromWords(setup, layer, req.words, lib);
   const done = applyLayerEdit(setup, layer, patch, lib);
@@ -380,9 +516,7 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   entry.parts = paint.parts;
   entry.changes.push({ layer, words: JSON.parse(JSON.stringify(req.words)), notes: all, date: new Date().toISOString() });
   if (!edit) (look.paints ??= []).push(entry);
-  writeItem(req.folder, v);
-  const said = Object.entries(req.words).map(([k, x]) => `${k} ${x}`).join(", ");
-  return { look: look.name, setup: paint.setup, layer, parts: paint.parts, changed: [`${path.basename(paint.setup, ".mlsetup")}, layer ${layer}: ${said}`], notes: all };
+  return all;
 }
 
 /** Put a paint back as the game has it, in one of the modder's looks. */

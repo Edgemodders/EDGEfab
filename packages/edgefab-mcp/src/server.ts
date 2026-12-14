@@ -27,7 +27,7 @@ import {
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
   findGameMeshes, openGameMesh,
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
-  changeLook, deleteLook, lookChanges, lookPaints, newLook, paintLook, partPieces, unpaintLook, type LookChange,
+  changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -760,9 +760,9 @@ server.registerTool(
       "action 'paints': the layered paints the look's parts wear (each an .mlsetup, shared by the parts that wear it, the body's first) with their layers that show, biggest first: the first is the main color. " +
       "action 'paint': one layer of a paint changed by words, as EDGEmat's mat_edit takes them: `color` (words such as 'dark blue', #rrggbb, or 'r g b': the surface's closest color preset is used, and `notes` says which), `surface` (words or a game .mltemplate path), `roughness`, `metal`; " +
       "`paint` picks which (a setup's name or a part that wears it; default the body's), `layer` which layer (default the main color). Changing it again builds on the last change; 'unpaint' puts a paint (or all) back as the game has it. " +
-      "action 'pieces': a part's appearances (its mesh's, for 'appearance') and its pieces (stickers, stripes, decals, branding, ... by their materials) with on or off. " +
-      "action 'change' with `what`: 'appearance' (a `part` shows another `appearance` of its mesh; other parts on the same mesh follow), 'part' (a `part` turned `on` or off), " +
-      "'pieces' (a kind of piece on a `part`, such as 'stickers', 'stripes' or 'decals', turned `on` or off: the game hides them per look by their submeshes), 'like' (every part shows what it shows in another `like` look: the game's paint jobs), 'reset' (back as the look it was made from). " +
+      "action 'pieces': with a `part`, its appearances (its mesh's, for 'appearance') and its pieces (stickers, stripes, decals, branding, ... by their materials) with on or off; with no part (or 'car'), the pieces on the whole car and the parts that have them. " +
+      "action 'change' with `what`: 'appearance' (a `part` shows another `appearance` of its mesh; other parts on the same mesh follow), 'part' (a `part` turned `on` or off; the parts that hang on it, such as a piece on the hood, follow), " +
+      "'pieces' (a kind of piece, such as 'stickers', 'stripes' or 'decals', turned `on` or off on the whole car, or on one `part`: the game hides them per look by their submeshes), 'like' (every part shows what it shows in another `like` look: the game's paint jobs), 'reset' (back as the look it was made from). " +
       "action 'delete': deletes one of the modder's looks. Parts by their plain names (fab_vehicle 'describe' lists them: 'body', 'hood', 'front left door') or component names. Needs REDbridge (the game's files, not the game running).",
     inputSchema: {
       car: z.string().describe("The car on the Desk: its name or folder (fab_desk lists cars)."),
@@ -771,7 +771,7 @@ server.registerTool(
       from: z.string().optional().describe("For 'new': the look it starts as."),
       title: z.string().optional().describe("For 'new': its name in plain words."),
       what: z.enum(["appearance", "part", "pieces", "like", "reset"]).optional().describe("For 'change'."),
-      part: z.string().optional().describe("For 'pieces' and 'change': the part."),
+      part: z.string().optional().describe("For 'pieces' and change 'pieces': the part, or none for the whole car. For change 'appearance' and 'part': the part."),
       appearance: z.string().optional().describe("For change 'appearance'."),
       pieces: z.string().optional().describe("For change 'pieces': stickers, stripes, decals, branding, or a material's name."),
       on: z.boolean().optional().describe("For change 'part' and 'pieces': true on, false off."),
@@ -808,7 +808,7 @@ server.registerTool(
       need(lookName, "look: the modder's look (action 'new' makes one)");
       if (a.action === "paints") return text({ look: lookName, paints: await lookPaints(call, folder, lookName!, log) });
       if (a.action === "pieces") {
-        need(a.part, "part");
+        if (!a.part || /^(the )?(whole )?car$|^all$/i.test(a.part.trim())) return text({ look: lookName, wholeCar: true, ...(await lookPieces(call, folder, lookName!)) });
         return text(await partPieces(call, folder, lookName!, a.part!));
       }
       if (a.action === "delete") return text(deleteLook(folder, lookName!));
@@ -829,10 +829,10 @@ server.registerTool(
         need(a.appearance, "appearance");
         change = { what: "appearance", part: a.part!, appearance: a.appearance! };
       } else if (a.what === "part" || a.what === "pieces") {
-        need(a.part, "part");
+        if (a.what === "part") need(a.part, "part");
         need(a.on, "on: true or false");
         if (a.what === "pieces") need(a.pieces, "pieces: stickers, stripes, decals, ...");
-        change = a.what === "part" ? { what: "part", part: a.part!, on: a.on! } : { what: "pieces", part: a.part!, pieces: a.pieces!, on: a.on! };
+        change = a.what === "part" ? { what: "part", part: a.part!, on: a.on! } : { what: "pieces", ...(a.part ? { part: a.part } : {}), pieces: a.pieces!, on: a.on! };
       } else if (a.what === "like") {
         need(a.like, "like: the other look");
         change = { what: "like", look: a.like! };

@@ -49,8 +49,8 @@ export {
   type FoundVehicle, type OpenVehicleRequest, type OpenVehicleResult, type PaintEdit, type Place, type ShowOptions, type ShowResult, type VehicleAsset, type VehicleGroup, type VehicleLook, type VehiclePart, type VehicleRecord,
 } from "./vehicle";
 export {
-  changeLook, deleteLook, findPart, lookChanges, lookPaints, newLook, ownLooks, paintLook, partPieces, pieceKind, unpaintLook,
-  type ChangeResult, type LookChange, type LookPaint, type NewLookRequest, type PaintRequest, type PaintResult, type PartPieces,
+  changeLook, deleteLook, findPart, hangingOn, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, partPieces, pieceKind, unpaintLook,
+  type CarPieces, type ChangeResult, type LookChange, type LookPaint, type NewLookRequest, type PaintRequest, type PaintResult, type PartPieces,
 } from "./carLook";
 export {
   allRecipes, describeWeathering, findRecipe, libraryRecipes, markRecipe, readRecipe, saveRecipe, weatheringOf, RecipeError, StarterRecipes,

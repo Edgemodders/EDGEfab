@@ -50,6 +50,9 @@ export interface VehiclePart {
   appearance: string;
   /** Submeshes shown, bit n for submesh n; absent when all show. */
   chunkMask?: string;
+  /** What it hangs on: another component, and the slot (bone) on it, as "vehicle_slots/hood" or "hood_a". Absent on
+   *  items opened before 2026-12-14. */
+  bind?: string;
   at: Place;
   scale?: Vec3;
   /** Named in the record's excludedComponentsGeneric. Not applied: on the Type-66 it names every rim, which the
@@ -445,6 +448,10 @@ function partsOf(byName: Map<string, Comp>, rigs: Map<string, Rig>, excluded: st
     let plain = plainPart(name);
     for (let n = 2; names.has(plain); n++) plain = `${plainPart(name)} ${n}`;
     names.add(plain);
+    const pt = deref(c.json.parentTransform, c.handles);
+    const bindName = pt ? str(pt.bindName) : "";
+    const slotName = pt ? str(pt.slotName) : "";
+    const bind = bindName && bindName !== "None" && bindName !== name ? `${bindName}${slotName && slotName !== "None" ? `/${slotName}` : ""}` : undefined;
     parts.push({
       component: name,
       name: plain,
@@ -452,6 +459,7 @@ function partsOf(byName: Map<string, Comp>, rigs: Map<string, Rig>, excluded: st
       mesh: gamePath(mesh),
       appearance: str(c.json.meshAppearance) || "default",
       ...(mask && mask !== "18446744073709551615" ? { chunkMask: mask } : {}),
+      ...(bind ? { bind } : {}),
       at,
       ...(scale ? { scale } : {}),
       ...(excluded.includes(name) ? { excluded: true } : {}),

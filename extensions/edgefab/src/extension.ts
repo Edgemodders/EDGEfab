@@ -14,7 +14,7 @@ import {
   allRecipes, describeWeathering, libraryRecipes, markRecipe, readWeather, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
   findGameMeshes, openGameMesh, isGameItem, readGame,
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
-  changeLook, deleteLook, findLook, lookChanges, lookPaints, newLook, ownLooks, paintLook, partPieces, unpaintLook, type VehiclePart,
+  changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, partPieces, unpaintLook, type VehiclePart,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -336,7 +336,7 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
       { label: "$(paintcan) Paint...", description: "a color or surface, in words", id: "paint" },
       { label: "$(symbol-color) Paint Like Another Look...", description: "the game's paint jobs", id: "like" },
       { label: "$(layers) Another Appearance on a Part...", description: "what one part shows", id: "appearance" },
-      { label: "$(eye-closed) Stickers, Stripes and Decals...", description: "on or off, per part", id: "pieces" },
+      { label: "$(eye-closed) Stickers, Stripes and Decals...", description: "on or off, on the whole car or one part", id: "pieces" },
       { label: "$(eye) Parts On or Off...", id: "parts" },
       ...(look.paints?.length ? [{ label: "$(discard) Paint Back as the Game Has It", id: "unpaint" }] : []),
       { label: `$(history) Start Over from ${plainLook(v.looks.find((l) => l.name === look!.made!.from) ?? look)}`, description: "every change undone", id: "reset" },
@@ -397,17 +397,31 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
       if (!a || a.label === pp.appearance) return;
       result = await withBridge("EDGEfab: changing the part", (call) => changeLook(folder, name, { what: "appearance", part, appearance: a.label }, call));
     } else if (what.id === "pieces") {
-      const part = await pickPart("Which part's stickers, stripes or decals?", (p) => p.group === "body" || p.group === "extras");
-      if (!part) return;
-      const pp = await withBridge("EDGEfab: reading the part", (call) => partPieces(call, folder, name, part));
-      const optional = pp.pieces.filter((x) => x.optional);
+      const order = ["body", "glass", "wheels", "lights", "interior", "extras"];
+      const where = await vscode.window.showQuickPick(
+        [
+          { label: "$(car) The Whole Car", description: "every part that has them", part: "" },
+          ...parts.filter((p) => !p.off && (p.group === "body" || p.group === "extras")).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map((x) => ({ label: x.name, description: `${x.group}, shows ${x.appearance}`, detail: path.basename(x.mesh), part: x.name })),
+        ],
+        { title: "Whose stickers, stripes or decals?", matchOnDetail: true, ignoreFocusOut: true },
+      );
+      if (!where) return;
+      const part = where.part || undefined;
+      const optional = part
+        ? await withBridge("EDGEfab: reading the part", async (call) => {
+            const pp = await partPieces(call, folder, name, part);
+            return pp.pieces.filter((x) => x.optional).map((x) => ({ kind: x.kind, on: x.on, description: x.materials.join(", ") }));
+          })
+        : await withBridge("EDGEfab: reading the car's pieces", async (call) =>
+            (await lookPieces(call, folder, name)).pieces.map((x) => ({ kind: x.kind, on: x.on, description: `on ${x.parts.slice(0, 4).join(", ")}${x.parts.length > 4 ? `, and ${x.parts.length - 4} more` : ""}` })),
+          );
       if (!optional.length) {
-        void vscode.window.showInformationMessage(`EDGEfab: ${part} has no stickers, stripes or decals in ${pp.appearance}.`);
+        void vscode.window.showInformationMessage(`EDGEfab: ${part ?? plainLook(look)} has no stickers, stripes or decals.`);
         return;
       }
       const picked = await vscode.window.showQuickPick(
-        optional.map((x) => ({ label: x.kind, description: x.materials.join(", "), picked: x.on, piece: x.kind })),
-        { title: `${part}: the pieces that show (ticked)`, canPickMany: true, ignoreFocusOut: true },
+        optional.map((x) => ({ label: x.kind, description: x.description, picked: x.on, piece: x.kind })),
+        { title: `${part ?? "The whole car"}: the pieces that show (ticked)`, canPickMany: true, ignoreFocusOut: true },
       );
       if (!picked) return;
       const on = new Set(picked.map((x) => x.piece));
@@ -415,7 +429,7 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
       await withBridge("EDGEfab: changing the pieces", async (call) => {
         for (const x of optional) {
           if (x.on === on.has(x.kind)) continue;
-          const r = await changeLook(folder, name, { what: "pieces", part, pieces: x.kind, on: on.has(x.kind) }, call);
+          const r = await changeLook(folder, name, { what: "pieces", ...(part ? { part } : {}), pieces: x.kind, on: on.has(x.kind) }, call);
           result!.changed.push(...r.changed);
           result!.notes.push(...r.notes);
         }

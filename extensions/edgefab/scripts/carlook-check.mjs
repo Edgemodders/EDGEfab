@@ -32,10 +32,11 @@ const threw = async (f) => {
   }
 };
 
-/** The body's paint color in the view (its layered paint material's picture), and how many pieces it has. */
-async function body(view) {
+/** A part's paint color in the view (its layered paint material's picture), and how many pieces it has: the body's,
+ *  or another part's by its component (door_fl_a). */
+async function body(view, component = "body_01") {
   const doc = await new NodeIO().read(view);
-  const node = doc.getRoot().listNodes().find((n) => n.getName() === "body_01");
+  const node = doc.getRoot().listNodes().find((n) => n.getName() === component);
   const prims = node?.getMesh()?.listPrimitives() ?? [];
   let best;
   const seen = [];
@@ -99,8 +100,15 @@ try {
   const nb = await body(blue.view);
   console.log(`     drawn in ${((Date.now() - t0) / 1000).toFixed(1)} s, the body: ${rgb(nb.color)}`);
   check("the Night Rider's body drawn blue", nb.color && nb.color.b > nb.color.r * 1.2, rgb(nb.color));
-  const back = await body((await core.showLook(folder, "jen_rowley", { call, log })).view);
+  // The doors wear the same paint as its own setup (special_ext_01b): painting the body paints them too.
+  check("the doors' twin setup painted with it", painted.changed.length === 2 && painted.changed.some((c) => /special_ext_01b/.test(c)) && painted.parts.includes("front left door"), painted.changed.join("; "));
+  const door = await body(blue.view, "door_fl_a");
+  check("the front left door drawn blue too", door.color && door.color.b > door.color.r * 1.2, rgb(door.color));
+  const backView = (await core.showLook(folder, "jen_rowley", { call, log })).view;
+  const back = await body(backView);
   check("the Jen Rowley still red", back.color.r > back.color.b * 1.5, rgb(back.color));
+  const backDoor = await body(backView, "door_fl_a");
+  check("the Jen Rowley's doors still red", backDoor.color && backDoor.color.r > backDoor.color.b * 1.5, rgb(backDoor.color));
 
   // ---- pieces, parts, appearances ------------------------------------------------------------------------------
   const pp = await core.partPieces(call, folder, "night rider", "body");
@@ -115,10 +123,37 @@ try {
   check("off twice says so", !again.changed.length && /already/.test(again.notes.join(" ")));
   check("a piece it hasn't named", /no .* in/.test(await threw(() => core.changeLook(folder, "night rider", { what: "pieces", part: "body", pieces: "rainbows", on: false }, call))));
 
+  // The whole car: every part's stickers, and the parts that are stickers (the door number stickers).
+  const whole = await core.lookPieces(call, folder, "night rider");
+  const st = whole.pieces.find((p) => p.kind === "stickers");
+  check("the whole car's pieces: stickers on many parts, the number stickers among them", st?.on && st.parts.length > 5 && st.parts.includes("front left door number sticker"), st ? `${st.parts.length} parts` : whole.pieces.map((p) => p.kind).join(", "));
+  const allOff = await core.changeLook(folder, "night rider", { what: "pieces", pieces: "stickers", on: false }, call);
+  v = core.readVehicleItem(folder);
+  let nrl = core.findLook(v, "night rider");
+  check("stickers off on the whole car: the doors' too, and the number stickers", allOff.changed.some((c) => /^front left door: stickers off/.test(c)) && core.findPart(nrl, "front left door number sticker").off === true && !!core.findPart(nrl, "front left door").chunkMask, `${allOff.changed.length} changes`);
+  const allOn = await core.changeLook(folder, "night rider", { what: "pieces", part: "car", pieces: "stickers", on: true }, call);
+  v = core.readVehicleItem(folder);
+  nrl = core.findLook(v, "night rider");
+  const jr = core.findLook(v, "jen_rowley");
+  const maskOf = (l, p) => core.findPart(l, p).chunkMask ?? "all";
+  check(
+    "and back on, as the Jen Rowley has them (the number sticker whole)",
+    allOn.changed.length === allOff.changed.length && !core.findPart(nrl, "front left door number sticker").off &&
+      ["front left door number sticker", "front left door", "trunk"].every((p) => maskOf(nrl, p) === maskOf(jr, p)),
+    `${allOn.changed.length} changes, ${allOff.changed.length} off; door ${maskOf(nrl, "front left door")} against ${maskOf(jr, "front left door")}; number sticker ${maskOf(nrl, "front left door number sticker")} against ${maskOf(jr, "front left door number sticker")}`,
+  );
+  check("a piece no part has", /No part .* has rainbows/.test(await threw(() => core.changeLook(folder, "night rider", { what: "pieces", pieces: "rainbows", on: false }, call))));
+
+  // A part off takes what hangs on it: the deathrace piece on the hood's slot, a door's mirror and number sticker.
+  const hung = core.hangingOn(nrl, core.findPart(nrl, "front left door")).map((p) => p.name);
+  check("what hangs on the front left door", hung.includes("front left mirror") && hung.includes("front left door number sticker") && !hung.includes("body"), hung.join(", "));
+  check("nothing follows the body off its shared slot but what hangs on it", !core.hangingOn(nrl, core.findPart(nrl, "body")).some((p) => ["engine", "interior", "front window"].includes(p.name)), core.hangingOn(nrl, core.findPart(nrl, "body")).map((p) => p.name).join(", "));
   const hood = await core.changeLook(folder, "night rider", { what: "part", part: "hood", on: false });
   const noHood = await body((await core.showLook(folder, "night rider", { call, log })).view);
-  check("the hood off: not drawn", hood.changed.length === 1 && !noHood.nodes.includes("hood_a"), hood.changed.join("; "));
+  check("the hood off: not drawn, nor the deathrace piece on it", /hood deathrace/.test(hood.changed[0] ?? "") && !noHood.nodes.includes("hood_a") && !noHood.nodes.includes("hood_deathrace_02"), hood.changed.join("; "));
   await core.changeLook(folder, "night rider", { what: "part", part: "hood", on: true });
+  v = core.readVehicleItem(folder);
+  check("the hood on: the deathrace piece with it", !core.findPart(core.findLook(v, "night rider"), "hood deathrace").off);
 
   const app = await core.changeLook(folder, "night rider", { what: "appearance", part: "body", appearance: "urban_01" }, call);
   v = core.readVehicleItem(folder);
@@ -133,13 +168,13 @@ try {
 
   // ---- a look from a look, reset, delete ----------------------------------------------------------------------
   const copy = core.newLook({ folder, from: "night rider", title: "Night Rider II" });
-  check("a look from the modder's own keeps its paint (its own copy)", copy.paints?.length === 1 && copy.paints[0].file !== edit.file && fs.existsSync(path.join(core.vehicleRaw(folder), copy.paints[0].file)) && copy.made.from === "quadra_type66__basic_jen_rowley");
+  check("a look from the modder's own keeps its paint (its own copy)", copy.paints?.length === 2 && copy.paints[0].file !== edit.file && fs.existsSync(path.join(core.vehicleRaw(folder), copy.paints[0].file)) && copy.made.from === "quadra_type66__basic_jen_rowley");
   const reset = await core.changeLook(folder, "night rider", { what: "reset" });
   v = core.readVehicleItem(folder);
   const nr = core.findLook(v, "night rider");
   check("reset: back as the Jen Rowley, paint gone", JSON.stringify(nr.parts) === JSON.stringify(core.findLook(v, "jen_rowley").parts) && !nr.paints && !fs.existsSync(path.join(core.vehicleRaw(folder), edit.file)), reset.changed.join("; "));
   const un = core.unpaintLook(folder, "night rider ii");
-  check("paint put back as the game has it", un.changed.length === 1 && !core.findLook(core.readVehicleItem(folder), "night rider ii").paints);
+  check("paint put back as the game has it", un.changed.length === 2 && !core.findLook(core.readVehicleItem(folder), "night rider ii").paints);
   await core.showLook(folder, "night rider ii", { call, log });
   const del = core.deleteLook(folder, "night rider ii");
   v = core.readVehicleItem(folder);
@@ -177,6 +212,10 @@ try {
     check("fab_vehicle_look pieces", pc.pieces?.some((p) => p.kind === "stickers"), pc.error ?? pc.pieces?.map((p) => p.kind).join(", "));
     const ch = await tool({ action: "change", look: "From MCP", what: "pieces", part: "body", pieces: "stickers", on: false, draw: false });
     check("fab_vehicle_look change pieces", ch.changed?.length === 1, ch.error ?? ch.changed?.join("; "));
+    const wc = await tool({ action: "pieces", look: "From MCP" });
+    check("fab_vehicle_look pieces with no part: the whole car", wc.wholeCar === true && wc.pieces?.some((p) => p.kind === "decals" && p.parts.length > 3), wc.error ?? wc.pieces?.map((p) => p.kind).join(", "));
+    const wd = await tool({ action: "change", look: "From MCP", what: "pieces", pieces: "decals", on: false, draw: false });
+    check("fab_vehicle_look change pieces with no part: decals off on the whole car", wd.changed?.length > 3, wd.error ?? wd.changed?.join("; "));
     const gameLook = await tool({ action: "change", look: "urban_01", what: "part", part: "hood", on: false });
     check("fab_vehicle_look refuses a game look", /game's looks/.test(gameLook.error ?? ""), gameLook.error);
     const gone = await tool({ action: "delete", look: "From MCP" });
