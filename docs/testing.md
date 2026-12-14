@@ -19,6 +19,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
+| [FVa3: A car look into a project](#fva3-a-car-look-into-a-project) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk and project, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner; the game is FVa4 | FVa | 2026-12-14 | Part A **pass** (31 checks: the look's own `.app` with its parts as the look shows them and the decal bound to its door, compiledData rebuilt; the `.mlsetup`; the `.mlmask`, every layer at 1024², the dust as baked; 11 patch meshes on new materials; the decal's mesh in its door's space; the `.ent` patch, `.xl`, YAML and texts; a second look joins, again replaces, out leaves nothing; `fab_vehicle_look` `project` and `unproject` through the MCP server). Part B **not run** (6 steps) |
 | [FVa2: Decals on a car](#fva2-decals-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (23 checks: the car's own left and right, the top for the hood, the body's opening naming the door there, a tire named in front, drawn in the look only, a part off hides its decal, a look from it, off by id and all, Start Over; `fab_vehicle_look` `decal` and `undecal` through the MCP server). Part B **not run** (7 steps) |
 | [FVa2: Weathering on a car](#fva2-weathering-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, EDGEmat's core from npm, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (32 checks: the body paint's room, two dust layers; Rusty edges and Dust on top baked over every panel on its mask set, 1024², the body's and doors' setups changed, drawn weathered with the Jen Rowley clean; a recipe cut to the room; Paint after keeps the main color; a look from it, off, Paint Back, Start Over; `fab_vehicle_look` through the MCP server). Part B **not run** (7 steps) |
 | [FVa2: Change a look](#fva2-change-a-look) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (49 checks since 2026-12-14: a look of the modder's own, its paint blue by words on the body and the doors with the game's look still red, stickers off on a part or the whole car, a part off with what hangs on it, an appearance, like another look, reset, delete; `fab_vehicle_look` through the MCP server). Part B **partly run** (EDGEweb by script on `c72b37d`: all 8 steps as written; three things a modder would read as faults fixed 2026-12-14, the doors' paint, the whole car's stickers, the piece on the hood; steps 3, 5 and 6 to run again) |
@@ -105,6 +106,56 @@ Asked by REDcode for the owner (EDGEfab #13, 2026-12-11), as REDcode built it (i
 |---|---|---|---|
 | 1 | 2026-12-11 | `dist/edgefab-0.2.1-689132d.vsix`, REDcode `f102b6a`, scratch data (EDGEweb by script) | **All 4 as expected:** Desk → `wiki/edgefab/desk.html` ("The Desk"), Project → `edgefab/add-to-project.html`, Library → `edgefab/library.html#the-library-view`, the Pictures tab ("Open This in the Wiki") → `edgefab/pictures.html#the-pictures-tab`, EDGEfab: Open the Wiki → `edgefab/index.html`; no view-button commands in the palette. **Pass** |
 
+## FVa3: A car look into a project
+
+FVa3 built 2026-12-14 (core `carProject.ts`; plan.md, "FVa in stages"):
+- **Add to Project...** in Change Look... on a look of the modder's own (REDcode's open project, else one picked; the car's name in the game asked, default the car's and the look's: `Type-66 "Night Rider"`), and MCP `fab_vehicle_look` `project`, `unproject`. **Add to Project Again...** and **Take Out of the Project...** when the look is in REDcode's open project.
+- **The game's files stay as they are.** The look gets an `.app` of its own (`<mod>\vehicles\<car>\<look>\<look>.app`): a copy of the game look it was made from, each part showing what the modder's look shows (its mesh appearance, its chunk mask), a part turned off hidden (a mesh that only draws disabled; a part with collision hidden by its chunk mask, its collision kept), each decal a component on a mesh of its own bound to its part. REDbridge rebuilds the look's `compiledData` from its components on write.
+- **The paint:** each changed setup an `.mlsetup` of the look's own; a weathered mask set an `.mlmask` with every layer at the set's largest size (layers named `_0`, `_1`, ...: WolvenKit adds a white layer 0 of its own when the first name doesn't end in `_0`, found by the check).
+- **The meshes:** a patch per game mesh whose paint changed (11 on the Type-66: body, doors, hood, trunk, mirrors, back bumper, fuel cap), holding a new appearance (`<mod>_<look>__<appearance>`) whose paint entries are new materials (copies of the game's, on the look's setup and mask), no shape. ArchiveXL's resource patching adds it to the game's mesh (the RedModding wiki: appearances only, new material names, ArchiveXL 1.14).
+- **The decals:** each a mesh imported over F1's template, on the decal's `.mi`, its patch moved from the car's space into its part's, so it moves with a door.
+- **The car:** an `.ent` patch holding the looks' entries (no components); the `.xl` (`source\resources\<project>.edgefab.archive.xl`) naming every patch and EDGEfab's texts file; a TweakXL YAML (`r6\tweaks\<mod>\edgefab_cars.yaml`) with a `Vehicle` record per look copied from the car's (`$base`), its `appearanceName` and `displayName` (`LocKey#` of EDGEfab's own text, as EDGEhack writes them), and `!append-once` on `Vehicle.vehicle_list.list`. All of EDGEfab's own: no other tool's `.xl`, texts or YAML is touched.
+- A second look or car joins the first; adding again replaces; taking out leaves no file or folder behind.
+- **Not yet seen in the game (FVa4):** ArchiveXL's patches on a car, a part off (its collision stays), the far stand-in (the game look's proxy mesh) and the far levels' dust masks, the paint shop with a look it doesn't know, the car V can call once the game is told.
+
+### Part A: offline (Claude)
+
+**Steps:**
+1. `npm run build` in `extensions/edgefab` and in `packages/edgefab-mcp`.
+2. From `extensions/edgefab`: `node scripts/carproject-check.mjs` (`--keep`, `--verbose`, `--no-mcp`).
+
+It needs the game's files, not the game running. A scratch Desk (`EDGEFAB_DATA`) and a scratch project, never the modder's. About 2 minutes.
+
+**Expected (the Type-66 Jen Rowley, a look "Night Rider": dark blue by words, Dust over the paint, Militech 01 on the front left door, the roof's flag sticker off; added to a scratch project `carcheck`):**
+- A game look refused. Names: `quadra_type66__basic_night_rider`, `Vehicle.v_sport2_quadra_type66_player_carcheck_night_rider`, `Type-66 "Night Rider"`.
+- **The .app** read back: one look, `night_rider`; the body and doors on their patches' appearances in components and compiledData; the flag sticker disabled; the decal bound to `door_fl_a` on its own mesh; 93 components (the game look's 92 and the decal).
+- **The paint's `.mlsetup`** reads back as a setup; **the `.mlmask`** exports back with every layer (20) at one size (1024²), the dust layer as baked (mean difference under 1.5/255; the format's compression moves single pixels).
+- **The patches:** the body's and the doors'; the body's has one appearance on new materials, its paint on the look's setup and mask, its other submeshes on the game's materials, no shape.
+- **The decal's mesh** on the decal's `.mi`, in the door's space where the patch was (within 5 cm).
+- **The `.ent` patch** holds the look's entry only; **the `.xl`** names each patch into its game file and the texts; **the YAML** copies the record with the look, its name and the list; **the texts** hold the name.
+- A second look (from urban 01, unchanged: no patches) joins the first in the `.ent` patch and the YAML, the `.ent` patch named once in the `.xl`; Night Rider again replaces itself with the same files; one taken out leaves the other; both out leave no file or folder.
+- **Through the MCP server:** `project` and `unproject`.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-14 | main, after the change | **Pass, 31 of 31.** Opened in 35 s, added in 5 s (41 files: the `.app`, 11 patch meshes, the `.mlsetup`, the `.mlmask` and its 20 layers, the decal's mesh; and the four shared files). The dust layer back with a mean difference of 0.40/255 (worst 25, the format's compression). Earlier runs found the `.mlmask` with 21 layers (zero-padded names made WolvenKit add a white layer 0), fixed. Before the build, REDbridge was checked to write a patch mesh with only new materials (3.5 KB), an `.app` with one look (its `compiledData` rebuilt from the components) and an `.ent` patch with one entry (835 bytes), each read back. Also on this build: `carlook-check.mjs` 49 of 49, `vehicle-check.mjs` 27 of 27, `carweather-check.mjs` 32 of 32, `cardecal-check.mjs` 23 of 23, `annotations-check.mjs` passed, typecheck clean (extension and MCP server) |
+
+### Part B: in VS Code (by script or the owner)
+
+With a build of main and REDcode, a scratch REDcode project open, and the Type-66 Jen Rowley on the Desk with a look of the modder's own that has a changed paint, weathering and a decal (FVa2's tests leave one: **Tagged** or **Barn find**). A scratch `EDGEFAB_DATA` or the modder's own Desk.
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | **Change Look...** on the car, pick the look | The list starts with **Add to Project...** ("a car of its own in the game, the game's files left as they are") |
+| 2 | **Add to Project...**; keep the name it offers | Progress, then a message: the look "is in <project> as the car Vehicle.v_sport2_quadra_type66_player_<project>_<look> ("Type-66 "<look>"")", how many game meshes take its paint through ArchiveXL, "needs ArchiveXL and TweakXL"; buttons **Pack and Play** and **Reveal in REDcode** |
+| 3 | **Reveal in REDcode** | REDcode's project view shows the look's `.app` under `<project>\vehicles\v_sport2_quadra_type66_basic_01\<look>\`, beside its `.mlsetup`, `.mlmask`, patch meshes and a `decals` folder. **Look:** are the `.xl` and `r6\tweaks\<project>\edgefab_cars.yaml` under the project's resources? |
+| 4 | REDcode's **Pack** (not Play) | Packs without errors; the packed folder has the project's archive with `<project>.edgefab.archive.xl` beside it in `archive\pc\mod`, and `r6\tweaks\<project>\edgefab_cars.yaml` |
+| 5 | **Change Look...**, the same look | The list starts with **Add to Project Again...** ("in <project>: carry the changes over") and **Take Out of the Project...** |
+| 6 | **Take Out of the Project...**, **Take Out** | "... is out of <project>: N files gone. It stays on the Desk."; the project has no `vehicles` folder, `.xl` or `edgefab_cars.yaml` left |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+
 ## FVa2: Decals on a car
 
 FVa2's second step, decals, built 2026-12-14 (core `carDecal.ts`, FMb's `makePatch` and `decalPicture`, `vehicle.ts`'s `showLook`; plan.md, "FVa in stages"):
@@ -114,7 +165,7 @@ FVa2's second step, decals, built 2026-12-14 (core `carDecal.ts`, FMb's `makePat
 - **The body has openings** where the doors, hood and trunk sit: a spot where the part isn't is refused naming the part that is there ("the front left door is"), from the model's triangles, which now remember the node they came from (`Model.nodeOf`). A spot behind another part (a tire), in a recess, or partly behind the part's own surface is placed with a note naming it.
 - **Take a Decal Off...** (one, or all); a look made from it keeps its decals; Start Over takes them off.
 - **Also:** a car's view is drawn again before placing or weathering when the look changed since it was drawn (`shownKey`): the check found a decal placed against a view drawn with the door off.
-- **Not yet:** placing by a click in the 3D view; the modder's own pictures (EDGEmat #23); into the game (FVa3: each patch a mesh of its own on the part's slot).
+- **Not yet:** placing by a click in the 3D view; the modder's own pictures (EDGEmat #23). Into a project: FVa3 (each patch a mesh of its own bound to its part), built 2026-12-14.
 
 ### Part A: offline (Claude)
 

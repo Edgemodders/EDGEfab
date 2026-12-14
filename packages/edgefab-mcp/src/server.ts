@@ -28,7 +28,7 @@ import {
   findGameMeshes, openGameMesh,
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
-  carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar,
+  carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -756,7 +756,7 @@ server.registerTool(
     annotations: OnThisPc,
     description:
       "A look of the modder's own on a car on the Desk (the extension's Change Look..., FVa's second stage). The game's looks stay as they are: a look is made from one of them ('new'), then changed. " +
-      "Each change redraws the look in `view` (a GLB for REDcode's 3D view, the paint rendered by EDGEmat's core: close to the game's, not exact) unless draw is false. All of it stays on the Desk; FVa3, not built yet, writes a look into a project. " +
+      "Each change redraws the look in `view` (a GLB for REDcode's 3D view, the paint rendered by EDGEmat's core: close to the game's, not exact) unless draw is false. Changes stay on the Desk until 'project'. " +
       "action 'new': `from` (a look of the car's, the game's or the modder's) and `title` (its name in plain words, such as 'Night Rider'); it is named in the game as the car's looks are (quadra_type66__basic_night_rider). " +
       "action 'paints': the layered paints the look's parts wear (each an .mlsetup, shared by the parts that wear it, the body's first) with their layers that show, biggest first: the first is the main color. " +
       "action 'paint': one layer of a paint changed by words, as EDGEmat's mat_edit takes them: `color` (words such as 'dark blue', #rrggbb, or 'r g b': the surface's closest color preset is used, and `notes` says which), `surface` (words or a game .mltemplate path), `roughness`, `metal`; " +
@@ -769,13 +769,18 @@ server.registerTool(
       "Each kind's mask is baked from the car's shape over every panel that reads the paint's mask set (the doors, hood and trunk with the body), and the dust layer it takes over gets the kind's surface in every setup on that set. Takes a minute or two; weathering the paint again replaces its weathering. action 'unweather': takes it off (`paint`, or all), the dust layers back as the game has them. " +
       "action 'decal': one of the game's mesh decals (`decal`: its .mi, file name or words; fab_decal 'list' lists the 99) on a `part`, as a patch of its surface: `side` (left and right the car's own, the driver's left; front, back; top for the hood, roof and trunk, the default there, seen from in front of the car), `at` [across, up] 0 to 1 as you look at that side, `width` in metres (0.3 default; the height follows the picture), `turn` in degrees. " +
       "The doors, hood and trunk are parts of their own and the body has openings where they sit: a spot where the part isn't is refused, naming the part that is there. A spot behind another part, in a recess, or partly behind the part's own surface is placed with a note. action 'undecal': takes one off (`decal`: its id, decal_1, or its title, or 'all'). " +
+      "action 'project': puts the look into a WolvenKit `project` (folder, .cpmodproj or source\\archive), the game's files left as they are: its own .app (the game look it was made from, each part as the look shows it, its decals as meshes of their own bound to their parts), the changed paint as .mlsetup files, a weathered mask set as an .mlmask, " +
+      "a patch per mesh whose paint changed and an .ent patch with the look's entry (ArchiveXL's resource patching adds them to the game's files: ArchiveXL 1.14 or later), and a Vehicle record copied from the car's with the look and its name in the game (`title`, default the car's name and the look's), on the list of cars V can own (TweakXL). " +
+      "Adding the same look again replaces it; a second look or car joins the first (one .xl, one YAML of EDGEfab's own). Not yet seen in the game (FVa4): a part turned off is hidden but keeps its collision, and far away the car shows the game look's stand-in. action 'unproject': takes the look out of the `project`, leaving nothing of it. " +
       "action 'delete': deletes one of the modder's looks. Parts by their plain names (fab_vehicle 'describe' lists them: 'body', 'hood', 'front left door') or component names. Needs REDbridge (the game's files, not the game running).",
     inputSchema: {
       car: z.string().describe("The car on the Desk: its name or folder (fab_desk lists cars)."),
-      action: z.enum(["new", "paints", "paint", "unpaint", "pieces", "change", "weathering", "weather", "unweather", "decal", "undecal", "delete"]),
+      action: z.enum(["new", "paints", "paint", "unpaint", "pieces", "change", "weathering", "weather", "unweather", "decal", "undecal", "project", "unproject", "delete"]),
       look: z.string().optional().describe("The modder's look to change, by its title or name; for 'paints' and 'pieces' any look. Not for 'new'."),
       from: z.string().optional().describe("For 'new': the look it starts as."),
-      title: z.string().optional().describe("For 'new': its name in plain words."),
+      title: z.string().optional().describe("For 'new': its name in plain words. For 'project': the car's name in the game for this look."),
+      project: z.string().optional().describe("For 'project' and 'unproject': the WolvenKit project, its folder, .cpmodproj or source\\archive."),
+      mod: z.string().optional().describe("For 'project' and 'unproject': the mod's own folder under source\\archive; default the project's name."),
       what: z.enum(["appearance", "part", "pieces", "like", "reset"]).optional().describe("For 'change'."),
       part: z.string().optional().describe("For 'pieces' and change 'pieces': the part, or none for the whole car. For change 'appearance' and 'part': the part."),
       appearance: z.string().optional().describe("For change 'appearance'."),
@@ -827,6 +832,14 @@ server.registerTool(
         return text(await partPieces(call, folder, lookName!, a.part!));
       }
       if (a.action === "delete") return text(deleteLook(folder, lookName!));
+      if (a.action === "project" || a.action === "unproject") {
+        need(a.project, "project: the WolvenKit project");
+        const folders = projectFolders(a.project!);
+        if (!folders) throw new Error(`${a.project} is not a WolvenKit project: it has no .cpmodproj and no source\\archive folder.`);
+        if (a.action === "unproject") return text(await removeCarLook(folders, folder, lookName!, call, a.mod));
+        const r = await addCarLook({ folder, look: lookName!, project: folders, call, mod: a.mod, title: a.title, log });
+        return text({ ...r, next: "Pack the project (REDcode: Pack and Play) with ArchiveXL and TweakXL installed; in the game the car is the record above (FVa4, the game check, is still to come)." });
+      }
       if (a.action === "weathering") return text({ look: lookName, paints: await carPaintsToWeather(call, folder, lookName!) });
       if (a.action === "weather") {
         if (!a.kinds?.length && !a.recipe) throw new Error("Pass kinds (rusty-edges, rust-streaks, rust-all-over, grime, dust, worn-edges) or a recipe.");

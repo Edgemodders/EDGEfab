@@ -15,7 +15,7 @@ import {
   findGameMeshes, openGameMesh, isGameItem, readGame,
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, partPieces, unpaintLook, type VehiclePart,
-  carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar,
+  carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -333,7 +333,13 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
     if (!look) return;
     const name = look.name;
     type What = vscode.QuickPickItem & { id: string };
+    // In REDcode's open project already: it can come out again.
+    const open = redcode()?.project?.();
+    const openFolders = open ? projectFolders(open.dir) : undefined;
+    const inProject = !!openFolders && carLooksInProject(openFolders).some((l) => l.ent === v.ent && l.look === name);
     const whats: What[] = [
+      { label: inProject ? "$(package) Add to Project Again..." : "$(package) Add to Project...", description: inProject ? `in ${openFolders!.name}: carry the changes over` : "a car of its own in the game, the game's files left as they are", id: "project" },
+      ...(inProject ? [{ label: "$(discard) Take Out of the Project...", description: `out of ${openFolders!.name}`, id: "unproject" }] : []),
       { label: "$(paintcan) Paint...", description: "a color or surface, in words", id: "paint" },
       { label: "$(symbol-color) Paint Like Another Look...", description: "the game's paint jobs", id: "like" },
       { label: "$(layers) Another Appearance on a Part...", description: "what one part shows", id: "appearance" },
@@ -348,6 +354,15 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
     ];
     const what = await vscode.window.showQuickPick(whats, { title: `${v.title}: change ${plainLook(look)}`, placeHolder: lookChanges(v, name).join("; ") || "No changes yet", ignoreFocusOut: true });
     if (!what) return;
+    if (what.id === "project") return await addCarLookToProject(folder, look.name);
+    if (what.id === "unproject") {
+      const sure = await vscode.window.showWarningMessage(`Take ${plainLook(look)} out of ${openFolders!.name}? Its files there go; the look stays on the Desk.`, { modal: true }, "Take Out");
+      if (!sure) return;
+      const r = await withBridge("EDGEfab: taking the look out", (call) => removeCarLook(openFolders!, folder, name, call));
+      log(`${v.title}, ${plainLook(look)}: out of ${openFolders!.name} (${r.removed.length} files)`);
+      void vscode.window.showInformationMessage(`EDGEfab: ${plainLook(look)} is out of ${openFolders!.name}: ${r.removed.length} files gone. It stays on the Desk.`);
+      return;
+    }
     const parts = look.parts;
     const pickPart = async (title: string, only?: (p: VehiclePart) => boolean) => {
       const order = ["body", "glass", "wheels", "lights", "interior", "extras"];
@@ -479,6 +494,44 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
     await drawCarLook(folder, name, result.changed, result.notes, view);
   } catch (e) {
     await carFailed("Change Look", e);
+  }
+}
+
+/**
+ * Add to Project, for one of the modder's car looks (FVa3): the project (REDcode's open one, else picked), the car's
+ * name in the game, then the files written. The game's files stay as they are: ArchiveXL patches and a TweakXL record.
+ */
+async function addCarLookToProject(folder: string, name: string): Promise<void> {
+  try {
+    const v = readVehicleItem(folder);
+    const look = findLook(v, name)!;
+    const project = await pickProject();
+    if (!project) return;
+    let title = carLookTitle(v, look);
+    if (v.record) {
+      const said = await vscode.window.showInputBox({
+        title: `${plainLook(look)} in the game`,
+        prompt: "Its name in the game, as V's cars show it",
+        value: title,
+        ignoreFocusOut: true,
+        validateInput: (s) => (!s.trim() ? "Give it a name." : undefined),
+      });
+      if (!said?.trim()) return;
+      title = said.trim();
+    }
+    const r = await withBridge(`EDGEfab: adding ${plainLook(look)} to ${project.name}`, (call, step) => addCarLook({ folder, look: name, project, call, title, log: step }));
+    log(`${v.title}, ${plainLook(look)}: ${r.replaced ? "added again" : "added"} to ${project.name}: ${r.app}, ${r.patches.length} patch meshes, ${r.decals.length} decals${r.record ? `, ${r.record}` : ""}`);
+    for (const n of r.notes) log(`Note: ${n}`);
+    const what = r.record ? `the car ${r.record} ("${r.title}")` : `the look ${r.appearance} of ${v.ent}`;
+    const actions = [...(packAndPlay() ? ["Pack and Play"] : []), revealLabel()];
+    const pick = await vscode.window.showInformationMessage(
+      `EDGEfab: ${plainLook(look)} is in ${project.name} as ${what}. ${r.patches.length ? `${r.patches.length} game meshes take its paint through ArchiveXL; ` : ""}needs ArchiveXL and TweakXL. Not yet tried in the game: the log has the notes.`,
+      ...actions,
+    );
+    if (pick === "Pack and Play") await packAndPlay()?.();
+    if (pick === revealLabel()) await revealInProject(path.join(project.archive, ...r.app.split("\\")));
+  } catch (e) {
+    await carFailed("Add to Project", e);
   }
 }
 

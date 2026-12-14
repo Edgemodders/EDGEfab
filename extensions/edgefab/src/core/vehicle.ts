@@ -1031,4 +1031,4 @@ export function describeLook(v: VehicleRecord, lookName?: string): { look: strin
   return { look: look.name, groups };
 }
 
-export { nameOf as vehicleName, rawOf as vehicleRaw };
+export { nameOf as vehicleName, rawOf as vehicleRaw, readJson as readGameJson, handlesOf };
