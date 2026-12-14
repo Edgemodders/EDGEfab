@@ -18,8 +18,9 @@ import {
   type BridgeCall, type LayerWords, type Library, type Setup,
 } from "@edgemodders/edgemat-core";
 import { slug } from "./config";
+import { describeCarWeathering } from "./carWeather";
 import {
-  ensureLibrary, findLook, plainLook, readVehicleItem, vehicleFile, vehicleMeshInfo, vehicleRaw, VehicleError,
+  ensureLibrary, findLook, plainLook, readVehicleItem, vehicleFile, vehicleMeshInfo, vehicleRaw, VehicleError, weatheredMasks,
   type PaintEdit, type VehicleLook, type VehiclePart, type VehicleRecord,
 } from "./vehicle";
 
@@ -98,6 +99,15 @@ export function newLook(req: NewLookRequest): VehicleLook {
       fs.copyFileSync(path.join(vehicleRaw(req.folder), p.file), path.join(vehicleRaw(req.folder), file));
       return { ...JSON.parse(JSON.stringify(p)), file };
     });
+  }
+  if (from.weathering?.length) {
+    // Its masks too, in the new look's folder.
+    const was = path.join(vehicleRaw(req.folder), "looks", from.appLook, "weathering");
+    if (fs.existsSync(was)) fs.cpSync(was, path.join(looksDir(req.folder, look), "weathering"), { recursive: true });
+    look.weathering = from.weathering.map((w) => ({
+      ...JSON.parse(JSON.stringify(w)),
+      layers: w.layers.map((l) => ({ ...l, file: l.file.replace(`looks/${from.appLook}/`, `looks/${appLook}/`) })),
+    }));
   }
   v.looks.push(look);
   writeItem(req.folder, v);
@@ -345,11 +355,13 @@ export async function changeLook(folder: string, lookName: string, change: LookC
     if (!changed.length) notes.push(`Every part shows what it shows in ${plainLook(other)} already.`);
     else changed.unshift(`Painted like ${plainLook(other)}`);
     if (look.paints?.length) notes.push("The paint changed by words stays on the setups it was changed on; a part that now wears another setup shows that one as the game has it.");
+    if (look.weathering?.length) notes.push("The weathering stays on the paints it was laid on; a part that now wears another paint shows it unweathered (weather it again to cover it).");
   } else {
     const from = v.looks.find((l) => l.name === look.made!.from);
     if (!from) throw new VehicleError(`${plainLook(look)} was made from ${look.made!.from}, which the car no longer has.`);
     look.parts = JSON.parse(JSON.stringify(from.parts));
     delete look.paints;
+    delete look.weathering;
     fs.rmSync(looksDir(folder, look), { recursive: true, force: true });
     changed.push(`Back as ${plainLook(from)}`);
   }
@@ -367,8 +379,9 @@ export interface LookPaint {
   parts: string[];
   /** Changed in this look (by words). */
   changed: boolean;
-  /** Its layers that show, biggest first: the first is the paint's main color. */
-  layers: { index: number; surface: string; color?: string; colorHex?: string; share?: number }[];
+  /** Its layers that show, biggest first: the first is the paint's main color. Weathered layers last, with the
+   *  weathering's kind. */
+  layers: { index: number; surface: string; color?: string; colorHex?: string; share?: number; weathering?: string }[];
 }
 
 /** The layered paints a look's parts wear (each a setup, shared by the parts that wear it), with their layers. */
@@ -402,11 +415,16 @@ export async function lookPaints(call: BridgeCall, folder: string, lookName: str
       try {
         // The game's setup with its masks, then the look's edit in its place (as EDGEmat's editor does after an edit).
         let opened = await openSetup(bridge, lib, work, { gamePath: e.setup }, e.mask);
+        // A weathered paint's shares are read through its weathered masks, and its weathered layers are marked:
+        // they are never the main color (a rust layer fully on through the game's dust mask looked biggest).
+        const weathered = look.weathering?.find((w) => e.mask && w.mask.toLowerCase() === e.mask.toLowerCase());
+        if (weathered && opened.masks) opened = { ...opened, masks: weatheredMasks(opened.masks, weathered, vehicleRaw(folder), work) };
         if (edit) opened = withSetup(opened, parseSetup(JSON.parse(fs.readFileSync(path.join(vehicleRaw(folder), edit.file), "utf8"))), lib, work);
+        const kind = (i: number) => weathered?.layers.find((l) => l.layer === i)?.label;
         layers = opened.info.layers
           .filter((l) => l.shown)
-          .sort((a, b) => (b.share ?? 0) - (a.share ?? 0))
-          .map((l) => ({ index: l.index, surface: l.surface.title, color: l.color?.plain, colorHex: l.color?.hex, share: l.share }));
+          .sort((a, b) => (kind(a.index) ? 1 : 0) - (kind(b.index) ? 1 : 0) || (b.share ?? 0) - (a.share ?? 0))
+          .map((l) => ({ index: l.index, surface: l.surface.title, color: l.color?.plain, colorHex: l.color?.hex, share: l.share, ...(kind(l.index) ? { weathering: kind(l.index) } : {}) }));
       } catch (err) {
         log?.(`${path.basename(e.setup)}: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -465,7 +483,7 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   const bridge = bridgeOver(req.call);
   const { lib } = await ensureLibrary(bridge, req.log);
   if (!lib) throw new VehicleError("Changing a paint needs EDGEmat's material library (the game's surfaces), which couldn't be built here.");
-  const layer = req.layer ?? paint.layers[0]?.index ?? 0;
+  const layer = req.layer ?? paint.layers.find((l) => !l.weathering)?.index ?? 0;
   const said = Object.entries(req.words).map(([k, x]) => `${k} ${x}`).join(", ");
   const first = await paintOne(req, look, paint, layer, lib, bridge);
   const changed = [`${path.basename(paint.setup, ".mlsetup")}, layer ${layer}: ${said}`];
@@ -525,11 +543,26 @@ export function unpaintLook(folder: string, lookName: string, paint?: string): C
   const look = ownLook(v, lookName);
   const gone = (look.paints ?? []).filter((p) => !paint || p.setup.toLowerCase() === paint.toLowerCase() || path.basename(p.setup, ".mlsetup").toLowerCase() === paint.toLowerCase().replace(/\.mlsetup$/, ""));
   if (!gone.length) return { look: look.name, changed: [], notes: [paint ? `${plainLook(look)}'s paint ${paint} isn't changed.` : `${plainLook(look)}'s paint isn't changed.`] };
+  // Weathering on a paint put back goes with it, on every setup that shares its mask set: its layers would show the
+  // game's dust masks otherwise. A setup only the weathering had changed goes back too.
+  const notes: string[] = [];
+  const weathered = (look.weathering ?? []).filter((w) => w.setups.some((s) => gone.some((p) => p.setup.toLowerCase() === s.toLowerCase())));
+  for (const w of weathered) {
+    for (const p of look.paints ?? []) if (!gone.includes(p) && !p.changes.length && w.setups.some((s) => s.toLowerCase() === p.setup.toLowerCase())) gone.push(p);
+    fs.rmSync(path.join(vehicleRaw(folder), "looks", look.appLook, "weathering", slug(path.basename(w.mask, ".mlmask"), "paint")), { recursive: true, force: true });
+    notes.push(`Its weathering (${w.layers.map((l) => l.label).join(", ")}) went with it.`);
+  }
   for (const p of gone) fs.rmSync(path.join(vehicleRaw(folder), p.file), { force: true });
   look.paints = (look.paints ?? []).filter((p) => !gone.includes(p));
   if (!look.paints.length) delete look.paints;
+  if (weathered.length) {
+    look.weathering = look.weathering!.filter((w) => !weathered.includes(w));
+    if (!look.weathering.length) delete look.weathering;
+    const left = (look.paints ?? []).filter((p) => weathered.some((w) => w.setups.some((s) => s.toLowerCase() === p.setup.toLowerCase())));
+    if (left.length) notes.push(`${left.map((p) => path.basename(p.setup, ".mlsetup")).join(", ")} keep${left.length === 1 ? "s" : ""} its own changes, with the weathered layers' surfaces: put ${left.length === 1 ? "it" : "them"} back as the game has ${left.length === 1 ? "it" : "them"} too for the game's dust.`);
+  }
   writeItem(folder, v);
-  return { look: look.name, changed: gone.map((p) => `${path.basename(p.setup, ".mlsetup")} as the game has it`), notes: [] };
+  return { look: look.name, changed: gone.map((p) => `${path.basename(p.setup, ".mlsetup")} as the game has it`), notes };
 }
 
 // ---- in plain words ----------------------------------------------------------------------------------------------
@@ -541,9 +574,12 @@ export function lookChanges(v: VehicleRecord, lookName: string): string[] {
   const from = v.looks.find((l) => l.name === look.made!.from);
   const out: string[] = [];
   for (const p of look.paints ?? []) {
+    // A setup changed only by weathering is said below.
+    if (!p.changes.length) continue;
     const words = p.changes.map((c) => Object.entries(c.words).map(([k, x]) => `${k} ${x}`).join(", ")).join("; then ");
     out.push(`Paint ${path.basename(p.setup, ".mlsetup")} (${p.parts.slice(0, 3).join(", ")}${p.parts.length > 3 ? ", ..." : ""}): ${words}`);
   }
+  out.push(...describeCarWeathering(look));
   if (!from) return out;
   for (const p of look.parts) {
     const o = from.parts.find((x) => x.component === p.component);

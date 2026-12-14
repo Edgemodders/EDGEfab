@@ -15,6 +15,7 @@ import {
   findGameMeshes, openGameMesh, isGameItem, readGame,
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, partPieces, unpaintLook, type VehiclePart,
+  carPaintsToWeather, unweatherCar, weatherCar,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -338,7 +339,9 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
       { label: "$(layers) Another Appearance on a Part...", description: "what one part shows", id: "appearance" },
       { label: "$(eye-closed) Stickers, Stripes and Decals...", description: "on or off, on the whole car or one part", id: "pieces" },
       { label: "$(eye) Parts On or Off...", id: "parts" },
-      ...(look.paints?.length ? [{ label: "$(discard) Paint Back as the Game Has It", id: "unpaint" }] : []),
+      { label: "$(flame) Weather the Paint...", description: "rust, grime and dust, in place of the paint's own dust", id: "weather" },
+      ...(look.weathering?.length ? [{ label: "$(discard) Take the Weathering Off", id: "unweather" }] : []),
+      ...(look.paints?.some((p) => p.changes.length) ? [{ label: "$(discard) Paint Back as the Game Has It", id: "unpaint" }] : []),
       { label: `$(history) Start Over from ${plainLook(v.looks.find((l) => l.name === look!.made!.from) ?? look)}`, description: "every change undone", id: "reset" },
     ];
     const what = await vscode.window.showQuickPick(whats, { title: `${v.title}: change ${plainLook(look)}`, placeHolder: lookChanges(v, name).join("; ") || "No changes yet", ignoreFocusOut: true });
@@ -363,7 +366,7 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
       );
       if (!p) return;
       const l = await vscode.window.showQuickPick(
-        p.x.layers.map((y, i) => ({ label: `${i === 0 ? "The main color: " : ""}${y.color ?? "no color"} ${y.surface}`, description: `layer ${y.index}${y.share !== undefined ? `, ${Math.round(y.share * 100)}% of it` : ""}`, layer: y.index })),
+        p.x.layers.map((y, i) => ({ label: `${i === 0 ? "The main color: " : ""}${y.weathering ? `Weathering, ${y.weathering}: ` : ""}${y.color ?? "no color"} ${y.surface}`, description: `layer ${y.index}${y.share !== undefined ? `, ${Math.round(y.share * 100)}% of it` : ""}`, layer: y.index })),
         { title: "Which layer? Biggest first", ignoreFocusOut: true },
       );
       if (!l) return;
@@ -448,6 +451,11 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
         const r = await changeLook(folder, name, { what: "part", part: x.name, on: on.has(x.name) });
         result.changed.push(...r.changed);
       }
+    } else if (what.id === "weather") {
+      result = await weatherCarPaint(folder, name);
+      if (!result) return;
+    } else if (what.id === "unweather") {
+      result = await withBridge("EDGEfab: taking the weathering off", (call) => unweatherCar(folder, name, call));
     } else if (what.id === "unpaint") {
       result = unpaintLook(folder, name);
     } else {
@@ -460,6 +468,68 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
   } catch (e) {
     await carFailed("Change Look", e);
   }
+}
+
+/**
+ * Weather the Paint, on a look of the modder's own: which paint (the body's first), the kinds or a recipe (as Weather
+ * a Part asks), how much. A car's paint has no room for new layers, so each kind takes over one of its own dust layers.
+ */
+async function weatherCarPaint(folder: string, name: string): Promise<{ changed: string[]; notes: string[] } | undefined> {
+  const paints = await withBridge("EDGEfab: reading the paints", (call) => carPaintsToWeather(call, folder, name));
+  const roomy = paints.filter((p) => p.slots.length);
+  if (!roomy.length) {
+    void vscode.window.showWarningMessage(
+      `EDGEfab: no paint on this look has dust or grime layers of its own to turn into weathering${paints.length ? ` (${paints.map((p) => p.paint).join("; ")})` : ""}. A car's paint can't take new layers here: weathering it waits for a later step.`,
+    );
+    return undefined;
+  }
+  const paint =
+    roomy.length === 1
+      ? roomy[0]
+      : (
+          await vscode.window.showQuickPick(
+            roomy.map((p, i) => ({ label: `${i === 0 ? "$(star) " : ""}${p.paint}`, description: `room for ${p.slots.length}${p.weathering ? ", weathered" : ""}`, detail: p.parts.join(", "), p })),
+            { title: "Which paint? Every panel that wears it is weathered together", placeHolder: "The first is the body's", matchOnDetail: true, ignoreFocusOut: true },
+          )
+        )?.p;
+  if (!paint) return undefined;
+  const room = paint.slots.length;
+  type How = vscode.QuickPickItem & { recipe?: WeatheringRecipe };
+  const recipes = allRecipes(libraryRoot());
+  const how = await vscode.window.showQuickPick<How>(
+    [
+      { label: "$(list-selection) Pick the kinds...", detail: `Rusty edges, grime, dust, worn edges and more: up to ${room}, one in place of each of the paint's own ${paint.slots.map((s) => s.was).join(" and ")}` },
+      ...(recipes.some((r) => r.from === "library") ? [{ label: "Your recipes", kind: vscode.QuickPickItemKind.Separator }] : []),
+      ...recipes.filter((r) => r.from === "library").map((r) => ({ label: `$(library) ${r.title}`, description: describeWeathering(r), detail: r.kinds.length > room ? `its first ${room} kind${room === 1 ? "" : "s"} only` : r.rel, recipe: r })),
+      { label: "Starter recipes", kind: vscode.QuickPickItemKind.Separator },
+      ...recipes.filter((r) => r.from === "starter").map((r) => ({ label: `$(beaker) ${r.title}`, description: describeWeathering(r), detail: r.kinds.length > room ? `${r.detail}; its first ${room} kind${room === 1 ? "" : "s"} only` : r.detail, recipe: r })),
+    ],
+    { title: `EDGEfab: how to weather ${paint.paint}?`, matchOnDescription: true, ignoreFocusOut: true },
+  );
+  if (!how) return undefined;
+  let kinds: string[] | undefined;
+  let amount: number | undefined;
+  if (!how.recipe) {
+    const picked = await vscode.window.showQuickPick(
+      WeatherPresets.map((r) => ({ label: r.label, detail: r.detail, id: r.id, picked: r.id === "rusty-edges" || (room > 1 && r.id === "dust") })),
+      { title: `EDGEfab: what weathering? Up to ${room}, in this order`, canPickMany: true, ignoreFocusOut: true },
+    );
+    if (!picked?.length) return undefined;
+    if (picked.length > room) {
+      void vscode.window.showWarningMessage(`EDGEfab: this paint has room for ${room} kind${room === 1 ? "" : "s"} of weathering (its own ${paint.slots.map((s) => s.was).join(" and ")}): pick ${room} or fewer.`);
+      return undefined;
+    }
+    const much = await vscode.window.showQuickPick(
+      WeatherAmounts.map((a) => ({ label: a.label, amount: a.amount as number, picked: a.amount === DefaultWeatherAmount })),
+      { title: "EDGEfab: how much?", ignoreFocusOut: true },
+    );
+    if (!much) return undefined;
+    kinds = picked.map((k) => k.id);
+    amount = much.amount;
+  }
+  return withBridge("EDGEfab: weathering the paint (a minute or two)", (call, step) =>
+    weatherCar({ folder, look: name, paint: paint.mask, kinds, recipe: how.recipe?.id, libraryRoot: libraryRoot(), amount, call, log: step, version: __VERSION__ }),
+  );
 }
 
 /** Delete one of the modder's looks of a car on the Desk. */

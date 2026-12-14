@@ -28,6 +28,7 @@ import {
   findGameMeshes, openGameMesh,
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
+  carPaintsToWeather, unweatherCar, weatherCar,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -763,10 +764,13 @@ server.registerTool(
       "action 'pieces': with a `part`, its appearances (its mesh's, for 'appearance') and its pieces (stickers, stripes, decals, branding, ... by their materials) with on or off; with no part (or 'car'), the pieces on the whole car and the parts that have them. " +
       "action 'change' with `what`: 'appearance' (a `part` shows another `appearance` of its mesh; other parts on the same mesh follow), 'part' (a `part` turned `on` or off; the parts that hang on it, such as a piece on the hood, follow), " +
       "'pieces' (a kind of piece, such as 'stickers', 'stripes' or 'decals', turned `on` or off on the whole car, or on one `part`: the game hides them per look by their submeshes), 'like' (every part shows what it shows in another `like` look: the game's paint jobs), 'reset' (back as the look it was made from). " +
+      "action 'weathering': the paints on the outside of the look that weathering can go on (the body's first), each with its parts and its room: the paint's own dust or grime layers, which weathering takes over (a car's layered material holds at most 20 layers, and the game's paints use them all, so none can be added), and the weathering on it now. " +
+      "action 'weather': FM's weathering on one paint (`paint`: a part that wears it or a setup's or mask set's name; default the body's): `kinds` (fab_weather's kind ids: rusty-edges, rust-streaks, rust-all-over, grime, dust, worn-edges; in layer order, at most the paint's room) or `recipe` (a weathering recipe's title: a starter or the modder's own, cut to the room), `amount` 0 to 1, `seed`. " +
+      "Each kind's mask is baked from the car's shape over every panel that reads the paint's mask set (the doors, hood and trunk with the body), and the dust layer it takes over gets the kind's surface in every setup on that set. Takes a minute or two; weathering the paint again replaces its weathering. action 'unweather': takes it off (`paint`, or all), the dust layers back as the game has them. " +
       "action 'delete': deletes one of the modder's looks. Parts by their plain names (fab_vehicle 'describe' lists them: 'body', 'hood', 'front left door') or component names. Needs REDbridge (the game's files, not the game running).",
     inputSchema: {
       car: z.string().describe("The car on the Desk: its name or folder (fab_desk lists cars)."),
-      action: z.enum(["new", "paints", "paint", "unpaint", "pieces", "change", "delete"]),
+      action: z.enum(["new", "paints", "paint", "unpaint", "pieces", "change", "weathering", "weather", "unweather", "delete"]),
       look: z.string().optional().describe("The modder's look to change, by its title or name; for 'paints' and 'pieces' any look. Not for 'new'."),
       from: z.string().optional().describe("For 'new': the look it starts as."),
       title: z.string().optional().describe("For 'new': its name in plain words."),
@@ -776,7 +780,11 @@ server.registerTool(
       pieces: z.string().optional().describe("For change 'pieces': stickers, stripes, decals, branding, or a material's name."),
       on: z.boolean().optional().describe("For change 'part' and 'pieces': true on, false off."),
       like: z.string().optional().describe("For change 'like': the other look."),
-      paint: z.string().optional().describe("For 'paint' and 'unpaint': which paint, by its setup's name or a part that wears it."),
+      paint: z.string().optional().describe("For 'paint', 'unpaint', 'weather' and 'unweather': which paint, by its setup's name or a part that wears it."),
+      kinds: z.array(z.string()).optional().describe("For 'weather': the kinds of weathering, in layer order."),
+      recipe: z.string().optional().describe("For 'weather', instead of kinds: a weathering recipe's title (fab_weather 'recipes' lists them)."),
+      amount: z.number().min(0).max(1).optional().describe("For 'weather': how much, 0.3 light, 0.55 medium (default), 0.8 heavy."),
+      seed: z.number().int().optional().describe("For 'weather': another seed, another pattern."),
       layer: z.number().int().min(0).optional().describe("For 'paint': the layer; default the main color."),
       color: z.string().optional().describe("For 'paint'."),
       surface: z.string().optional().describe("For 'paint'."),
@@ -812,6 +820,16 @@ server.registerTool(
         return text(await partPieces(call, folder, lookName!, a.part!));
       }
       if (a.action === "delete") return text(deleteLook(folder, lookName!));
+      if (a.action === "weathering") return text({ look: lookName, paints: await carPaintsToWeather(call, folder, lookName!) });
+      if (a.action === "weather") {
+        if (!a.kinds?.length && !a.recipe) throw new Error("Pass kinds (rusty-edges, rust-streaks, rust-all-over, grime, dust, worn-edges) or a recipe.");
+        const r = await weatherCar({ folder, look: lookName!, kinds: a.kinds, recipe: a.recipe, libraryRoot: libraryRoot(), amount: a.amount, seed: a.seed, paint: a.paint, call, log, version: __VERSION__ });
+        return drawn(r.look, { ...r });
+      }
+      if (a.action === "unweather") {
+        const r = await unweatherCar(folder, lookName!, call, a.paint);
+        return r.changed.length ? drawn(r.look, { ...r }) : text(r);
+      }
       if (a.action === "unpaint") {
         const r = unpaintLook(folder, lookName!, a.paint);
         return r.changed.length ? drawn(r.look, { ...r }) : text(r);

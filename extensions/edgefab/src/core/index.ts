@@ -53,6 +53,11 @@ export {
   type CarPieces, type ChangeResult, type LookChange, type LookPaint, type NewLookRequest, type PaintRequest, type PaintResult, type PartPieces,
 } from "./carLook";
 export {
+  carPaintsToWeather, describeCarWeathering, unweatherCar, weatherCar,
+  type CarPaintToWeather, type CarUnweatherResult, type CarWeatherRequest, type CarWeatherResult,
+} from "./carWeather";
+export type { CarWeatherLayer, CarWeathering } from "./vehicle";
+export {
   allRecipes, describeWeathering, findRecipe, libraryRecipes, markRecipe, readRecipe, saveRecipe, weatheringOf, RecipeError, StarterRecipes,
   type SaveRecipeRequest, type SaveRecipeResult, type Weathering, type WeatheringRecipe,
 } from "./recipe";

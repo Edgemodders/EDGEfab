@@ -165,13 +165,17 @@ function full(prim: Primitive, meshName: string): boolean {
   return !m || m[1] === "1";
 }
 
+/** Which triangles are the part's: its material's name, or a test on the node and material together (a car's
+ *  panels, each its own node, whose material entries share names but not always masks; core carWeather.ts). */
+export type PartPick = string | ((node: string, material: string) => boolean);
+
 /** The whole model at full detail and which triangles are the part's (decal.ts too, with needUv false). */
-export async function readShape(glb: string, material: string, needUv = true): Promise<Model> {
+export async function readShape(glb: string, material: PartPick, needUv = true): Promise<Model> {
   const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
   return readModel(await io.read(glb), material, needUv);
 }
 
-function readModel(doc: Document, material: string, needUv = true): Model {
+function readModel(doc: Document, material: PartPick, needUv = true, label = typeof material === "string" ? material : "part"): Model {
   const points: number[] = [];
   const ids = new Map<string, number>();
   const id = (x: number, y: number, z: number) => {
@@ -198,7 +202,7 @@ function readModel(doc: Document, material: string, needUv = true): Model {
       const pos = prim.getAttribute("POSITION");
       if (!pos) continue;
       const mat: Material | null = prim.getMaterial();
-      const mine = (mat?.getName() ?? "") === material;
+      const mine = typeof material === "string" ? (mat?.getName() ?? "") === material : material(node.getName(), mat?.getName() ?? "");
       const uv = prim.getAttribute("TEXCOORD_0");
       if (mine) partFound = true;
       const n = pos.getCount();
@@ -236,7 +240,7 @@ function readModel(doc: Document, material: string, needUv = true): Model {
       }
     }
   }
-  if (!partFound) throw new WeatherError(`The model has no part with the material ${material}.`);
+  if (!partFound) throw new WeatherError(typeof material === "string" ? `The model has no part with the material ${material}.` : `The model shows nothing of ${label}.`);
   const p = Float64Array.from(points);
   const T = tris.length / 3;
   const fn = new Float64Array(T * 3);
@@ -257,7 +261,7 @@ function readModel(doc: Document, material: string, needUv = true): Model {
   }
   const uv = new Map<number, Float64Array>();
   uvs.forEach((row, t) => row && uv.set(t, Float64Array.from(row)));
-  if (uv.size === 0 && needUv) throw new WeatherError(`The part ${material} has no UVs, so it can't take a mask.`);
+  if (uv.size === 0 && needUv) throw new WeatherError(`The part ${label} has no UVs, so it can't take a mask.`);
   return { p, tris: Uint32Array.from(tris), fn, inPart: Uint8Array.from(inPart), uv, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]), min, max };
 }
 
@@ -583,32 +587,86 @@ export interface WeatherModel {
   occlusion: Map<number, Float32Array>;
   bend: Map<number, Float32Array>;
   /** Convex samples, where streaks start; found when a recipe first needs them. */
-  sources?: { grid: PointGrid; pos: Float32Array };
+  sources?: ColumnGrid;
 }
 
-export async function loadWeatherModel(glb: string, material: string): Promise<WeatherModel> {
+/** label names the part in messages when it is picked by a test rather than a material's name. */
+export async function loadWeatherModel(glb: string, material: PartPick, label?: string): Promise<WeatherModel> {
   const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(glb);
-  const model = readModel(doc, material);
+  const name = typeof material === "string" ? material : (label ?? "part");
+  const model = readModel(doc, material, true, name);
   const wear = Math.min(0.06, Math.max(0.006, 0.025 * model.size));
   const radius = wear * 1.5;
   const samples = sampleSurface(model, wear / 3);
   return {
-    material, model, wear, radius, samples, grid: new PointGrid(samples.pos, samples.count, radius), bvh: new Bvh(model),
+    material: name, model, wear, radius, samples, grid: new PointGrid(samples.pos, samples.count, radius), bvh: new Bvh(model),
     texels: new Map(), occlusion: new Map(), bend: new Map(),
   };
 }
 
 /** The samples on convex edges and corners, for streaks to run down from. */
-function streakSources(w: WeatherModel, cell: number): { grid: PointGrid; pos: Float32Array } {
+function streakSources(w: WeatherModel, cell: number): ColumnGrid {
   if (w.sources) return w.sources;
   const s = w.samples, out: number[] = [];
   for (let i = 0; i < s.count; i++) {
     const b = bendAt(s, w.grid, w.radius, s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2], s.normal[i * 3], s.normal[i * 3 + 1], s.normal[i * 3 + 2]);
     if (b < -0.06) out.push(s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]);
   }
-  const pos = Float32Array.from(out);
-  return (w.sources = { grid: new PointGrid(pos, pos.length / 3, cell), pos });
+  return (w.sources = new ColumnGrid(Float32Array.from(out), cell));
+}
+
+/**
+ * Points by column (x and z), each column's sorted by height: streaks look straight up, so a texel reads only the
+ * columns around it, from its own height up, and stops in each at the first point close enough. A 3D grid searched
+ * a drip's length (80 cm on a car) around every texel took minutes on the Type-66 (2026-12-14).
+ */
+class ColumnGrid {
+  private cols = new Map<number, Float32Array>(); // x y z, by y
+  constructor(pos: Float32Array, private cell: number) {
+    const lists = new Map<number, number[]>();
+    for (let i = 0; i < pos.length / 3; i++) {
+      const k = this.key(Math.floor(pos[i * 3] / cell), Math.floor(pos[i * 3 + 2] / cell));
+      const l = lists.get(k);
+      if (l) l.push(i);
+      else lists.set(k, [i]);
+    }
+    for (const [k, l] of lists) {
+      l.sort((a, b) => pos[a * 3 + 1] - pos[b * 3 + 1]);
+      const col = new Float32Array(l.length * 3);
+      l.forEach((i, j) => col.set([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], j * 3));
+      this.cols.set(k, col);
+    }
+  }
+  private key(x: number, z: number): number {
+    return (x + 65536) * 131072 + (z + 65536);
+  }
+  /** How far up the nearest point is, more than lo and at most hi above, within dh <= a * dy + b across; else Infinity. */
+  nearestAbove(px: number, py: number, pz: number, lo: number, hi: number, a: number, b: number): number {
+    const r = a * hi + b, c = this.cell;
+    let best = Infinity;
+    for (let x = Math.floor((px - r) / c); x <= Math.floor((px + r) / c); x++)
+      for (let z = Math.floor((pz - r) / c); z <= Math.floor((pz + r) / c); z++) {
+        const col = this.cols.get(this.key(x, z));
+        if (!col) continue;
+        // The first point above py + lo, by halves.
+        let l = 0, h = col.length / 3;
+        while (l < h) {
+          const m = (l + h) >> 1;
+          if (col[m * 3 + 1] - py <= lo) l = m + 1;
+          else h = m;
+        }
+        for (let j = l; j < col.length / 3; j++) {
+          const dy = col[j * 3 + 1] - py;
+          if (dy > hi || dy >= best) break;
+          if (Math.hypot(col[j * 3] - px, col[j * 3 + 2] - pz) <= a * dy + b) {
+            best = dy;
+            break;
+          }
+        }
+      }
+    return best;
+  }
 }
 
 /** Where each texel of the part lies on the model: its point, its face's normal. */
@@ -701,7 +759,7 @@ export function bakeMask(w: WeatherModel, recipe: WeatherRecipe, opts: MaskOptio
   const where = recipe.where;
   const wear = w.wear;
   const drip = Math.min(0.8, Math.max(0.05, 0.3 * m.size));
-  const above = where.streaks ? streakSources(w, drip / 2) : undefined;
+  const above = where.streaks ? streakSources(w, Math.max(wear, drip * 0.05)) : undefined;
   const fine = 1 / (wear * 2.5);
   const coarse = 1 / (0.18 * m.size);
 
@@ -728,14 +786,9 @@ export function bakeMask(w: WeatherModel, recipe: WeatherRecipe, opts: MaskOptio
     if (where.streaks && above) {
       const upright = 1 - smooth(0.35, 0.7, Math.abs(ny));
       if (upright > 0) {
-        let s = 0;
-        above.grid.near(px, py, pz, drip, (i) => {
-          const dy = above.pos[i * 3 + 1] - py;
-          if (dy <= wear * 0.5) return;
-          const dh = Math.hypot(above.pos[i * 3] - px, above.pos[i * 3 + 2] - pz);
-          if (dh > 0.15 * dy + wear * 0.5) return;
-          s = Math.max(s, Math.pow(1 - dy / drip, 1.5));
-        });
+        // The nearest edge above, in a narrow cone: the streak fades over a drip's length below it.
+        const dy = above.nearestAbove(px, py, pz, wear * 0.5, drip, 0.15, wear * 0.5);
+        const s = dy < drip ? Math.pow(1 - dy / drip, 1.5) : 0;
         // Streaks are long and thin: noise fine across, coarse down.
         const lines = fbm(px * fine * 1.5, py * fine * 0.12, pz * fine * 1.5, seed + 5);
         v = Math.max(v, where.streaks * upright * s * smooth(0.4, 0.75, lines) * 1.3);
@@ -1001,7 +1054,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
 }
 
 /** A mask scaled to size² the way the game samples it: bilinear, texel centres aligned, edges clamped. */
-function upscale(p: Pixels, size: number): Pixels {
+export function upscale(p: Pixels, size: number): Pixels {
   const out = new Uint8Array(size * size * 4);
   const at = (x: number, y: number, c: number) => p.data[(Math.min(p.height - 1, Math.max(0, y)) * p.width + Math.min(p.width - 1, Math.max(0, x))) * 4 + c];
   for (let y = 0; y < size; y++) {

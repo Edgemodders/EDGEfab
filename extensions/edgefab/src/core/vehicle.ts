@@ -19,11 +19,12 @@ import { Document, NodeIO, type Material, type Node, type Primitive, type Textur
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { copyToDocument, unpartition, prune } from "@gltf-transform/functions";
 import {
-  bridgeOver, buildLibrary, defaultCacheDir, isCurrent, loadLibrary, openSetup, parseSetup, renderMaterials, withSetup,
-  type BridgeCall, type Library,
+  bridgeOver, buildLibrary, defaultCacheDir, isCurrent, loadLibrary, MaskSize, openSetup, parseSetup, renderMaterials, withSetup,
+  type BridgeCall, type Library, type MaskSet,
 } from "@edgemodders/edgemat-core";
 import { deskDir, slug } from "./config";
 import { quiet } from "./quiet";
+import { decode, encodePng, resize } from "./pixels";
 
 export class VehicleError extends Error {}
 
@@ -75,6 +76,49 @@ export interface VehicleLook {
   made?: { from: string; title: string; date: string };
   /** Its paint changed (FVa2): each a layered setup its parts use, edited by EDGEmat's core. */
   paints?: PaintEdit[];
+  /** Weathering on its paint (FVa2, core carWeather.ts): per mask set, the paint's own dust layers taken over. */
+  weathering?: CarWeathering[];
+}
+
+/**
+ * Weathering on one of a look's paints. A car's panels share one mask set (the Type-66's body, hood, trunk, doors
+ * and mirrors all read type66__ext01.mlmask, each panel in its own part of it), and its layered material is full
+ * (20 layers, the most it takes), so weathering takes over the paint's own dust and grime layers: their masks baked
+ * from the car's shape, their surfaces the recipe's, in every setup that reads the mask. The game's mask set and
+ * setups are only read; the setups' edits are PaintEdits beside the paint's.
+ */
+export interface CarWeathering {
+  /** The mask set's game path. */
+  mask: string;
+  /** The setups that read it in this look, each edited on the layers below. */
+  setups: string[];
+  /** The parts that wear it, in plain words. */
+  parts: string[];
+  /** The masks' side in pixels: the mask set's largest layer, so the set can be written at one size (REDbridge #29). */
+  size: number;
+  layers: CarWeatherLayer[];
+  /** Far levels of detail's mask sets read with the same setups (type66_ext01_masksset_lod.mlmask): their layers show
+   *  the weathered surfaces through the game's dust masks until FVa3 writes the project (unverified how far out). */
+  lods?: string[];
+  /** The weathering recipe it came from, by its title (core recipe.ts). */
+  recipe?: string;
+  made: string;
+}
+
+export interface CarWeatherLayer {
+  /** The layer taken over, the same index in every setup. */
+  layer: number;
+  /** What the layer was in the game, in words ("dust light 01 50"). */
+  was: string;
+  /** The kind of weathering (weather.ts's WeatherPresets id), in words, and its surface. */
+  recipe: string;
+  label: string;
+  surface: string;
+  amount: number;
+  seed: number;
+  /** The mask, a PNG at `size`, relative to the item's raw folder. */
+  file: string;
+  coverage: number;
 }
 
 /** One layered setup a look's parts use, edited for this look only. The game's setup is only read. */
@@ -740,6 +784,8 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
   if (paints.length) {
     const work = path.join(texturesDir, "_work");
     const hash = createHash("sha1");
+    // Weathering changes the masks, not only the setups: the kept renders name it too.
+    if (look.weathering?.length) hash.update(JSON.stringify(look.weathering));
     for (const p of paints) {
       const file = path.join(raw, p.file);
       if (!fs.existsSync(file)) {
@@ -749,7 +795,9 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
       const text = fs.readFileSync(file, "utf8");
       hash.update(`${p.setup}|${text}|`);
       try {
-        const opened = await openSetup(bridge!, lib, work, { gamePath: p.setup }, p.mask);
+        let opened = await openSetup(bridge!, lib, work, { gamePath: p.setup }, p.mask);
+        const weathered = look.weathering?.find((w) => p.mask && w.mask.toLowerCase() === p.mask.toLowerCase());
+        if (weathered && opened.masks) opened = { ...opened, masks: weatheredMasks(opened.masks, weathered, raw, work) };
         const drawn = withSetup(opened, parseSetup(JSON.parse(text)), lib, work).composite?.file;
         if (drawn) painted.set(p.setup.toLowerCase(), drawn);
         else notes.push(`The paint changed on ${path.basename(p.setup)} couldn't be drawn (no mask set): drawn as the game has it.`);
@@ -896,6 +944,27 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
   if (render && renderedParts.size < drawn) notes.push(`${drawn - renderedParts.size} part${drawn - renderedParts.size === 1 ? "" : "s"} in plain colors: their materials couldn't be rendered.`);
   notes.push("The colors are EDGEmat's rendering of the game's materials, close but not exact; the game's own show in the game.");
   return { view, look: look.name, parts: drawn, rendered: renderedParts.size, notes, library };
+}
+
+/**
+ * The game's mask set with a look's weathered layers in place, for drawing. Copied whole into its own folder, since
+ * EDGEmat's drawing names its cached picture by the set's first file; each weathered mask at the drawing's size.
+ */
+export function weatheredMasks(masks: MaskSet, w: CarWeathering, raw: string, dir: string): MaskSet {
+  const key = createHash("sha1").update(JSON.stringify(w)).digest("hex").slice(0, 12);
+  const out = path.join(dir, "weathered", key);
+  fs.mkdirSync(out, { recursive: true });
+  const files = masks.files.map((f, i) => {
+    const to = path.join(out, `${i}.png`);
+    const mine = w.layers.find((l) => l.layer === i);
+    const file = mine ? path.join(raw, mine.file) : undefined;
+    if (file && fs.existsSync(file)) {
+      const p = decode(fs.readFileSync(file), "image/png");
+      fs.writeFileSync(to, encodePng(p.width === MaskSize && p.height === MaskSize ? p : resize(p, MaskSize, MaskSize)));
+    } else fs.copyFileSync(f, to);
+    return to;
+  });
+  return { ...masks, name: `${masks.name}_${key}`, files };
 }
 
 /** The parts of the look shown, grouped, in plain words, for the Desk and fab_vehicle. */
