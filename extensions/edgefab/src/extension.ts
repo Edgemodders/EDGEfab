@@ -15,7 +15,7 @@ import {
   findGameMeshes, openGameMesh, isGameItem, readGame,
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, partPieces, unpaintLook, type VehiclePart,
-  carPaintsToWeather, unweatherCar, weatherCar,
+  carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -341,6 +341,8 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
       { label: "$(eye) Parts On or Off...", id: "parts" },
       { label: "$(flame) Weather the Paint...", description: "rust, grime and dust, in place of the paint's own dust", id: "weather" },
       ...(look.weathering?.length ? [{ label: "$(discard) Take the Weathering Off", id: "unweather" }] : []),
+      { label: "$(tag) Put a Decal On...", description: "one of the game's decals on a part", id: "decal" },
+      ...(look.decals?.length ? [{ label: "$(discard) Take a Decal Off...", id: "undecal" }] : []),
       ...(look.paints?.some((p) => p.changes.length) ? [{ label: "$(discard) Paint Back as the Game Has It", id: "unpaint" }] : []),
       { label: `$(history) Start Over from ${plainLook(v.looks.find((l) => l.name === look!.made!.from) ?? look)}`, description: "every change undone", id: "reset" },
     ];
@@ -454,6 +456,16 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
     } else if (what.id === "weather") {
       result = await weatherCarPaint(folder, name);
       if (!result) return;
+    } else if (what.id === "decal") {
+      result = await decalCarPart(folder, name, parts);
+      if (!result) return;
+    } else if (what.id === "undecal") {
+      const d = await vscode.window.showQuickPick(
+        [...(look.decals ?? []).map((x) => ({ label: x.title, description: `on the ${x.partName}, ${x.side}`, id: x.id })), ...((look.decals?.length ?? 0) > 1 ? [{ label: "All of them", description: "", id: "all" }] : [])],
+        { title: "Take which decal off?", ignoreFocusOut: true },
+      );
+      if (!d) return;
+      result = undecalCar(folder, name, d.id);
     } else if (what.id === "unweather") {
       result = await withBridge("EDGEfab: taking the weathering off", (call) => unweatherCar(folder, name, call));
     } else if (what.id === "unpaint") {
@@ -530,6 +542,55 @@ async function weatherCarPaint(folder: string, name: string): Promise<{ changed:
   return withBridge("EDGEfab: weathering the paint (a minute or two)", (call, step) =>
     weatherCar({ folder, look: name, paint: paint.mask, kinds, recipe: how.recipe?.id, libraryRoot: libraryRoot(), amount, call, log: step, version: __VERSION__ }),
   );
+}
+
+/** Put a Decal On, on a look of the modder's own: a part, one of the game's decals, the side and spot, its size. */
+async function decalCarPart(folder: string, name: string, parts: VehiclePart[]): Promise<{ changed: string[]; notes: string[] } | undefined> {
+  const order = ["body", "extras", "glass", "lights", "wheels"];
+  const part = await vscode.window.showQuickPick(
+    parts.filter((p) => !p.off && order.includes(p.group)).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map((x) => ({ label: x.name, description: x.group, detail: path.basename(x.mesh), part: x.name })),
+    { title: "Which part gets the decal?", placeHolder: "The doors, hood and trunk are parts of their own: the body has openings where they sit", matchOnDetail: true, ignoreFocusOut: true },
+  );
+  if (!part) return undefined;
+  let decals;
+  try {
+    decals = await withBridge("EDGEfab: the game's decals", (call, step) => gameDecals(call, { log: step }));
+  } catch (e) {
+    void vscode.window.showErrorMessage(`EDGEfab: the game's decals couldn't be read: ${message(e)}`);
+    return undefined;
+  }
+  const Kinds: Record<string, string> = { picture: "a picture", recolor: "a picture, colored by the game", bumps: "dents and edges only", parallax: "a picture with depth", glow: "a glowing picture" };
+  const decal = await vscode.window.showQuickPick(
+    decals.map((d) => ({ label: d.title, description: d.group, detail: `${Kinds[d.kind] ?? d.kind}${d.width && d.height ? `, ${d.width}×${d.height}` : ""}: ${d.mi}`, mi: d.mi })),
+    { title: `Which of the game's decals? (${decals.length}; type to search)`, matchOnDescription: true, matchOnDetail: true, ignoreFocusOut: true },
+  );
+  if (!decal) return undefined;
+  const top = /hood|trunk|roof/i.test(part.part);
+  const side = await vscode.window.showQuickPick(
+    [...CarDecalSides].sort((a, b) => (top ? (a.id === "top" ? -1 : b.id === "top" ? 1 : 0) : 0)).map((s) => ({ label: s.label, description: s.detail, id: s.id })),
+    { title: `Put it on which side of the ${part.label}?`, ignoreFocusOut: true },
+  );
+  if (!side) return undefined;
+  const spot = await vscode.window.showQuickPick(DecalSpots, { title: "Where on that side, as you look at it?", ignoreFocusOut: true });
+  if (!spot) return undefined;
+  const sizes = [
+    { label: "Small", description: "20 cm across", width: 0.2 as number | undefined },
+    { label: "Medium", description: "40 cm across", width: 0.4 as number | undefined },
+    { label: "Large", description: "80 cm across", width: 0.8 as number | undefined },
+    { label: "Another width...", description: "in centimetres", width: undefined },
+  ];
+  const size = await vscode.window.showQuickPick(sizes, { title: "How big? (its height follows the picture's shape)", ignoreFocusOut: true });
+  if (!size) return undefined;
+  let width = size.width;
+  if (width === undefined) {
+    const cm = await vscode.window.showInputBox({ title: "The decal's width, in centimetres", value: "50", ignoreFocusOut: true, validateInput: (x) => (Number(x) >= 1 && Number(x) <= 1000 ? undefined : "1 to 1000") });
+    if (!cm) return undefined;
+    width = Number(cm) / 100;
+  }
+  const r = await withBridge(`EDGEfab: putting ${decal.label} on the ${part.label}`, (call, step) =>
+    decalCar({ folder, look: name, part: part.part, decal: decal.mi, side: side.id, at: spot.at, width, call, log: step, version: __VERSION__ }),
+  );
+  return { changed: [`${r.decal.title} on the ${r.decal.partName} (${r.decal.side}, ${Math.round(r.decal.width * 100)} × ${Math.round(r.decal.height * 100)} cm)`], notes: r.notes.filter((n) => !/^It stays on the Desk/.test(n)) };
 }
 
 /** Delete one of the modder's looks of a car on the Desk. */

@@ -78,6 +78,32 @@ export interface VehicleLook {
   paints?: PaintEdit[];
   /** Weathering on its paint (FVa2, core carWeather.ts): per mask set, the paint's own dust layers taken over. */
   weathering?: CarWeathering[];
+  /** Game decals on its parts (FVa2, core carDecal.ts). */
+  decals?: CarDecal[];
+}
+
+/**
+ * A game decal on a part of a car, in one of the modder's looks: a patch of the part's surface lifted 2 mm (FMb's,
+ * core decal.ts), in the car's space as the view draws it. FVa3 makes it a mesh of its own on the part's slot.
+ */
+export interface CarDecal {
+  /** decal_1, decal_2, ...: unique in the look. */
+  id: string;
+  /** The decal's game material (an .mi on one of the game's mesh_decal shaders) and its name in words. */
+  mi: string;
+  title: string;
+  /** The part it lies on: its component, and its plain name. */
+  part: string;
+  partName: string;
+  /** Where: the side placed from, the spot across that side of the part (0 to 1), its size in metres, its turn. */
+  side: string;
+  at: [number, number];
+  width: number;
+  height: number;
+  turn: number;
+  /** The patch (a GLB in the car's space, glTF axes) and the preview's picture, relative to the item's raw folder. */
+  patch: string;
+  picture?: string;
 }
 
 /**
@@ -147,6 +173,8 @@ export interface VehicleRecord {
   look: string;
   /** The look the view shows now. */
   shown: string;
+  /** That look as it was when drawn (lookKey): a change since leaves the view out of date. */
+  shownKey?: string;
   /** Components the record leaves out. */
   excluded: string[];
   looks: VehicleLook[];
@@ -933,10 +961,32 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
     drawn++;
   }
   if (!drawn) throw new VehicleError(`Nothing of ${vehicle.title}'s look ${plainLook(look)} could be drawn.`);
+  // The look's decals: each patch in the car's space, drawn with the decal's picture (alpha blended), else a flat tint.
+  const buffer = doc.getRoot().listBuffers()[0];
+  for (const d of look.decals ?? []) {
+    if (look.parts.find((p) => p.component === d.part)?.off) continue;
+    const file = path.join(raw, d.patch);
+    if (!fs.existsSync(file)) continue;
+    const src = (await io.read(file)).getRoot().listMeshes()[0]?.listPrimitives()[0];
+    if (!src) continue;
+    const prim = doc.createPrimitive();
+    for (const sem of src.listSemantics()) {
+      const a = src.getAttribute(sem)!;
+      prim.setAttribute(sem, doc.createAccessor().setType(a.getType()).setArray(a.getArray()!.slice()).setBuffer(buffer));
+    }
+    const idx = src.getIndices();
+    if (idx) prim.setIndices(doc.createAccessor().setType("SCALAR").setArray(idx.getArray()!.slice()).setBuffer(buffer));
+    const mat = doc.createMaterial(`${look.appLook}_${d.id}`).setAlphaMode("BLEND").setMetallicFactor(0).setRoughnessFactor(0.8);
+    const pic = d.picture ? path.join(raw, d.picture) : undefined;
+    if (pic && fs.existsSync(pic)) mat.setBaseColorTexture(doc.createTexture(`${look.appLook}_${d.id}`).setImage(new Uint8Array(fs.readFileSync(pic))).setMimeType("image/png"));
+    else mat.setBaseColorFactor([0.9, 0.2, 0.6, 0.8]);
+    car.addChild(doc.createNode(d.id).setMesh(doc.createMesh(d.id).addPrimitive(prim.setMaterial(mat))));
+  }
   await doc.transform(unpartition(), prune({ keepAttributes: true }));
   const view = path.join(raw, "view.glb");
   await io.write(view, doc);
   vehicle.shown = look.name;
+  vehicle.shownKey = lookKey(look);
   fs.writeFileSync(vehicleFile(raw), JSON.stringify(vehicle, null, 2));
   const off = look.parts.filter((p) => p.off).map((p) => p.name);
   if (off.length) notes.push(`Turned off in this look: ${off.join(", ")}.`);
@@ -966,6 +1016,12 @@ export function weatheredMasks(masks: MaskSet, w: CarWeathering, raw: string, di
   });
   return { ...masks, name: `${masks.name}_${key}`, files };
 }
+
+/** A look as it stands (its parts, paint, weathering and decals), to tell whether the view still shows it. */
+export const lookKey = (look: VehicleLook) => createHash("sha1").update(JSON.stringify(look)).digest("hex").slice(0, 12);
+
+/** Whether view.glb shows this look as it stands now; else it is to be drawn again before working on its shape. */
+export const viewIsCurrent = (folder: string, v: VehicleRecord, look: VehicleLook) => v.shown === look.name && v.shownKey === lookKey(look) && fs.existsSync(path.join(rawOf(folder), "view.glb"));
 
 /** The parts of the look shown, grouped, in plain words, for the Desk and fab_vehicle. */
 export function describeLook(v: VehicleRecord, lookName?: string): { look: string; groups: Record<VehicleGroup, string[]> } {

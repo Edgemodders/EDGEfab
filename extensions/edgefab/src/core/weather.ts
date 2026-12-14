@@ -150,6 +150,9 @@ export interface Model {
   fn: Float64Array;
   /** Per triangle: true when it belongs to the part. */
   inPart: Uint8Array;
+  /** Per triangle: the node it came from, an index into nodeNames (a car's parts are its nodes). */
+  nodeOf: Uint32Array;
+  nodeNames: string[];
   /** Per triangle of the part, its three corners' UVs (6 numbers a triangle, by triangle index). */
   uv: Map<number, Float64Array>;
   /** The model's size: its largest side, in metres. */
@@ -190,12 +193,15 @@ function readModel(doc: Document, material: PartPick, needUv = true, label = typ
   };
   const tris: number[] = [];
   const inPart: number[] = [];
+  const nodeOf: number[] = [];
+  const nodeNames: string[] = [];
   const uvs: number[][] = [];
   const seen = new Set<string>();
   let partFound = false;
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
+    const nodeIndex = nodeNames.push(node.getName()) - 1;
     const world = node.getWorldMatrix();
     for (const prim of mesh.listPrimitives()) {
       if (!full(prim, mesh.getName()) || prim.getMode() !== 4) continue;
@@ -229,6 +235,7 @@ function readModel(doc: Document, material: PartPick, needUv = true, label = typ
         seen.add(key);
         tris.push(ia, ib, ic);
         inPart.push(mine ? 1 : 0);
+        nodeOf.push(nodeIndex);
         if (mine && uv) {
           const row: number[] = [];
           for (const i of [a, b, c]) {
@@ -262,7 +269,7 @@ function readModel(doc: Document, material: PartPick, needUv = true, label = typ
   const uv = new Map<number, Float64Array>();
   uvs.forEach((row, t) => row && uv.set(t, Float64Array.from(row)));
   if (uv.size === 0 && needUv) throw new WeatherError(`The part ${label} has no UVs, so it can't take a mask.`);
-  return { p, tris: Uint32Array.from(tris), fn, inPart: Uint8Array.from(inPart), uv, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]), min, max };
+  return { p, tris: Uint32Array.from(tris), fn, inPart: Uint8Array.from(inPart), nodeOf: Uint32Array.from(nodeOf), nodeNames, uv, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]), min, max };
 }
 
 // ---- shape ------------------------------------------------------------------------------------------

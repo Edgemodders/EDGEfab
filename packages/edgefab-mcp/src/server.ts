@@ -28,7 +28,7 @@ import {
   findGameMeshes, openGameMesh,
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
-  carPaintsToWeather, unweatherCar, weatherCar,
+  carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar,
 } from "../../../extensions/edgefab/src/core";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
@@ -767,10 +767,12 @@ server.registerTool(
       "action 'weathering': the paints on the outside of the look that weathering can go on (the body's first), each with its parts and its room: the paint's own dust or grime layers, which weathering takes over (a car's layered material holds at most 20 layers, and the game's paints use them all, so none can be added), and the weathering on it now. " +
       "action 'weather': FM's weathering on one paint (`paint`: a part that wears it or a setup's or mask set's name; default the body's): `kinds` (fab_weather's kind ids: rusty-edges, rust-streaks, rust-all-over, grime, dust, worn-edges; in layer order, at most the paint's room) or `recipe` (a weathering recipe's title: a starter or the modder's own, cut to the room), `amount` 0 to 1, `seed`. " +
       "Each kind's mask is baked from the car's shape over every panel that reads the paint's mask set (the doors, hood and trunk with the body), and the dust layer it takes over gets the kind's surface in every setup on that set. Takes a minute or two; weathering the paint again replaces its weathering. action 'unweather': takes it off (`paint`, or all), the dust layers back as the game has them. " +
+      "action 'decal': one of the game's mesh decals (`decal`: its .mi, file name or words; fab_decal 'list' lists the 99) on a `part`, as a patch of its surface: `side` (left and right the car's own, the driver's left; front, back; top for the hood, roof and trunk, the default there, seen from in front of the car), `at` [across, up] 0 to 1 as you look at that side, `width` in metres (0.3 default; the height follows the picture), `turn` in degrees. " +
+      "The doors, hood and trunk are parts of their own and the body has openings where they sit: a spot where the part isn't is refused, naming the part that is there. A spot behind another part, in a recess, or partly behind the part's own surface is placed with a note. action 'undecal': takes one off (`decal`: its id, decal_1, or its title, or 'all'). " +
       "action 'delete': deletes one of the modder's looks. Parts by their plain names (fab_vehicle 'describe' lists them: 'body', 'hood', 'front left door') or component names. Needs REDbridge (the game's files, not the game running).",
     inputSchema: {
       car: z.string().describe("The car on the Desk: its name or folder (fab_desk lists cars)."),
-      action: z.enum(["new", "paints", "paint", "unpaint", "pieces", "change", "weathering", "weather", "unweather", "delete"]),
+      action: z.enum(["new", "paints", "paint", "unpaint", "pieces", "change", "weathering", "weather", "unweather", "decal", "undecal", "delete"]),
       look: z.string().optional().describe("The modder's look to change, by its title or name; for 'paints' and 'pieces' any look. Not for 'new'."),
       from: z.string().optional().describe("For 'new': the look it starts as."),
       title: z.string().optional().describe("For 'new': its name in plain words."),
@@ -785,6 +787,11 @@ server.registerTool(
       recipe: z.string().optional().describe("For 'weather', instead of kinds: a weathering recipe's title (fab_weather 'recipes' lists them)."),
       amount: z.number().min(0).max(1).optional().describe("For 'weather': how much, 0.3 light, 0.55 medium (default), 0.8 heavy."),
       seed: z.number().int().optional().describe("For 'weather': another seed, another pattern."),
+      decal: z.string().optional().describe("For 'decal': the game decal. For 'undecal': its id, its title, or 'all'."),
+      side: z.enum(["left", "right", "front", "back", "top"]).optional().describe("For 'decal': the side it goes on from; left and right the car's own."),
+      at: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional().describe("For 'decal': [across, up] on that side, as you look at it; the middle by default."),
+      width: z.number().optional().describe("For 'decal': metres across."),
+      turn: z.number().optional().describe("For 'decal': degrees, anticlockwise as you look at it."),
       layer: z.number().int().min(0).optional().describe("For 'paint': the layer; default the main color."),
       color: z.string().optional().describe("For 'paint'."),
       surface: z.string().optional().describe("For 'paint'."),
@@ -825,6 +832,17 @@ server.registerTool(
         if (!a.kinds?.length && !a.recipe) throw new Error("Pass kinds (rusty-edges, rust-streaks, rust-all-over, grime, dust, worn-edges) or a recipe.");
         const r = await weatherCar({ folder, look: lookName!, kinds: a.kinds, recipe: a.recipe, libraryRoot: libraryRoot(), amount: a.amount, seed: a.seed, paint: a.paint, call, log, version: __VERSION__ });
         return drawn(r.look, { ...r });
+      }
+      if (a.action === "decal") {
+        need(a.part, "part: the part it goes on");
+        need(a.decal, "decal: one of the game's decals (fab_decal 'list' lists them)");
+        const r = await decalCar({ folder, look: lookName!, part: a.part!, decal: a.decal!, side: a.side, at: a.at, width: a.width, turn: a.turn, call, log, version: __VERSION__ });
+        return drawn(r.look, { ...r });
+      }
+      if (a.action === "undecal") {
+        need(a.decal, "decal: its id (decal_1), its title, or 'all'");
+        const r = undecalCar(folder, lookName!, a.decal!);
+        return r.changed.length ? drawn(r.look, { ...r }) : text(r);
       }
       if (a.action === "unweather") {
         const r = await unweatherCar(folder, lookName!, call, a.paint);

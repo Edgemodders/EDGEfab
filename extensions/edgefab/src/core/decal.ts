@@ -273,7 +273,15 @@ export function makePatch(m: Model, opts: { side: (typeof DecalSides)[number]; a
     const d = meet(t);
     if (d < best) { best = d; hitTri = t; }
   }
-  if (hitTri < 0) throw new DecalError("The part isn't there from that side at that spot: try another spot or side.");
+  if (hitTri < 0) {
+    // What is there instead, for the message: the first of the model's triangles the ray meets.
+    let other = -1, near = Infinity;
+    for (let t = 0; t < T; t++) {
+      const d = meet(t);
+      if (d < near) { near = d; other = t; }
+    }
+    throw Object.assign(new DecalError("The part isn't there from that side at that spot: try another spot or side."), { hitTri: other });
+  }
   const center = add(origin, ray, best);
   // Another part in front of it, more than 1 cm: the decal would sit behind that part (a recess behind glass, shelves).
   let hidden: Patch["hidden"];
@@ -541,29 +549,7 @@ export async function placeDecal(req: DecalRequest): Promise<DecalResult> {
   const patchFile = `decals/${id}.glb`;
   await writePatch(patch, path.join(folder, patchFile), id);
 
-  // A picture for the preview: the decal's own, its mask as its see-through, at most 512 across.
-  let picture: string | undefined;
-  if (decal.texture && decal.kind !== "bumps") {
-    const png = path.join(folder, "decals", `${id}.png`);
-    try {
-      await req.call("texture.toPng", { path: decal.texture, outFile: png });
-      let pic = decode(fs.readFileSync(png), "image/png");
-      if (decal.mask) {
-        const maskPng = path.join(folder, "decals", `${id}_mask.png`);
-        await req.call("texture.toPng", { path: decal.mask, outFile: maskPng });
-        const mask = resize(decode(fs.readFileSync(maskPng), "image/png"), pic.width, pic.height);
-        for (let i = 0; i < pic.width * pic.height; i++) pic.data[i * 4 + 3] = Math.round((pic.data[i * 4 + 3] * mask.data[i * 4]) / 255);
-        fs.rmSync(maskPng, { force: true });
-      }
-      if (pic.width > 512) pic = resize(pic, 512, Math.max(1, Math.round((512 * pic.height) / pic.width)));
-      fs.writeFileSync(png, encodePng(pic));
-      picture = `decals/${id}.png`;
-    } catch {
-      notes.push("Its picture couldn't be read for the preview, so the preview shows it as a flat patch.");
-    }
-  }
-  if (decal.kind === "recolor") notes.push(`${decal.title} is colored in the game by its gradient: the preview shows its picture uncolored.`);
-  if (decal.kind === "bumps") notes.push(`${decal.title} is dents and edges only: the preview shows where it goes, the game shows its bumps.`);
+  const picture = (await decalPicture(req.call, decal, path.join(folder, "decals", `${id}.png`), notes)) ? `decals/${id}.png` : undefined;
 
   const placed: LookDecal = { id, mi: decal.mi, title: decal.title, part: part.material, side: side.id, at, width: round(width), height: round(height), turn, patch: patchFile, ...(picture ? { picture } : {}) };
   entry.decals = [...(entry.decals ?? []), placed];
@@ -581,6 +567,36 @@ export async function placeDecal(req: DecalRequest): Promise<DecalResult> {
 }
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
+
+/**
+ * A picture of a game decal for a preview, written to `png`: its own picture, its mask as its see-through, at most
+ * 512 across. False when it has none to show (dents only) or it couldn't be read; notes say so in plain words.
+ */
+export async function decalPicture(call: BridgeCall, decal: GameDecal, png: string, notes: string[]): Promise<boolean> {
+  let made = false;
+  if (decal.texture && decal.kind !== "bumps") {
+    try {
+      fs.mkdirSync(path.dirname(png), { recursive: true });
+      await call("texture.toPng", { path: decal.texture, outFile: png });
+      let pic = decode(fs.readFileSync(png), "image/png");
+      if (decal.mask) {
+        const maskPng = png.replace(/\.png$/i, "_mask.png");
+        await call("texture.toPng", { path: decal.mask, outFile: maskPng });
+        const mask = resize(decode(fs.readFileSync(maskPng), "image/png"), pic.width, pic.height);
+        for (let i = 0; i < pic.width * pic.height; i++) pic.data[i * 4 + 3] = Math.round((pic.data[i * 4 + 3] * mask.data[i * 4]) / 255);
+        fs.rmSync(maskPng, { force: true });
+      }
+      if (pic.width > 512) pic = resize(pic, 512, Math.max(1, Math.round((512 * pic.height) / pic.width)));
+      fs.writeFileSync(png, encodePng(pic));
+      made = true;
+    } catch {
+      notes.push("Its picture couldn't be read for the preview, so the preview shows it as a flat patch.");
+    }
+  }
+  if (decal.kind === "recolor") notes.push(`${decal.title} is colored in the game by its gradient: the preview shows its picture uncolored.`);
+  if (decal.kind === "bumps") notes.push(`${decal.title} is dents and edges only: the preview shows where it goes, the game shows its bumps.`);
+  return made;
+}
 
 /**
  * The prepared model with decal patches added, for the import: each patch a mesh of its own, named as the prepared

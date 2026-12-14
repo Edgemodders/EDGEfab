@@ -17,7 +17,7 @@ import { encodePng } from "./pixels";
 import { findRecipe } from "./recipe";
 import { bakeMask, DefaultWeatherAmount, history, loadWeatherModel, upscale, weatherRecipe, WeatherPresets, type WeatherRecipe } from "./weather";
 import {
-  ensureLibrary, findLook, plainLook, readVehicleItem, showLook, vehicleFile, vehicleRaw, VehicleError,
+  ensureLibrary, findLook, plainLook, readVehicleItem, showLook, vehicleFile, vehicleRaw, VehicleError, viewIsCurrent,
   type CarWeatherLayer, type CarWeathering, type PaintEdit, type VehicleLook, type VehicleRecord,
 } from "./vehicle";
 
@@ -301,7 +301,7 @@ export async function weatherCar(req: CarWeatherRequest): Promise<CarWeatherResu
 
   // The shape: the look's view, drawn first if another look is shown.
   const view = path.join(raw, "view.glb");
-  if (v.shown !== look.name || !fs.existsSync(view)) {
+  if (!viewIsCurrent(req.folder, v, look)) {
     log(`drawing ${plainLook(look)} to bake on`);
     await showLook(req.folder, look.name, { call: req.call, log });
     v = readVehicleItem(req.folder);

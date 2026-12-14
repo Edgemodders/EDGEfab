@@ -19,6 +19,7 @@ import {
 } from "@edgemodders/edgemat-core";
 import { slug } from "./config";
 import { describeCarWeathering } from "./carWeather";
+import { describeCarDecals } from "./carDecal";
 import {
   ensureLibrary, findLook, plainLook, readVehicleItem, vehicleFile, vehicleMeshInfo, vehicleRaw, VehicleError, weatheredMasks,
   type PaintEdit, type VehicleLook, type VehiclePart, type VehicleRecord,
@@ -108,6 +109,12 @@ export function newLook(req: NewLookRequest): VehicleLook {
       ...JSON.parse(JSON.stringify(w)),
       layers: w.layers.map((l) => ({ ...l, file: l.file.replace(`looks/${from.appLook}/`, `looks/${appLook}/`) })),
     }));
+  }
+  if (from.decals?.length) {
+    const was = path.join(vehicleRaw(req.folder), "looks", from.appLook, "decals");
+    if (fs.existsSync(was)) fs.cpSync(was, path.join(looksDir(req.folder, look), "decals"), { recursive: true });
+    const moved = (f: string) => f.replace(`looks/${from.appLook}/`, `looks/${appLook}/`);
+    look.decals = from.decals.map((d) => ({ ...d, patch: moved(d.patch), ...(d.picture ? { picture: moved(d.picture) } : {}) }));
   }
   v.looks.push(look);
   writeItem(req.folder, v);
@@ -362,6 +369,7 @@ export async function changeLook(folder: string, lookName: string, change: LookC
     look.parts = JSON.parse(JSON.stringify(from.parts));
     delete look.paints;
     delete look.weathering;
+    delete look.decals;
     fs.rmSync(looksDir(folder, look), { recursive: true, force: true });
     changed.push(`Back as ${plainLook(from)}`);
   }
@@ -579,7 +587,7 @@ export function lookChanges(v: VehicleRecord, lookName: string): string[] {
     const words = p.changes.map((c) => Object.entries(c.words).map(([k, x]) => `${k} ${x}`).join(", ")).join("; then ");
     out.push(`Paint ${path.basename(p.setup, ".mlsetup")} (${p.parts.slice(0, 3).join(", ")}${p.parts.length > 3 ? ", ..." : ""}): ${words}`);
   }
-  out.push(...describeCarWeathering(look));
+  out.push(...describeCarWeathering(look), ...describeCarDecals(look));
   if (!from) return out;
   for (const p of look.parts) {
     const o = from.parts.find((x) => x.component === p.component);

@@ -19,6 +19,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
+| [FVa2: Decals on a car](#fva2-decals-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (23 checks: the car's own left and right, the top for the hood, the body's opening naming the door there, a tire named in front, drawn in the look only, a part off hides its decal, a look from it, off by id and all, Start Over; `fab_vehicle_look` `decal` and `undecal` through the MCP server). Part B **not run** (7 steps) |
 | [FVa2: Weathering on a car](#fva2-weathering-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, EDGEmat's core from npm, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (32 checks: the body paint's room, two dust layers; Rusty edges and Dust on top baked over every panel on its mask set, 1024², the body's and doors' setups changed, drawn weathered with the Jen Rowley clean; a recipe cut to the room; Paint after keeps the main color; a look from it, off, Paint Back, Start Over; `fab_vehicle_look` through the MCP server). Part B **not run** (7 steps) |
 | [FVa2: Change a look](#fva2-change-a-look) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (49 checks since 2026-12-14: a look of the modder's own, its paint blue by words on the body and the doors with the game's look still red, stickers off on a part or the whole car, a part off with what hangs on it, an appearance, like another look, reset, delete; `fab_vehicle_look` through the MCP server). Part B **partly run** (EDGEweb by script on `c72b37d`: all 8 steps as written; three things a modder would read as faults fixed 2026-12-14, the doors' paint, the whole car's stickers, the piece on the hood; steps 3, 5 and 6 to run again) |
 | [FVa1: Open a Car](#fva1-open-a-car) | Offline by Claude (REDbridge, the game's Type-66 and Galena, a scratch Desk, EDGEmat's core from npm, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-13 | Part A **pass** (30 checks on the Type-66 Jen Rowley with no material library, 28 with it; 17 on the Galena "Gecko"; again 2026-12-13 after FVa2's change to the view). Part B **pass** (EDGEweb by script: run 2 2026-12-12 on `e67ac53`, steps 1, 4, 5; run 3 2026-12-13 on `c0d17dd`, steps 2, 3, 6 on a fresh `LOCALAPPDATA`, the library built by EDGEfab, the car red at the first open) |
@@ -104,6 +105,52 @@ Asked by REDcode for the owner (EDGEfab #13, 2026-12-11), as REDcode built it (i
 |---|---|---|---|
 | 1 | 2026-12-11 | `dist/edgefab-0.2.1-689132d.vsix`, REDcode `f102b6a`, scratch data (EDGEweb by script) | **All 4 as expected:** Desk → `wiki/edgefab/desk.html` ("The Desk"), Project → `edgefab/add-to-project.html`, Library → `edgefab/library.html#the-library-view`, the Pictures tab ("Open This in the Wiki") → `edgefab/pictures.html#the-pictures-tab`, EDGEfab: Open the Wiki → `edgefab/index.html`; no view-button commands in the palette. **Pass** |
 
+## FVa2: Decals on a car
+
+FVa2's second step, decals, built 2026-12-14 (core `carDecal.ts`, FMb's `makePatch` and `decalPicture`, `vehicle.ts`'s `showLook`; plan.md, "FVa in stages"):
+- **Put a Decal On...** in Change Look... on a look of the modder's own, and MCP `fab_vehicle_look` `decal`, `undecal`. A part (body, doors, hood, trunk, extras, glass, lights, wheels), one of the game's 99 mesh decals (FMb's list), the side, the spot as you look at that side, the size (20, 40 or 80 cm, or another width).
+- **The car's own left and right**: a car's left is the driver's, as its parts are named (front left door); FMb's "as you face its front" put the first decal for the left door's outside on its inside, coming in from the right. The top (default for the hood, roof and trunk) as seen from in front of the car, where a hood's picture reads upright.
+- A patch of the part's surface, lifted 2 mm, in the car's space (FMb's), kept in `looks\<look>\decals\` with its preview picture; drawn in the look's view (each a node, `decal_N`), not in the game's looks; a part off hides its decals. Unlike weathering it adds no layer to the paint.
+- **The body has openings** where the doors, hood and trunk sit: a spot where the part isn't is refused naming the part that is there ("the front left door is"), from the model's triangles, which now remember the node they came from (`Model.nodeOf`). A spot behind another part (a tire), in a recess, or partly behind the part's own surface is placed with a note naming it.
+- **Take a Decal Off...** (one, or all); a look made from it keeps its decals; Start Over takes them off.
+- **Also:** a car's view is drawn again before placing or weathering when the look changed since it was drawn (`shownKey`): the check found a decal placed against a view drawn with the door off.
+- **Not yet:** placing by a click in the 3D view; the modder's own pictures (EDGEmat #23); into the game (FVa3: each patch a mesh of its own on the part's slot).
+
+### Part A: offline (Claude)
+
+**Steps:**
+1. `npm run build` in `extensions/edgefab` and in `packages/edgefab-mcp`.
+2. From `extensions/edgefab`: `node scripts/cardecal-check.mjs` (`--keep`, `--verbose`, `--no-mcp`).
+
+It needs the game's files, not the game running. A scratch Desk (`EDGEFAB_DATA`), never the modder's. About 2 minutes.
+
+**Expected (the Type-66 Jen Rowley, a look "Tagged" made from it):**
+- The game's decals read (99). A game look refused; a part the car hasn't refused; the body's left where the door sits refused, naming the front left door.
+- Militech 01 on the front left door from the left, 40 cm: on its outside (the patch's middle at X below -0.7, the car's own left), nothing in front, its picture kept; on the front right door from the right, at X above 0.7. Arasaka 01 on the hood with no side given: from the top, near the hood's front. On the body by the front wheel: placed, the front left tire named in front of it.
+- Said in plain words ("Decal militech 01 on the front left door (left, 40 × 40 cm)"); drawn in the look, a node per decal, none in the Jen Rowley; the door off hides its decal and refuses a new one; a look from it copies them; off by id, an unknown id said, all off; Start Over takes them off.
+- **Through the MCP server:** `decal` on the trunk (from the top by default), `decal` where the door is (the door named), `undecal`.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-14 | main, after the change | **Pass, 23 of 23** (second run: the first found the MCP call placing against a view drawn with the door off, so a view is now drawn again when its look changed). Opened in 40 s; each decal placed in 0.2 s. Before the check, a probe on a kept car found the sides mirrored (FMb's "as you face its front"), fixed for cars; rendered in Blender and looked at from the left and above: the decal on the front left door's outside, the hood's label flat on the hood. Also on this build: `carweather-check.mjs` 32 of 32, `carlook-check.mjs` 49 of 49, `decal-check.mjs` (FMb, without `--edgemat`) passed, `weather-check.mjs` (FMa) passed, `annotations-check.mjs` passed, typecheck clean (extension and MCP server) |
+
+### Part B: in VS Code (by script or the owner)
+
+With a build of main and REDcode, and the Type-66 Jen Rowley on the Desk. A scratch `EDGEFAB_DATA` or the modder's own Desk.
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | **Change Look...** on the car; make a look **Tagged** from jen rowley (or pick it) | The list has **Put a Decal On...** ("one of the game's decals on a part") |
+| 2 | **Put a Decal On...**, **body**, type `militech`, pick **militech 01**, **Left side**, **Middle**, **Medium** | Refused in plain words: "The body isn't there from the left at that spot: the front left door is. ..." |
+| 3 | **Change Look...**, **Tagged**, **Put a Decal On...**, **front left door**, **militech 01**, **Left side**, **Middle**, **Medium** | Drawn again; the message names "militech 01 on the front left door (left, 40 × 40 cm)". **Look:** is the Militech logo on the outside of the driver's door (the car's left), upright? |
+| 4 | **Change Again...**, **Put a Decal On...**, **hood** | The sides list **Top** first. Pick **Top**, **Lower middle**, **Small**: drawn on the front of the hood |
+| 5 | Expand the car on the Desk | Tagged's line names both decals |
+| 6 | **Switch Look...** to **jen rowley** | No decals |
+| 7 | **Change Look...**, **Tagged**, **Take a Decal Off...**, **All of them** | Drawn without them; the menu no longer offers Take a Decal Off |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+
 ## FVa2: Weathering on a car
 
 FVa2's second step, built 2026-12-14 (core `carWeather.ts`, `vehicle.ts`'s `weatheredMasks`, weather.ts's bake; plan.md, "FVa in stages"):
@@ -113,7 +160,7 @@ FVa2's second step, built 2026-12-14 (core `carWeather.ts`, `vehicle.ts`'s `weat
 - The view draws the weathered masks through EDGEmat's `compositeSetup` (a copy of the game's mask set with the taken layers replaced); the game's looks stay clean. **Take the Weathering Off** puts the layers back as the game has them; a setup only the weathering changed goes back whole. Paint Back as the Game Has It takes the paint's weathering with it; Start Over takes it off; a look made from a weathered look keeps its masks.
 - **Paint** after weathering: the paint's layers are read through the weathered masks, the weathered layers listed last and marked ("Weathering, Rusty edges: ..."), and Paint's main color skips them (found by the check: a rust layer fully on through the game's dust mask looked biggest, and "dark blue" went onto it).
 - **Also changed:** weather.ts's streaks find the edge above each texel by columns (x and z, sorted by height), about four times faster on the car with the same masks; FMa's check passes on it.
-- **Not yet:** decals on a car (FMb's patches, no layer limit), a paint with no dust layers of its own, a look into a project (FVa3).
+- **Not yet:** a paint with no dust layers of its own, a look into a project (FVa3). Decals: their own section above.
 
 ### Part A: offline (Claude)
 
@@ -161,7 +208,7 @@ FVa2, built 2026-12-13 (core `carLook.ts`, `vehicle.ts`'s `showLook`; plan.md, "
 - **Paint Like Another Look...** (every part shows what it shows in that look), **Another Appearance on a Part...** (other parts on the same mesh follow), **Stickers, Stripes and Decals...** (ticked pieces show; the part's chunk mask, as the game hides them per look; **The Whole Car** first, since 2026-12-14: every part's, and parts that are stickers themselves, turned off as parts), **Parts On or Off...** (since 2026-12-14 what hangs on the part follows: parts bound to it, and parts on its slot but the shared `Base`; `bind` recorded per part when a car is opened, so a car opened before needs opening again), **Paint Back as the Game Has It**, **Start Over from** the look it was made from.
 - After each change the look is drawn again and opens in 3D, with **Change Again...**. The Desk lists "Your look: ..." with its changes in plain words; **Switch Look...** marks them "yours"; **Delete a Look...** deletes one (the game's can't be).
 - MCP `fab_vehicle_look` (`new`, `paints`, `paint`, `unpaint`, `pieces`, `change` with `appearance`, `part`, `pieces`, `like`, `reset`, `delete`); `fab_vehicle` `describe` marks the modder's looks with their changes.
-- **Not yet:** decals on a car's body (FVa2's next step; weathering built 2026-12-14, its own section above), a look into a project (FVa3).
+- **Not yet:** a look into a project (FVa3). Weathering and decals, built 2026-12-14, have their own sections above.
 
 **What was read first** (2026-12-13, game 2.5, the Type-66): each look's body paint is its own `.mlsetup` on `vehicle_destr_blendshape.mt` (`special_ext_01`, `urban_ext01`, `rogue_ext01`, ...), all through one mask set (`type66__ext01.mlmask`); stickers, stripes (`stripes_black`, `stripes_gold`), decals and branding are their own materials on their own submeshes (`vehicle_mesh_decal.mt`, `metal_base`). The Jen Rowley's main paint is layer 0 (`plastic tech hq 01 30`, 34% of the mask), with dust layers over it. The Type-66 Jen Rowley wears 15 layered setups (body, interior, tires, rims, engine, chassis, pedals, ...).
 

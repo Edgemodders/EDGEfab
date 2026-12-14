@@ -56,7 +56,8 @@ export {
   carPaintsToWeather, describeCarWeathering, unweatherCar, weatherCar,
   type CarPaintToWeather, type CarUnweatherResult, type CarWeatherRequest, type CarWeatherResult,
 } from "./carWeather";
-export type { CarWeatherLayer, CarWeathering } from "./vehicle";
+export type { CarDecal, CarWeatherLayer, CarWeathering } from "./vehicle";
+export { CarDecalSides, decalCar, describeCarDecals, undecalCar, type CarDecalRequest, type CarDecalResult } from "./carDecal";
 export {
   allRecipes, describeWeathering, findRecipe, libraryRecipes, markRecipe, readRecipe, saveRecipe, weatheringOf, RecipeError, StarterRecipes,
   type SaveRecipeRequest, type SaveRecipeResult, type Weathering, type WeatheringRecipe,
