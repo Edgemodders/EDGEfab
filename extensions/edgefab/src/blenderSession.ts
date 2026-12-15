@@ -68,7 +68,7 @@ export async function editInBlender(entry: DeskEntry, hooks: SessionHooks): Prom
     status.text = `$(edit) Blender: ${entry.title}, ${r.saves} save${r.saves === 1 ? "" : "s"}`;
     const also = [...r.notes, ...r.checks];
     const pick = await (also.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
-      `EDGEfab took ${entry.title}'s save from Blender: ${r.said.join(" ")}${also.length ? ` ${also.join(" ")}` : ""} If it's in a project already, Add to Project again to carry it over.`,
+      `EDGEfab, ${entry.title}: ${r.said.join(" ")}${also.length ? ` ${also.join(" ")}` : ""} If it's in a project already, Add to Project again to carry it over.`,
       "Open in 3D",
     );
     if (pick === "Open in 3D") await hooks.openIn3D(r.prepared.view);
