@@ -19,6 +19,7 @@ import { freeFolder, type AssetRecord } from "./make";
 import type { PreparedPart, PreparedSubmesh, PrepareResult } from "./prepare";
 import { quiet } from "./quiet";
 import { gameFile, type GamePart, type GameRecord } from "./gameRecord";
+import { drawGameView, PlainColors } from "./gameView";
 
 export { gameFile, readGame, isGameItem, type GamePart, type GameRecord } from "./gameRecord";
 
@@ -69,7 +70,7 @@ function plainName(entry: string, mesh: string, kind: GamePart["kind"]): string 
 }
 
 /** World proxies and sector meshes: far stand-ins for whole blocks, not props (_mproxy files, _proxyhelper folders too). */
-const NotAProp = /\\sectors\\|proxy|\\_external\\/i;
+export const NotAProp = /\\sectors\\|proxy|\\_external\\/i;
 
 /**
  * The game's meshes whose path holds every word (by the longest word through REDbridge's search, then the rest),
@@ -115,15 +116,6 @@ export interface OpenGameResult {
   game: GameRecord;
 }
 
-/** Light colors for the preview (view.glb), by part: the game's look is its materials', which REDcode's 3D view draws. */
-const PreviewColors: [number, number, number][] = [
-  [0.72, 0.74, 0.76],
-  [0.55, 0.6, 0.66],
-  [0.8, 0.72, 0.6],
-  [0.6, 0.66, 0.56],
-  [0.7, 0.6, 0.7],
-];
-
 /**
  * Open in EDGEfab on a game mesh: exported through REDbridge with every level of detail, each submesh's material
  * named by its entry, decals left out of the shape, each layered part's own masks beside it; a new Desk item.
@@ -138,6 +130,13 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
   const archive = path.join(work, "archive");
   const exported = path.join(work, "raw");
   fs.mkdirSync(exported, { recursive: true });
+  // What a project's copy names is the project's own file when it has one there, else the game's.
+  const projectArchive = req.file && req.file.toLowerCase().endsWith(mesh.toLowerCase()) ? req.file.slice(0, -mesh.length) : undefined;
+  const take = async (from: string, outFile: string) => {
+    const own = projectArchive && path.join(projectArchive, ...from.split("\\"));
+    if (own && fs.existsSync(own)) fs.copyFileSync(own, outFile);
+    else await req.call("archive.extract", { path: from, outFile });
+  };
   try {
     // 1. The mesh, as it is in the game, and its JSON.
     const meshFile = path.join(archive, mesh);
@@ -190,14 +189,14 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
       if (p.setup) {
         const setupFile = path.join(archive, p.setup);
         fs.mkdirSync(path.dirname(setupFile), { recursive: true });
-        await req.call("archive.extract", { path: p.setup, outFile: setupFile });
+        await take(p.setup, setupFile);
         const s = (await req.call("cr2w.fileToJson", { file: setupFile })) as { json: string | null };
         p.layers = s.json ? (JSON.parse(s.json).Data.RootChunk.layers ?? []).length : undefined;
       }
       if (p.mask) {
         const maskFile = path.join(archive, p.mask);
         fs.mkdirSync(path.dirname(maskFile), { recursive: true });
-        await req.call("archive.extract", { path: p.mask, outFile: maskFile });
+        await take(p.mask, maskFile);
         const done = (await req.call("project.export", { file: maskFile, archiveDir: archive, rawDir: exported, options: null })) as { written?: string[] };
         const list = (done.written ?? []).find((w) => w.toLowerCase().endsWith(".masklist"));
         if (list) {
@@ -239,7 +238,8 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
       lods.add(lod);
       let mat = materials.get(part.material);
       if (!mat) {
-        const c = PreviewColors[materials.size % PreviewColors.length];
+        // The shape's own copy keeps plain colors; the preview is drawn apart (gameView.ts).
+        const c = PlainColors[materials.size % PlainColors.length];
         mat = doc.createMaterial(part.material).setBaseColorFactor([c[0], c[1], c[2], 1]).setMetallicFactor(part.kind === "layered" ? 0.3 : 0).setRoughnessFactor(0.6);
         materials.set(part.material, mat);
       }
@@ -263,7 +263,11 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
     const glb = path.join(raw, `${name}.glb`);
     await io.write(glb, doc);
     const view = path.join(raw, "view.glb");
-    await io.write(view, doc);
+    const drawn = await drawGameView({
+      call: req.call, mesh: req.file ?? mesh, appearance: appearances[0].name, chunks: appearances[0].chunks, parts,
+      exported: glbFrom, out: view, work: path.join(raw, "work", "materials"), log,
+    });
+    fs.rmSync(path.join(raw, "work"), { recursive: true, force: true });
     const size = sizeOf(doc);
 
     // 5. The records.
@@ -274,9 +278,11 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
       req.file
         ? `Read from your project's copy of ${mesh} (${req.file}), with its ${appearances.length} appearance${appearances.length === 1 ? "" : "s"} and ${lods.size} level${lods.size === 1 ? "" : "s"} of detail. Add to Project starts from the game's own file.`
         : `From the game: ${mesh}, with its ${appearances.length} appearance${appearances.length === 1 ? "" : "s"} and ${lods.size} level${lods.size === 1 ? "" : "s"} of detail. The game's file stays as it is: a look you make goes into your project on a copy.`,
-      ...(decals ? [`Its ${decals} decal${decals === 1 ? "" : "s"} are left out of the shape here; they stay on the copy.`] : []),
+      ...(decals ? [`Its ${decals} decal${decals === 1 ? " is" : "s are"} left out of the shape here; ${decals === 1 ? "it stays" : "they stay"} on the copy.`] : []),
       ...shaped.filter((p) => p.kind === "layered").map((p) => `${p.name} is layered (${p.layers ?? "?"} game surfaces through its own mask): weathering goes on top of them.`),
-      "The preview colors are plain: the game's materials show in REDcode's 3D view on the mesh itself.",
+      drawn.rendered.length
+        ? `Its preview is drawn in the game's materials (its ${appearances[0].name} appearance) by EDGEmat's rendering, close to the game's, not exact.`
+        : `Its preview has plain colors: the game's materials couldn't be drawn (${drawn.problem}). Click it on the Desk to see the mesh in REDcode.`,
     ];
     const prepared: PrepareResult = { glb, submeshes, size, materials: shaped.map((p) => p.material), textures: [], glow: [], view, parts: preparedParts, notes };
     const game: GameRecord = { format: 1, mesh, appearances, parts, lods: [...lods].sort((a, b) => a - b), opened: new Date().toISOString() };

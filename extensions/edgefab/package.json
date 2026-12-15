@@ -77,6 +77,10 @@
         {
           "id": "edgefab.library",
           "name": "Library"
+        },
+        {
+          "id": "edgefab.gameAssets",
+          "name": "Game Assets"
         }
       ]
     },
@@ -88,12 +92,12 @@
       {
         "view": "edgefab.project",
         "when": "edgefab.projectState != empty",
-        "contents": "No REDcode project is open. The props EDGEfab adds to a project show here once one is open in REDcode."
+        "contents": "No REDcode project is open. A project's props, car looks and meshes show here once one is open in REDcode."
       },
       {
         "view": "edgefab.project",
         "when": "edgefab.projectState == empty",
-        "contents": "This project has no props from EDGEfab yet. EDGEfab looks for the record Add to Project writes beside each prop's model: <name>.edgefab.json, under source\\raw (in <mod>\\props\\<name>\\). Props added from the Library are marked in source\\library.json.\nAdd a prop with Add to Project on the Desk or in the Library."
+        "contents": "This project has no props, car looks or meshes yet. EDGEfab looks for meshes under source\\archive, and for the records Add to Project writes: <name>.edgefab.json, under source\\raw. Props added from the Library are marked in source\\library.json.\nAdd a prop with Add to Project on the Desk or in the Library."
       },
       {
         "view": "edgefab.library",
@@ -417,6 +421,45 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.addToDesk",
+        "title": "Add to Desk",
+        "category": "EDGEfab",
+        "icon": "$(add)"
+      },
+      {
+        "command": "edgefab.showMesh",
+        "title": "View in REDcode",
+        "category": "EDGEfab"
+      },
+      {
+        "command": "edgefab.copyMeshPath",
+        "title": "Copy Game Path",
+        "category": "EDGEfab"
+      },
+      {
+        "command": "edgefab.gameAssets.filter",
+        "title": "Filter...",
+        "category": "EDGEfab",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "edgefab.gameAssets.clearFilter",
+        "title": "Clear the Filter",
+        "category": "EDGEfab",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "edgefab.gameAssets.refresh",
+        "title": "Read the Game's Meshes Again",
+        "category": "EDGEfab",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "edgefab.wiki.gameAssets",
+        "title": "Open Game Assets in the Wiki",
+        "icon": "$(book)"
+      },
+      {
         "command": "edgefab.refreshFromLibrary",
         "title": "Refresh Project from Library...",
         "category": "EDGEfab",
@@ -473,6 +516,26 @@
         {
           "command": "edgefab.wiki.library",
           "when": "view == edgefab.library",
+          "group": "navigation@9"
+        },
+        {
+          "command": "edgefab.gameAssets.filter",
+          "when": "view == edgefab.gameAssets",
+          "group": "navigation@1"
+        },
+        {
+          "command": "edgefab.gameAssets.clearFilter",
+          "when": "view == edgefab.gameAssets && edgefab.gameAssetsFiltered",
+          "group": "navigation@2"
+        },
+        {
+          "command": "edgefab.gameAssets.refresh",
+          "when": "view == edgefab.gameAssets",
+          "group": "navigation@3"
+        },
+        {
+          "command": "edgefab.wiki.gameAssets",
+          "when": "view == edgefab.gameAssets",
           "group": "navigation@9"
         },
         {
@@ -581,6 +644,51 @@
           "command": "edgefab.refreshFromLibrary",
           "when": "view == edgefab.project && viewItem == projprop.library",
           "group": "2@0"
+        },
+        {
+          "command": "edgefab.addToDesk",
+          "when": "viewItem =~ /^(projmesh|gamemesh)$/ && view =~ /^edgefab\\.(project|gameAssets)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "edgefab.addToDesk",
+          "when": "viewItem =~ /^(projmesh|gamemesh)$/ && view =~ /^edgefab\\.(project|gameAssets)$/",
+          "group": "0@0"
+        },
+        {
+          "command": "edgefab.showMesh",
+          "when": "viewItem =~ /^(projmesh|gamemesh)$/ && view =~ /^edgefab\\.(project|gameAssets)$/",
+          "group": "0@1"
+        },
+        {
+          "command": "edgefab.copyMeshPath",
+          "when": "viewItem =~ /^(projmesh|gamemesh)$/ && view =~ /^edgefab\\.(project|gameAssets)$/",
+          "group": "1@1"
+        },
+        {
+          "command": "edgefab.openInEdgemat",
+          "when": "view == edgefab.project && viewItem == projmesh && edgefab.hasEdgemat",
+          "group": "0@2"
+        },
+        {
+          "command": "edgefab.revealInRedcode",
+          "when": "view == edgefab.project && viewItem =~ /^proj(mesh|car)$/",
+          "group": "0@3"
+        },
+        {
+          "command": "edgefab.reveal",
+          "when": "view == edgefab.project && viewItem =~ /^proj(mesh|car)$/",
+          "group": "1@0"
+        },
+        {
+          "command": "edgefab.openInEdgefab",
+          "when": "view == redcode.assets && viewItem == assetFile.mesh",
+          "group": "2_open@9"
+        },
+        {
+          "command": "edgefab.openInEdgefab",
+          "when": "view == redcode.project && viewItem =~ /^projectFile\\.model\\.mesh/",
+          "group": "2_open@9"
         },
         {
           "command": "edgefab.openInEdgemat",
@@ -822,6 +930,34 @@
         },
         {
           "command": "edgefab.copyEntityPath",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.addToDesk",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.showMesh",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.copyMeshPath",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.gameAssets.filter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.gameAssets.clearFilter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.gameAssets.refresh",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.wiki.gameAssets",
           "when": "false"
         },
         {

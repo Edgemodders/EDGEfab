@@ -1,0 +1,115 @@
+// The Game Assets view: the game's meshes by folder, so a game asset goes onto the Desk without a trip to REDcode
+// (the owner, 2026-12-15). As REDcode's view (folders, the same filter) and EDGEwave's (its own kind of file only).
+// A click shows the mesh in REDcode, the + puts it on the Desk. The list is core/gameAssets.ts's, read once.
+
+import * as vscode from "vscode";
+import type { BridgeCall } from "@edgemodders/edgemat-core";
+import { filterMeshes, gameMeshes, MeshTree, type MeshNode } from "./core";
+
+type Note = { kind: "note"; text: string };
+export type GameAssetNode = MeshNode | Note;
+
+/** A Game Assets row's mesh, for the commands the row carries. */
+export const gameMeshOf = (item: unknown): string | undefined =>
+  item && typeof item === "object" && (item as GameAssetNode).kind === "mesh" ? (item as { path: string }).path : undefined;
+
+/** Up to this many matches, the filtered folders open by themselves, as in REDcode. */
+const ExpandUpTo = 300;
+
+type WithBridge = <T>(title: string, run: (call: BridgeCall, step: (m: string) => void) => Promise<T>) => Promise<T>;
+
+export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.changed.event;
+  private reading: Promise<string[]> | undefined;
+  private whole: MeshTree | undefined;
+  private filtered: { pattern: string; tree: MeshTree } | undefined;
+  private tree: vscode.TreeView<GameAssetNode> | undefined;
+
+  constructor(
+    private readonly withBridge: WithBridge,
+    private readonly log: (line: string) => void,
+  ) {}
+
+  register(): vscode.Disposable {
+    this.tree = vscode.window.createTreeView("edgefab.gameAssets", { treeDataProvider: this, showCollapseAll: true });
+    return vscode.Disposable.from(this.tree, this.changed);
+  }
+
+  /** The game's meshes, read on the view's first look; a failed read is tried again at the next. */
+  private meshes(rebuild = false): Promise<string[]> {
+    if (rebuild) this.reading = undefined;
+    this.reading ??= this.withBridge("EDGEfab: reading the game's meshes", (call, step) => gameMeshes(call, { rebuild, log: step })).catch((e) => {
+      this.reading = undefined;
+      throw e;
+    });
+    return this.reading;
+  }
+
+  async refresh(): Promise<void> {
+    this.whole = undefined;
+    this.meshes(true).catch(() => undefined);
+    await this.setFilter(this.filtered?.pattern);
+  }
+
+  async askFilter(): Promise<void> {
+    const pattern = await vscode.window.showInputBox({
+      title: "Filter the game's meshes",
+      prompt: "Words that must all be in the path (cargo crate), or a pattern with * and ? (ep1\\*crate*.mesh)",
+      value: this.filtered?.pattern ?? "",
+    });
+    if (pattern !== undefined) await this.setFilter(pattern);
+  }
+
+  async setFilter(pattern?: string): Promise<void> {
+    try {
+      const r = pattern?.trim() ? filterMeshes(await this.meshes(), pattern) : undefined;
+      this.filtered = r && { pattern: r.filter.pattern, tree: new MeshTree(r.meshes) };
+      if (this.tree) this.tree.message = r ? `Filter: ${r.filter.pattern} (${r.meshes.length.toLocaleString("en-US")} mesh${r.meshes.length === 1 ? "" : "es"})` : undefined;
+    } catch (e) {
+      this.log(`Game Assets: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    await vscode.commands.executeCommand("setContext", "edgefab.gameAssetsFiltered", !!this.filtered);
+    this.changed.fire();
+  }
+
+  async getChildren(node?: GameAssetNode): Promise<GameAssetNode[]> {
+    if (node && node.kind !== "folder") return [];
+    try {
+      const tree = this.filtered?.tree ?? (this.whole ??= new MeshTree(await this.meshes()));
+      const rows = tree.children(node?.path);
+      return rows.length || node ? rows : [{ kind: "note", text: this.filtered ? "No mesh matches: try fewer words" : "The game's files hold no mesh" }];
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      this.log(`Game Assets: ${why}`);
+      return [{ kind: "note", text: `Can't read the game's files: ${why}` }];
+    }
+  }
+
+  getTreeItem(node: GameAssetNode): vscode.TreeItem {
+    const C = vscode.TreeItemCollapsibleState;
+    if (node.kind === "note") {
+      const t = new vscode.TreeItem(node.text, C.None);
+      t.iconPath = new vscode.ThemeIcon("info");
+      return t;
+    }
+    const f = this.filtered;
+    if (node.kind === "folder") {
+      const t = new vscode.TreeItem(node.name, f && f.tree.count <= ExpandUpTo ? C.Expanded : C.Collapsed);
+      // Filtered and plain folders differ in their children, so their ids must too.
+      t.id = `${f ? `f:${f.pattern}:` : ""}${node.path.toLowerCase()}`;
+      t.description = node.meshes.toLocaleString("en-US");
+      t.tooltip = `${node.path}\n${node.meshes.toLocaleString("en-US")} mesh${node.meshes === 1 ? "" : "es"}`;
+      t.iconPath = new vscode.ThemeIcon("folder");
+      t.contextValue = "gamefolder";
+      return t;
+    }
+    const t = new vscode.TreeItem(node.name, C.None);
+    t.id = `${f ? `f:${f.pattern}:` : ""}${node.path.toLowerCase()}`;
+    t.tooltip = `${node.path}\nClick to see it in REDcode; + puts it on EDGEfab's Desk.`;
+    t.iconPath = new vscode.ThemeIcon("symbol-structure");
+    t.contextValue = "gamemesh";
+    t.command = { command: "edgefab.showMesh", title: "View in REDcode", arguments: [node] };
+    return t;
+  }
+}

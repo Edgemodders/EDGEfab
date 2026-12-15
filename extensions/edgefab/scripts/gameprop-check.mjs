@@ -77,6 +77,13 @@ try {
   check("no decal in the model", decalPrims === 0);
   check("the model keeps its full-detail submeshes", lod1 >= 1, `${lod1} at LOD 1`);
   check("UV0 on the body", doc.getRoot().listMeshes().some((m) => m.listPrimitives().some((p) => p.getMaterial()?.getName() === body?.material && p.getAttribute("TEXCOORD_0"))));
+  // Its preview, drawn in the game's materials (the owner's finding, 2026-12-15: it was plain beside REDcode's view).
+  const seen = await new NodeIO().read(prepared.view);
+  const drawn = seen.getRoot().listMaterials();
+  console.log(`     preview: ${drawn.map((m) => `${m.getName()} ${m.getBaseColorTexture()?.getSize()?.join("x") ?? "plain"}${m.getNormalTexture() ? " normal" : ""}${m.getMetallicRoughnessTexture() ? " shine" : ""} ${m.getAlphaMode()}`).join("; ")} (${(fs.statSync(prepared.view).size / 1e6).toFixed(1)} MB)`);
+  check("the preview wears the game's materials", shaped.every((p) => drawn.some((m) => m.getName() === p.material && m.getBaseColorTexture())), prepared.notes.find((n) => /preview/.test(n)));
+  if (decals.length) check("the preview's decals are see-through pictures", drawn.filter((m) => decals.some((d) => d.material === m.getName())).every((m) => m.getBaseColorTexture() && m.getAlphaMode() === "BLEND"));
+  check("the renderer's files are not kept", !fs.existsSync(path.join(raw, "work")));
   check("the extracted game files are not kept", !fs.existsSync(path.join(raw, "game", "archive")));
   check("the Desk lists it", core.listDesk ? core.listDesk().some((i) => i.folder === opened.folder) : true);
 

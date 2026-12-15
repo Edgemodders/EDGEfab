@@ -25,7 +25,7 @@ import {
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
-  findGameMeshes, openGameMesh,
+  findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps,
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
@@ -639,20 +639,34 @@ server.registerTool(
     description:
       "Open in EDGEfab on one of the game's own props (the extension's Open in EDGEfab): a game .mesh goes onto EDGEfab's Desk as a prop, so fab_weather and fab_decal work on it as on a made one. " +
       "The game's file is only read: a look made on it goes into a project on a copy (fab_add). " +
-      "action 'find' lists the game's meshes whose path holds the words in `query` (such as 'air conditioner'; world proxies left out, shortest paths first). " +
+      "action 'find' lists the game's meshes whose path holds the words in `query` (such as 'air conditioner'; world proxies left out, shortest paths first); " +
+      "with `project` it lists what that project holds for EDGEfab instead, as the extension's Project view does: its other meshes (game meshes added in REDcode), EDGEfab's props and its car looks; `query` is optional then. " +
       "action 'open' takes `mesh`, a game path: its parts are its material entries as its first appearance uses them, named in plain words (body, glass, ...); its decals are left out of the shape. " +
       "A layered part (the game's multilayered material, several surfaces through its own mask) keeps its own layers when weathered: fab_weather without base puts the weathering on top of them. " +
-      "Returns the Desk item, its parts (kind layered, material or decal; a layered one's layer count), its size, appearances and levels of detail, and `view`, a plain-colored GLB for REDcode's 3D view " +
-      "(the game's look shows on the mesh itself). Needs REDbridge (the game's files, not the game running); about 2 seconds.",
+      "Returns the Desk item, its parts (kind layered, material or decal; a layered one's layer count), its size, appearances and levels of detail, and `view`, a GLB of it in the game's own materials and decals, " +
+      "rendered by EDGEmat's core (its first appearance; close to the game's, not exact). With `project`, 'open' reads that project's copy of the mesh when it has one. " +
+      "Needs REDbridge (the game's files, not the game running); about 3 seconds.",
     inputSchema: {
       action: z.enum(["find", "open"]).default("open"),
       query: z.string().optional().describe("For 'find': words in the mesh's path, such as 'air conditioner' or 'vending machine'."),
       mesh: z.string().optional().describe("For 'open': the game mesh's path, such as base\\environment\\decoration\\electronics\\appliances\\rich_airconditioner\\rich_airconditioner_a.mesh."),
       name: z.string().optional().describe("For 'open': the Desk item's name; default the mesh's file name."),
+      project: z.string().optional().describe("A REDcode (WolvenKit) project's folder: 'find' lists its meshes, 'open' reads its copy of the mesh."),
     },
   },
-  async ({ action, query, mesh, name }) => {
+  async ({ action, query, mesh, name, project }) => {
     try {
+      const folders = project ? projectFolders(project) : undefined;
+      if (action === "find" && folders) {
+        const filter = compileFilter(query ?? "");
+        const props = projectProps(folders);
+        const has = (p: string) => !filter || filter.test(p);
+        return text({
+          meshes: projectMeshes(folders, props).map((m) => m.mesh).filter(has),
+          props: props.filter((p) => has(p.mesh)).map((p) => ({ name: p.name, mesh: p.mesh, entity: p.entity, ...(p.library ? { library: p.library } : {}) })),
+          car_looks: projectCarLooks(folders).filter((l) => has(l.app)).map((l) => ({ title: l.title, app: l.app, record: l.record })),
+        });
+      }
       const { call } = await getBridge();
       if (action === "find") {
         if (!query) throw new Error("Pass query: words in the mesh's path, such as 'air conditioner'.");
@@ -660,7 +674,9 @@ server.registerTool(
         return text({ count: found.length, meshes: found, ...(found.length ? {} : { note: "Nothing found: try fewer or other words (game paths often join words, such as airconditioner)." }) });
       }
       if (!mesh) throw new Error("Pass mesh: the game mesh's path (action 'find' lists them).");
-      const r = await openGameMesh({ mesh, name, call, version: __VERSION__, log });
+      const copy = folders && path.join(folders.archive, ...mesh.split(/[\\/]+/));
+      if (copy && !fs.existsSync(copy)) throw new Error(`${project} has no copy of ${mesh}: leave project out to open the game's own (action 'find' with project lists what it has).`);
+      const r = await openGameMesh({ mesh, file: copy, name, call, version: __VERSION__, log });
       return text({
         prop: r.name,
         folder: r.folder,

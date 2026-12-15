@@ -1,11 +1,12 @@
-// The Project view: the open REDcode project's props that EDGEfab put there (Add to Project, from the Desk or from
-// the Library), grouped by where they came from. The EDGE tools' Project view convention (EDGEwave, EDGEdirector):
-// after Desk, before Library; three states (no project; a project with none, saying where they are looked for; rows);
-// the rows carry the commands EDGEfab's other views have. Only EDGEfab's own: the meshes and textures are REDcode's.
+// The Project view: what the open REDcode project holds for EDGEfab. The EDGE tools' Project view convention (EDGEmat,
+// EDGEwave, EDGEdirector): after Desk, before Library; three states (no project; a project with nothing for EDGEfab,
+// saying where it looked; rows); the rows carry the commands EDGEfab's other views have. In groups: the props EDGEfab
+// put there (Add to Project, from the Desk or from the Library), its car looks, and every other mesh, such as a game
+// mesh added in REDcode (the owner, 2026-12-15: until then only EDGEfab's own showed).
 
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { projectProps, type ProjectProp } from "./core";
+import { projectCarLooks, projectMeshes, projectProps, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./core";
 
 const RedcodeId = "edgemodders.redcode-cyberpunk";
 
@@ -22,12 +23,40 @@ interface RedcodeProjects {
   onDidChangeProject?: vscode.Event<OpenProject | undefined>;
 }
 
-type Group = "desk" | "library";
-export type ProjectNode = { kind: "projgroup"; group: Group; props: ProjectProp[] } | { kind: "projprop"; prop: ProjectProp };
+interface Contents {
+  props: ProjectProp[];
+  cars: ProjectCarLook[];
+  meshes: ProjectMesh[];
+}
+
+type Row = { kind: "projprop"; prop: ProjectProp } | { kind: "projcar"; look: ProjectCarLook } | { kind: "projmesh"; mesh: ProjectMesh };
+type Group = "desk" | "library" | "cars" | "meshes";
+export type ProjectNode = { kind: "projgroup"; group: Group; rows: Row[] } | Row;
+
+const Groups: Record<Group, { label: string; icon: string; tooltip: string }> = {
+  desk: { label: "Props", icon: "package", tooltip: "Props added from EDGEfab's Desk" },
+  library: { label: "Props from the Library", icon: "library", tooltip: "Props added from the EDGE Library: Refresh from Library brings newer versions" },
+  cars: { label: "Car looks", icon: "dashboard", tooltip: "Car looks added from EDGEfab's Desk (Change Look...)" },
+  meshes: { label: "Meshes", icon: "symbol-structure", tooltip: "The project's other meshes, such as ones added from the game in REDcode. Add to Desk opens one in EDGEfab." },
+};
+
+/** More rows than this and the group starts closed. */
+const OpenUpTo = 30;
 
 /** A Project view row's prop, for the commands the row carries. */
 export const projectPropOf = (item: unknown): ProjectProp | undefined =>
   item && typeof item === "object" && (item as ProjectNode).kind === "projprop" ? (item as { prop: ProjectProp }).prop : undefined;
+
+/** A Project view row's mesh, when it isn't one of EDGEfab's props. */
+export const projectMeshOf = (item: unknown): ProjectMesh | undefined =>
+  item && typeof item === "object" && (item as ProjectNode).kind === "projmesh" ? (item as { mesh: ProjectMesh }).mesh : undefined;
+
+/** The file a Project view row stands for, to show it in a file tree. */
+export function projectFileOf(item: unknown): string | undefined {
+  if (!item || typeof item !== "object") return undefined;
+  const n = item as ProjectNode;
+  return n.kind === "projprop" ? n.prop.entityFile : n.kind === "projmesh" ? n.mesh.file : n.kind === "projcar" ? n.look.appFile : undefined;
+}
 
 export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   private readonly changed = new vscode.EventEmitter<void>();
@@ -35,6 +64,7 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   private project: OpenProject | undefined;
   private watchers: vscode.FileSystemWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;
+  private contents: Contents = { props: [], cars: [], meshes: [] };
 
   constructor(private readonly context: vscode.ExtensionContext) {
     context.subscriptions.push(this.changed, { dispose: () => this.unwatch() });
@@ -70,9 +100,9 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
       records.onDidCreate(later);
       records.onDidChange(later);
       records.onDidDelete(later);
-      // A prop's folder deleted or moved in or out is reported as the folder alone, not the record inside it,
-      // so anything under source\raw (or source\raw itself) appearing or going reads the records again.
-      const folders = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(project.dir, "source/{raw,raw/**}"), false, true, false);
+      // A folder deleted or moved in or out is reported as the folder alone, not the record or mesh inside it,
+      // so anything under source\raw and source\archive (or the folders themselves) appearing or going reads them again.
+      const folders = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(project.dir, "source/{raw,raw/**,archive,archive/**}"), false, true, false);
       folders.onDidCreate(later);
       folders.onDidDelete(later);
       this.watchers = [records, folders];
@@ -91,50 +121,79 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   }
 
   refresh(): void {
+    this.contents = this.read();
     void this.setState();
     this.changed.fire();
   }
 
-  private props(): ProjectProp[] {
+  private read(): Contents {
     const p = this.project;
-    if (!p) return [];
-    try {
-      return projectProps({ dir: p.dir, archive: p.archive, raw: p.raw ?? path.join(p.dir, "source", "raw") });
-    } catch {
-      return [];
-    }
+    if (!p) return { props: [], cars: [], meshes: [] };
+    const folders = { dir: p.dir, name: p.name, archive: p.archive, raw: p.raw ?? path.join(p.dir, "source", "raw") };
+    const or = <T>(read: () => T[]): T[] => {
+      try {
+        return read();
+      } catch {
+        return [];
+      }
+    };
+    const props = or(() => projectProps(folders));
+    return { props, cars: or(() => projectCarLooks(folders)), meshes: or(() => projectMeshes(folders, props)) };
   }
 
-  /** "none" (no project), "empty" (a project with no props of EDGEfab's) or "rows", for the welcome texts. */
+  /** "none" (no project), "empty" (a project with nothing for EDGEfab) or "rows", for the welcome texts. */
   private async setState(): Promise<void> {
-    const state = !this.project ? "none" : this.props().length ? "rows" : "empty";
+    const { props, cars, meshes } = this.contents;
+    const state = !this.project ? "none" : props.length + cars.length + meshes.length ? "rows" : "empty";
     await vscode.commands.executeCommand("setContext", "edgefab.projectState", state);
   }
 
   getChildren(node?: ProjectNode): ProjectNode[] {
-    if (!node) {
-      const props = this.props();
-      const groups: ProjectNode[] = [];
-      const desk = props.filter((p) => !p.library);
-      const library = props.filter((p) => p.library);
-      if (desk.length) groups.push({ kind: "projgroup", group: "desk", props: desk });
-      if (library.length) groups.push({ kind: "projgroup", group: "library", props: library });
-      return groups;
-    }
-    return node.kind === "projgroup" ? node.props.map((prop) => ({ kind: "projprop", prop })) : [];
+    if (node) return node.kind === "projgroup" ? node.rows : [];
+    const { props, cars, meshes } = this.contents;
+    const groups: [Group, Row[]][] = [
+      ["desk", props.filter((p) => !p.library).map((prop) => ({ kind: "projprop", prop }))],
+      ["library", props.filter((p) => p.library).map((prop) => ({ kind: "projprop", prop }))],
+      ["cars", cars.map((look) => ({ kind: "projcar", look }))],
+      ["meshes", meshes.map((mesh) => ({ kind: "projmesh", mesh }))],
+    ];
+    return groups.filter(([, rows]) => rows.length).map(([group, rows]) => ({ kind: "projgroup", group, rows }));
   }
 
   getTreeItem(node: ProjectNode): vscode.TreeItem {
+    const C = vscode.TreeItemCollapsibleState;
     if (node.kind === "projgroup") {
-      const t = new vscode.TreeItem(`${node.group === "desk" ? "Props" : "Props from the Library"} (${node.props.length})`, vscode.TreeItemCollapsibleState.Expanded);
-      t.iconPath = new vscode.ThemeIcon(node.group === "desk" ? "package" : "library");
-      t.tooltip = node.group === "desk" ? "Props added from EDGEfab's Desk" : "Props added from the EDGE Library: Refresh from Library brings newer versions";
+      const g = Groups[node.group];
+      const t = new vscode.TreeItem(`${g.label} (${node.rows.length})`, node.rows.length <= OpenUpTo ? C.Expanded : C.Collapsed);
+      t.iconPath = new vscode.ThemeIcon(g.icon);
+      t.tooltip = g.tooltip;
       t.contextValue = "projgroup";
+      return t;
+    }
+    if (node.kind === "projmesh") {
+      const { mesh, file } = node.mesh;
+      const t = new vscode.TreeItem(path.win32.basename(mesh), C.None);
+      t.description = path.win32.dirname(mesh);
+      t.iconPath = new vscode.ThemeIcon("symbol-structure");
+      t.tooltip = `${mesh}\nClick to see it in REDcode; + puts it on EDGEfab's Desk.`;
+      t.contextValue = "projmesh";
+      t.resourceUri = vscode.Uri.file(file);
+      t.command = { command: "edgefab.showMesh", title: "View in REDcode", arguments: [node] };
+      return t;
+    }
+    if (node.kind === "projcar") {
+      const { look } = node;
+      const t = new vscode.TreeItem(look.title, C.None);
+      t.description = look.car;
+      t.iconPath = new vscode.ThemeIcon("dashboard");
+      t.tooltip = new vscode.MarkdownString([`**${look.title}**`, `Appearance: \`${look.app}\``, look.record ? `Record: \`${look.record}\`` : ""].filter(Boolean).join("\n\n"));
+      t.contextValue = "projcar";
+      t.command = { command: "edgefab.revealInRedcode", title: "Reveal in REDcode", arguments: [node] };
       return t;
     }
     const { prop } = node;
     // Its name in the project tells props apart: several can come from one Desk prop, and a Desk name may be a whole prompt.
-    const t = new vscode.TreeItem(prop.name, vscode.TreeItemCollapsibleState.None);
+    const t = new vscode.TreeItem(prop.name, C.None);
     const from = prop.title !== prop.name ? `from ${prop.title.length > 40 ? `${prop.title.slice(0, 40)}...` : prop.title}` : "";
     t.description = [from, prop.library ? `Library v${prop.library.version ?? 1}` : ""].filter(Boolean).join(", ") || undefined;
     t.iconPath = new vscode.ThemeIcon(prop.library ? "library" : "package");

@@ -21,7 +21,8 @@ import {
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
 import { entryOf, listDesk, DeskView, type DeskEntry } from "./deskView";
-import { projectPropOf, ProjectView } from "./projectView";
+import { projectFileOf, projectMeshOf, projectPropOf, ProjectView } from "./projectView";
+import { gameMeshOf, GameAssetsView } from "./gameAssetsView";
 import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryView";
 import { askForKey, clearKey, getKey, hasKeyStore, initKeys, keyOrAsk, keysPlace, knowsWhy, noKeyWhy, setKey, showNoKeyWhy } from "./keys";
 import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks } from "./pictureTab";
@@ -42,6 +43,8 @@ interface REDcodeApi {
   packAndPlay?(): Promise<"rednode" | "hot" | "installed" | undefined>;
   /** Shows a project file in REDcode's Project view. */
   revealInProject?(file: string): Promise<boolean>;
+  /** Opens a game path or a file on disk in REDcode's editor; a .mesh with its 3D view. */
+  openFile?(target: string): Promise<void>;
   /** A sound's audio in a form a webview decodes; a .wem game path comes back as Ogg Vorbis. */
   sound?(ref: { path: string }): Promise<{ data: Uint8Array; mime: string }>;
 }
@@ -690,24 +693,43 @@ async function deleteCarLook(folder: string, view: DeskView): Promise<void> {
   }
 }
 
+/** A mesh to open: the game's by its game path, or a copy on disk (with its game path when it is in a project). */
+interface MeshTarget {
+  mesh?: string;
+  file?: string;
+}
+
+/** A .mesh on disk; its game path comes from a project's source\archive folder. */
+function meshOnDisk(file: string): MeshTarget {
+  const p = file.replace(/\//g, "\\");
+  const at = p.toLowerCase().indexOf("\\source\\archive\\");
+  return at >= 0 ? { mesh: p.slice(at + "\\source\\archive\\".length), file } : { file };
+}
+
+/**
+ * The mesh a command was given: a row of EDGEfab's Game Assets or Project view, a file (the Explorer, an editor tab),
+ * or a row of REDcode's Game Assets ({ file: { name } }) or Project view ({ file }), as Open in EDGEmat takes them.
+ */
+function meshTargetOf(arg: unknown): MeshTarget | undefined {
+  if (arg instanceof vscode.Uri) return arg.scheme === "file" ? meshOnDisk(arg.fsPath) : { mesh: arg.path.replace(/^\//, "").replace(/\//g, "\\") };
+  const game = gameMeshOf(arg);
+  if (game) return { mesh: game };
+  const own = projectMeshOf(arg);
+  if (own) return { mesh: own.mesh, file: own.file };
+  const file = (arg as { file?: unknown } | undefined)?.file;
+  if (typeof file === "string") return meshOnDisk(file);
+  const asset = (file as { name?: unknown } | undefined)?.name;
+  return typeof asset === "string" ? { mesh: asset } : undefined;
+}
+
 /**
  * Open in EDGEfab on one of the game's props (FMd): by words ("air conditioner", a pick from the game's meshes), or a
  * .mesh file in a project (its game path from source\archive). It goes onto the Desk to weather and put decals on.
  */
-async function openGameProp(view: DeskView, uri?: vscode.Uri): Promise<void> {
+async function openGameProp(view: DeskView, target?: MeshTarget): Promise<void> {
   try {
-    let mesh: string | undefined;
-    let file: string | undefined;
-    if (uri) {
-      const p = uri.fsPath.replace(/\//g, "\\");
-      const at = p.toLowerCase().indexOf("\\source\\archive\\");
-      if (!p.toLowerCase().endsWith(".mesh")) throw new Error("Open in EDGEfab takes a .mesh file.");
-      // A project's copy is read as it is; a .mesh anywhere else is taken as a game path by its name only if the game has it.
-      if (at >= 0) {
-        mesh = p.slice(at + "\\source\\archive\\".length);
-        file = uri.fsPath;
-      } else file = uri.fsPath;
-    }
+    let { mesh, file } = target ?? {};
+    if (target && !(mesh ?? file ?? "").toLowerCase().endsWith(".mesh")) throw new Error("Open in EDGEfab takes a .mesh file.");
     if (!mesh && !file) {
       const words = await vscode.window.showInputBox({
         title: "Open a game prop in EDGEfab",
@@ -744,7 +766,7 @@ async function openGameProp(view: DeskView, uri?: vscode.Uri): Promise<void> {
       const entry = listDesk().find((e) => e.folder === opened.folder);
       if (entry?.prepared) await weatherDeskPart(entry, view);
     }
-    if (pick === "Open in 3D") await openIn3D(opened.prepared.view);
+    if (pick === "Open in 3D") await openGameMeshInRedcode({ mesh: opened.game.mesh, file }, opened.prepared.view);
   } catch (e) {
     log(`Open in EDGEfab failed: ${message(e)}`);
     const pick = await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log");
@@ -1106,6 +1128,37 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
     void vscode.window.showErrorMessage(`EDGEfab: REDcode's 3D view didn't open: ${message(e)}`);
   }
 }
+
+/**
+ * A game mesh in REDcode's editor, with its materials and appearances, as Game Assets opens it (read straight from the
+ * archives), or a project's copy of it. For a game prop on the Desk, its preview when REDcode can't. The owner's
+ * finding, 2026-12-15: the plain preview looked like an older viewer beside REDcode's.
+ */
+async function openGameMeshInRedcode(from: MeshTarget, view?: string): Promise<void> {
+  const why = await (async () => {
+    const ext = vscode.extensions.getExtension<REDcodeApi>(RedcodeId);
+    if (!ext) return "REDcode isn't installed";
+    if (!ext.isActive) await ext.activate();
+    // REDcode reads the game's files through its REDbridge, which it starts as it activates: up to 15 s for that.
+    const until = Date.now() + 15000;
+    while (!redcode()?.bridge() && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
+    const api = redcode();
+    if (!api?.bridge()) return "REDcode's REDbridge isn't running";
+    if (typeof api.openFile !== "function") return "this REDcode can't open a mesh for another tool: update it";
+    await api.openFile(from.file && fs.existsSync(from.file) ? from.file : from.mesh!);
+    return undefined;
+  })().catch(message);
+  if (!why) return;
+  log(`${from.mesh ?? from.file} in REDcode: ${why}`);
+  if (view) return openIn3D(view);
+  void vscode.window.showWarningMessage(`EDGEfab shows a game mesh in REDcode, but ${why}.`);
+}
+
+/** A Desk item as a click shows it: a game prop's own mesh, any other's model. */
+const showEntry = (entry: DeskEntry): Promise<void> => {
+  const game = !entry.vehicle ? (entry.from as { game?: { mesh?: string; file?: string } } | undefined)?.game : undefined;
+  return game?.mesh ? openGameMeshInRedcode({ mesh: game.mesh, file: game.file }, entry.model) : openIn3D(entry.model, entry.preview);
+};
 
 /**
  * Closes the editor tabs showing files inside `folder`, such as an item's 3D view, before the folder is moved or
@@ -1745,6 +1798,7 @@ export function activate(context: vscode.ExtensionContext): void {
   libraryView.refresh();
 
   const projectView = new ProjectView(context);
+  const gameAssets = new GameAssetsView(withBridge, log);
 
   installServer(context.extensionPath, log);
   context.subscriptions.push(
@@ -1759,8 +1813,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerTreeDataProvider("edgefab.library", libraryView),
     vscode.commands.registerCommand("edgefab.project.refresh", () => projectView.refresh()),
     vscode.commands.registerCommand("edgefab.revealInRedcode", async (item: unknown) => {
-      const prop = projectPropOf(item);
-      if (prop) await revealInProject(prop.entityFile);
+      const file = projectFileOf(item);
+      if (file) await revealInProject(file);
     }),
     vscode.commands.registerCommand("edgefab.copyEntityPath", async (item: unknown) => {
       const prop = projectPropOf(item);
@@ -1823,7 +1877,29 @@ export function activate(context: vscode.ExtensionContext): void {
       const entry = entryOf(item);
       if (entry?.vehicle) await deleteCarLook(entry.folder, deskView);
     }),
-    vscode.commands.registerCommand("edgefab.openInEdgefab", (uri?: vscode.Uri) => openGameProp(deskView, uri ?? vscode.window.activeTextEditor?.document.uri)),
+    // Open in EDGEfab (the Explorer, REDcode's views) and Add to Desk (EDGEfab's own views) are one command's work.
+    ...["edgefab.openInEdgefab", "edgefab.addToDesk"].map((id) =>
+      vscode.commands.registerCommand(id, (arg?: unknown) => {
+        // From a tab or the palette: the mesh open in REDcode's editor, else a search.
+        const tab = vscode.window.tabGroups?.activeTabGroup.activeTab?.input as { uri?: vscode.Uri } | undefined;
+        const open = tab?.uri && /\.mesh$/i.test(tab.uri.path) ? tab.uri : undefined;
+        return openGameProp(deskView, meshTargetOf(arg ?? open));
+      }),
+    ),
+    vscode.commands.registerCommand("edgefab.showMesh", (item: unknown) => {
+      const target = meshTargetOf(item);
+      if (target) return openGameMeshInRedcode(target);
+    }),
+    vscode.commands.registerCommand("edgefab.copyMeshPath", async (item: unknown) => {
+      const mesh = meshTargetOf(item)?.mesh;
+      if (!mesh) return;
+      await vscode.env.clipboard.writeText(mesh);
+      void vscode.window.setStatusBarMessage(`EDGEfab: copied ${mesh}`, 4000);
+    }),
+    gameAssets.register(),
+    vscode.commands.registerCommand("edgefab.gameAssets.filter", () => gameAssets.askFilter()),
+    vscode.commands.registerCommand("edgefab.gameAssets.clearFilter", () => gameAssets.setFilter()),
+    vscode.commands.registerCommand("edgefab.gameAssets.refresh", () => gameAssets.refresh()),
     vscode.commands.registerCommand("edgefab.refreshFromLibrary", refreshFromLibrary),
     ...registerWithEditor(version, log),
 
@@ -1942,13 +2018,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.refresh", () => view.refresh()),
     vscode.commands.registerCommand("edgefab.reveal", (item: unknown) => {
       const entry = entryOf(item);
-      const prop = projectPropOf(item);
-      const file = entry?.folder ?? prop?.entityFile;
+      const file = entry?.folder ?? projectFileOf(item);
       if (file) void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(file));
     }),
     vscode.commands.registerCommand("edgefab.view", (item: unknown) => {
       const entry = entryOf(item);
-      if (entry) return void openIn3D(entry.model, entry.preview);
+      if (entry) return void showEntry(entry);
       const prop = projectPropOf(item);
       if (prop) void openIn3D(prop.glb);
     }),
@@ -1960,6 +2035,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.openInEdgemat", async (item: unknown) => {
       const prop = projectPropOf(item);
       if (prop) return openInEdgemat(prop.meshFile);
+      const mesh0 = projectMeshOf(item);
+      if (mesh0) return openInEdgemat(mesh0.file);
       const entry = entryOf(item);
       if (!entry) return;
       const project = await pickProject();

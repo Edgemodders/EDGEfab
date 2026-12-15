@@ -5,12 +5,13 @@
 /**
  * Each view's wiki page, by the end of its view id (`edgefab.<view>`); each has a command `edgefab.wiki.<view>` in
  * package.json, shown on that view's title bar. The Project view has no section yet (it isn't released): it opens
- * Add to Project's page until the wiki gains one.
+ * Add to Project's page until the wiki gains one. Game Assets has none yet either: it opens the Desk's page.
  */
 export const WikiPages: Record<string, string> = {
   desk: "edgefab/desk.html",
   project: "edgefab/add-to-project.html",
   library: "edgefab/library.html#the-library-view",
+  gameAssets: "edgefab/desk.html",
 };
 
 export const WikiHome = "edgefab/index.html";

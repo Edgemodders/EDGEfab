@@ -33,7 +33,9 @@ export {
   glowOff, glowWords, lightsMap, percent, paintedLightsGlow, setGlowStrength, DefaultGlowStrength, DefaultLightsAmount, GlowError, GlowLevels, type GlowResult,
 } from "./glow";
 export { layerPartFrom } from "./layers";
-export { projectProps, propRecords, ProjectPropsWhere, type ProjectProp } from "./projectProps";
+export { projectCarLooks, projectMeshes, projectProps, propRecords, ProjectPropsWhere, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./projectProps";
+export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, type MeshNode } from "./gameAssets";
+export { compileFilter } from "./treeFilter";
 export {
   bakeMask, loadWeatherModel, partOf, readWeather, removeWeather, weatherBase, weatherPart, weatherRecipe, DefaultMaskSize, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherError, WeatherPresets,
   type BakedMask, type LookDecal, type MaskOptions, type WeatherLayer, type WeatherLook, type WeatherModel, type WeatherRecipe, type WeatherRecord, type WeatherRequest, type WeatherResult, type WeatherWhere,

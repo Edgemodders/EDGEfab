@@ -45,7 +45,13 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
   // 1. The game's mesh, fresh each time, so a look made again doesn't pile on the last one.
   log(`Copying ${game.mesh} from the game`);
   fs.mkdirSync(path.dirname(meshFile), { recursive: true });
-  await req.call("archive.extract", { path: game.mesh, outFile: meshFile });
+  // A project's own mesh, one the game doesn't have, is copied from the project it was opened from.
+  const own = (asset.from as { game?: { file?: string } }).game?.file;
+  await req.call("archive.extract", { path: game.mesh, outFile: meshFile }).catch((e) => {
+    if (!own || !fs.existsSync(own)) throw e;
+    fs.copyFileSync(own, meshFile);
+    notes.push(`The game has no ${path.win32.basename(game.mesh)}: copied from ${own}.`);
+  });
   if (!fs.existsSync(meshFile)) throw new AddError(`The game has no mesh at ${game.mesh}.`);
   written.add(rel(meshFile));
   const read = (await req.call("cr2w.fileToJson", { file: meshFile })) as { json: string | null };
