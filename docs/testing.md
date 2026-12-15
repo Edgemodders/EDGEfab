@@ -142,11 +142,11 @@ It needs the game's files, not the game running. A scratch Desk (`EDGEFAB_DATA`)
 
 ### Part B: in VS Code (by script or the owner)
 
-With a build of main and REDcode, a scratch REDcode project open, and the Type-66 Jen Rowley on the Desk with a look of the modder's own that has a changed paint, weathering and a decal (FVa2's tests leave one: **Tagged** or **Barn find**). A scratch `EDGEFAB_DATA` or the modder's own Desk.
+With a build of main (`dist/edgefab-0.2.1-b2f7a54.vsix` or later) and REDcode main (its Pack and Reveal in REDcode), a new empty scratch REDcode project open, and the Type-66 Jen Rowley on the Desk. FVa2's tests end by taking their changes off, so first make a look **Showroom** from jen rowley with all three: **Paint...** the body dark blue, **Weather the Paint...** with **Dust on top** only, **Put a Decal On...** militech 01 on the front left door from the left (or through the MCP server: `fab_vehicle_look` `new`, `paint`, `weather`, `decal` with `draw: false`). No EDGEmat needed (EDGEfab carries EDGEmat's core); REDbridge is REDcode's. A scratch `EDGEFAB_DATA` or the modder's own Desk. Step 3's question is the one Look.
 
 | Step | Do | Expected |
 |---|---|---|
-| 1 | **Change Look...** on the car, pick the look | The list starts with **Add to Project...** ("a car of its own in the game, the game's files left as they are") |
+| 1 | **Change Look...** on the car, pick **Showroom** | The list starts with **Add to Project...** ("a car of its own in the game, the game's files left as they are") |
 | 2 | **Add to Project...**; keep the name it offers | Progress, then a message: the look "is in <project> as the car Vehicle.v_sport2_quadra_type66_player_<project>_<look> ("Type-66 "<look>"")", how many game meshes take its paint through ArchiveXL, "needs ArchiveXL and TweakXL"; buttons **Pack and Play** and **Reveal in REDcode** |
 | 3 | **Reveal in REDcode** | REDcode's project view shows the look's `.app` under `<project>\vehicles\v_sport2_quadra_type66_basic_01\<look>\`, beside its `.mlsetup`, `.mlmask`, patch meshes and a `decals` folder. **Look:** are the `.xl` and `r6\tweaks\<project>\edgefab_cars.yaml` under the project's resources? |
 | 4 | REDcode's **Pack** (not Play) | Packs without errors; the packed folder has the project's archive with `<project>.edgefab.archive.xl` beside it in `archive\pc\mod`, and `r6\tweaks\<project>\edgefab_cars.yaml` |
