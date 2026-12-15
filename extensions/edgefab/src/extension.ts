@@ -533,13 +533,15 @@ async function addCarLookToProject(folder: string, name: string): Promise<void> 
       if (!said?.trim()) return;
       title = said.trim();
     }
-    const r = await withBridge(`EDGEfab: adding ${plainLook(look)} to ${project.name}`, (call, step) => addCarLook({ folder, look: name, project, call, title, log: step }));
+    const r = await withBridge(`EDGEfab: adding ${plainLook(look)} to ${project.name}`, (call, step) =>
+      addCarLook({ folder, look: name, project, call, title, unlock: vscode.workspace.getConfiguration("edgefab").get<boolean>("unlockCars") ?? true, log: step }),
+    );
     log(`${v.title}, ${plainLook(look)}: ${r.replaced ? "added again" : "added"} to ${project.name}: ${r.app}, ${r.patches.length} patch meshes, ${r.decals.length} decals${r.record ? `, ${r.record}` : ""}`);
     for (const n of r.notes) log(`Note: ${n}`);
     const what = r.record ? `the car ${r.record} ("${r.title}")` : `the look ${r.appearance} of ${v.ent}`;
     const actions = [...(packAndPlay() ? ["Pack and Play"] : []), revealLabel()];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab: ${plainLook(look)} is in ${project.name} as ${what}. ${r.patches.length ? `${r.patches.length} game meshes take its paint through ArchiveXL; ` : ""}needs ArchiveXL and TweakXL. The log says how V gets the car.`,
+      `EDGEfab: ${plainLook(look)} is in ${project.name} as ${what}. ${r.patches.length ? `${r.patches.length} game meshes take its paint through ArchiveXL; ` : ""}needs ArchiveXL and TweakXL${r.unlock ? ", and redscript, whose script makes it V's when a save loads" : ""}.`,
       ...actions,
     );
     if (pick === "Pack and Play") await packAndPlay()?.();

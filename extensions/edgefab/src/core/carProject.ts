@@ -49,10 +49,15 @@ export interface CarAddRequest {
   mod?: string;
   /** The car's name in the game for this look; default the car's name with the look's ("Type-66 "Night Rider""). */
   title?: string;
+  /** Write the script that makes the car V's when a save loads (redscript); default as the look was added before, else
+   *  true. False: the car is in the game, and V gets it some other way (a shop, a quest, a script of the modder's). */
+  unlock?: boolean;
   log?: (line: string) => void;
 }
 
 export interface CarAddResult {
+  /** Whether the mod's script makes the car V's when a save loads. */
+  unlock: boolean;
   /** The look's name in the game's .ent, which a spawn names. */
   appearance: string;
   /** The Vehicle record, when the car was opened from one. */
@@ -87,6 +92,8 @@ interface CarLookRecord {
   title: string;
   record?: string;
   textKey?: string;
+  /** False: added without the script that makes it V's. Absent on looks added before 2026-12-15: with it. */
+  unlock?: boolean;
   app: string;
   entPatch: string;
   patches: { patch: string; target: string }[];
@@ -236,9 +243,11 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
   // Adding again: what the last add of this look wrote goes first, so nothing stale is packed.
   const recordFile = onDisk(req.project.raw, n.recordFile);
   const replaced = fs.existsSync(recordFile);
+  let unlock = req.unlock;
   if (replaced) {
     try {
       const last = JSON.parse(fs.readFileSync(recordFile, "utf8")) as CarLookRecord;
+      unlock ??= last.unlock;
       for (const f of last.files ?? []) {
         const file = path.resolve(req.project.dir, f);
         if (file.startsWith(path.resolve(req.project.dir) + path.sep)) fs.rmSync(file, { force: true });
@@ -533,7 +542,7 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
       appLook: look.appLook,
       from: source.name,
       title,
-      ...(n.record ? { record: n.record, textKey: n.textKey } : {}),
+      ...(n.record ? { record: n.record, textKey: n.textKey, unlock: unlock ?? true } : {}),
       app,
       entPatch: toGame(n.base, `${n.car}.ent`),
       patches,
@@ -545,9 +554,11 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
     fs.writeFileSync(recordFile, JSON.stringify(record, null, 2));
     const shared = await writeShared(req.project, req.call, work, [mod]);
     if (!n.record) notes.push(`${v.title} was opened from its .ent, not a record, so no record names the look: spawn the car by its .ent and the look ${look.name}.`);
-    else notes.push(`In the game it's ${n.record} ("${title}"), on the list of cars V can own. It's V's, and in the phone's list, once the game is told: VehicleSystem.EnablePlayerVehicle with that record (through REDnode, or a script of the mod's).`);
-    notes.push("Needs ArchiveXL 1.14 or later and TweakXL.");
+    else if (record.unlock) notes.push(`In the game it's ${n.record} ("${title}"). The mod's script makes it V's when a save loads: it's in the phone's vehicle list from then on, and stays V's in that save.`);
+    else notes.push(`In the game it's ${n.record} ("${title}"), on the list of cars V can own. Nothing in the mod gives it to V: the game has to be told (VehicleSystem.EnablePlayerVehicle with that record), by a script or a quest of yours.`);
+    notes.push(`Needs ArchiveXL 1.14 or later and TweakXL${record.unlock ? ", and redscript for the script" : ""}.`);
     return {
+      unlock: !!record.unlock,
       appearance: look.name,
       ...(n.record ? { record: n.record } : {}),
       title,
@@ -598,6 +609,7 @@ export function carLooksInProject(project: ProjectFolders): (CarLookRecord & { f
 
 const xlFile = (project: ProjectFolders) => path.join(project.dir, "source", "resources", `${slug(project.name, "mod")}.edgefab.archive.xl`);
 const yamlFile = (project: ProjectFolders, mod: string) => path.join(project.dir, "source", "resources", "r6", "tweaks", mod, "edgefab_cars.yaml");
+const scriptFile = (project: ProjectFolders, mod: string) => path.join(project.dir, "source", "resources", "r6", "scripts", mod, "edgefab_cars.reds");
 const textsPath = (mod: string) => toGame(mod, "edgefab", "onscreens.en-us.json");
 
 /**
@@ -703,7 +715,64 @@ export async function writeShared(project: ProjectFolders, call: BridgeCall, wor
     fs.writeFileSync(file, text);
     out.push(rel(file));
   }
+
+  // The script that makes each car V's, one per mod folder; a look added without it isn't in it.
+  for (const m of mods) {
+    const mine = named.filter((l) => modOf(l) === m && l.unlock !== false);
+    const file = scriptFile(project, m);
+    if (!mine.length) {
+      fs.rmSync(file, { force: true });
+      prune(project.dir, path.dirname(file));
+      continue;
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, unlockScript(m, mine.map((l) => ({ record: l.record!, title: l.title }))));
+    out.push(rel(file));
+  }
   return out;
+}
+
+/**
+ * The redscript that makes a mod's cars V's: the list in TweakDB only says which cars V can own, so without it a player
+ * has the car in the game and no way to it (FVa4, 2026-12-15). Runs as a save's V arrives; unlocks only a car V hasn't
+ * got, so a car is given once and the phone isn't told again on each load; a record that isn't there (no TweakXL) is
+ * left alone. Only what the game's own scripts have, since one script that doesn't compile stops every mod's: compiled
+ * with the game's scc.exe by scripts/carunlock-check.mjs (GameInstance.GetSystemRequestsHandler, tried for a main menu
+ * test, isn't there without Codeware). The class is named for the mod, since two mods may each have one.
+ */
+export function unlockScript(mod: string, cars: { record: string; title: string }[]): string {
+  // A title goes in a comment: on one line.
+  const plain = (s: string) => s.replace(/[\r\n]+/g, " ");
+  return [
+    "// Made by EDGEfab: gives V this mod's cars when a save loads, if V hasn't them yet (the phone's vehicle list).",
+    "// EDGEfab writes this file again with each car look added or taken out. Needs redscript.",
+    `public class EDGEfabCars_${mod} extends ScriptableSystem {`,
+    "",
+    "  private func OnPlayerAttach(request: ref<PlayerAttachRequest>) -> Void {",
+    "    if !IsDefined(request.owner as PlayerPuppet) {",
+    "      return;",
+    "    }",
+    ...cars.flatMap((c) => [`    // ${plain(c.title)}`, `    this.GiveOnce("${c.record}");`]),
+    "  }",
+    "",
+    "  private final func GiveOnce(car: String) -> Void {",
+    "    let id: TweakDBID = TDBID.Create(car);",
+    "    if !IsDefined(TweakDBInterface.GetVehicleRecord(id)) {",
+    "      return;",
+    "    }",
+    "    let vehicles: ref<VehicleSystem> = GameInstance.GetVehicleSystem(this.GetGameInstance());",
+    "    let owned: array<PlayerVehicle>;",
+    "    vehicles.GetPlayerUnlockedVehicles(owned);",
+    "    for vehicle in owned {",
+    "      if Equals(vehicle.recordID, id) {",
+    "        return;",
+    "      }",
+    "    }",
+    "    vehicles.EnablePlayerVehicle(car, true, false);",
+    "  }",
+    "}",
+    "",
+  ].join("\n");
 }
 
 /** Removes the empty folders in and above `dir`, stopping at `root`. */

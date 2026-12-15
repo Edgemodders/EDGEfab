@@ -961,6 +961,11 @@
           ],
           "markdownDescription": "How a prop added to a project is solid. Both kinds of box fit the prop's size, and both stop V in the game (tested 2026-11-09)."
         },
+        "edgefab.unlockCars": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "A car look added to a project comes with a small script (redscript) that makes the car V's when a save loads, so anyone with your mod finds it in the phone's vehicle list. Off: the car is in the game, and your mod gives it to V some other way, such as a quest. Used the next time a car look is added to a project."
+        },
         "edgefab.blenderPath": {
           "type": "string",
           "default": "",

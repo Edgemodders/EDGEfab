@@ -771,7 +771,7 @@ server.registerTool(
       "The doors, hood and trunk are parts of their own and the body has openings where they sit: a spot where the part isn't is refused, naming the part that is there. A spot behind another part, in a recess, or partly behind the part's own surface is placed with a note. action 'undecal': takes one off (`decal`: its id, decal_1, or its title, or 'all'). " +
       "action 'project': puts the look into a WolvenKit `project` (folder, .cpmodproj or source\\archive), the game's files left as they are: its own .app (the game look it was made from, each part as the look shows it, its decals as meshes of their own bound to their parts), the changed paint as .mlsetup files, a weathered mask set as an .mlmask, " +
       "a patch per mesh whose paint changed and an .ent patch with the look's entry (ArchiveXL's resource patching adds them to the game's files: ArchiveXL 1.14 or later), and a Vehicle record copied from the car's with the look and its name in the game (`title`, default the car's name and the look's), on the list of cars V can own (TweakXL). " +
-      "Adding the same look again replaces it; a second look or car joins the first (one .xl, one YAML of EDGEfab's own). A part turned off is hidden but keeps its collision, and far away the car may show the game look's stand-in. To see it in the running game, REDnode's world_spawn with the `record`; a repacked archive swaps in with archives_reload (V out of the car); VehicleSystem.EnablePlayerVehicle(record, true) through api_call makes it V's, to call from the phone. action 'unproject': takes the look out of the `project`, leaving nothing of it. " +
+      "Adding the same look again replaces it; a second look or car joins the first (one .xl, one YAML of EDGEfab's own). A part turned off is hidden but keeps its collision, and far away the car may show the game look's stand-in. To see it in the running game, REDnode's world_spawn with the `record`; a repacked archive swaps in with archives_reload (V out of the car). The mod's script makes the car V's when a save loads after the game starts with it (`unlock`); VehicleSystem.EnablePlayerVehicle(record, true) through api_call does it at once. action 'unproject': takes the look out of the `project`, leaving nothing of it. " +
       "action 'delete': deletes one of the modder's looks. Parts by their plain names (fab_vehicle 'describe' lists them: 'body', 'hood', 'front left door') or component names. Needs REDbridge (the game's files, not the game running).",
     inputSchema: {
       car: z.string().describe("The car on the Desk: its name or folder (fab_desk lists cars)."),
@@ -781,6 +781,7 @@ server.registerTool(
       title: z.string().optional().describe("For 'new': its name in plain words. For 'project': the car's name in the game for this look."),
       project: z.string().optional().describe("For 'project' and 'unproject': the WolvenKit project, its folder, .cpmodproj or source\\archive."),
       mod: z.string().optional().describe("For 'project' and 'unproject': the mod's own folder under source\\archive; default the project's name."),
+      unlock: z.boolean().optional().describe("For 'project': write the script (redscript) that makes the car V's when a save loads, so a player of the mod finds it in the phone's vehicle list; default true, or as the look was added before. false when the mod gives the car some other way (a quest, a shop)."),
       what: z.enum(["appearance", "part", "pieces", "like", "reset"]).optional().describe("For 'change'."),
       part: z.string().optional().describe("For 'pieces' and change 'pieces': the part, or none for the whole car. For change 'appearance' and 'part': the part."),
       appearance: z.string().optional().describe("For change 'appearance'."),
@@ -838,8 +839,8 @@ server.registerTool(
         const folders = projectFolders(a.project!);
         if (!folders) throw new Error(`${a.project} is not a WolvenKit project: it has no .cpmodproj and no source\\archive folder.`);
         if (a.action === "unproject") return text(await removeCarLook(folders, folder, lookName!, call, a.mod));
-        const r = await addCarLook({ folder, look: lookName!, project: folders, call, mod: a.mod, title: a.title, log });
-        return text({ ...r, next: "Pack the project (REDcode: Pack and Play) with ArchiveXL and TweakXL installed; in the game the car is the record above: REDnode's world_spawn places it, and VehicleSystem.EnablePlayerVehicle(record, true) makes it V's." });
+        const r = await addCarLook({ folder, look: lookName!, project: folders, call, mod: a.mod, title: a.title, unlock: a.unlock, log });
+        return text({ ...r, next: "Pack the project (REDcode: Pack and Play) with ArchiveXL and TweakXL installed; in the game the car is the record above: REDnode's world_spawn places it, and it's in the phone's vehicle list once V owns it." });
       }
       if (a.action === "weathering") return text({ look: lookName, paints: await carPaintsToWeather(call, folder, lookName!) });
       if (a.action === "weather") {

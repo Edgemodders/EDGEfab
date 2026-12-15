@@ -185,6 +185,10 @@ try {
   const yamlPath = path.join(projectDir, "source", "resources", "r6", "tweaks", "carcheck", "edgefab_cars.yaml");
   const yaml = fs.existsSync(yamlPath) ? fs.readFileSync(yamlPath, "utf8") : "";
   check("the YAML: the record copied, the look, its name, on the list", yaml.includes(`${r.record}:\n  $base: Vehicle.v_sport2_quadra_type66_player\n  appearanceName: ${r.appearance}\n  displayName: LocKey#EDGEfab-carcheck-v_sport2_quadra_type66_basic_01-night_rider-name\n`) && yaml.includes(`  - !append-once ${r.record}`), yaml.replace(/\n/g, " | "));
+  // The script that makes the car V's (compiled by carunlock-check.mjs).
+  const redsPath = path.join(projectDir, "source", "resources", "r6", "scripts", "carcheck", "edgefab_cars.reds");
+  const reds = () => (fs.existsSync(redsPath) ? fs.readFileSync(redsPath, "utf8") : "");
+  check("the unlock script names the car", r.unlock && reds().includes(`this.GiveOnce("${r.record}");`) && reds().includes("class EDGEfabCars_carcheck "));
   const texts = await readBack(inArchive("carcheck\\edgefab\\onscreens.en-us.json"));
   const entry = texts.root?.Data?.entries?.[0];
   check("the texts: the look's name", entry?.secondaryKey === "EDGEfab-carcheck-v_sport2_quadra_type66_basic_01-night_rider-name" && entry.femaleVariant === r.title, JSON.stringify(entry));
@@ -198,6 +202,12 @@ try {
   check("the .ent patch named once in the .xl", (fs.readFileSync(xlPath, "utf8").match(new RegExp(r.entity.replace(/\\/g, "\\\\"), "g")) ?? []).length === 1);
   const again = await core.addCarLook({ folder, look: "night rider", project, call, log });
   check("adding again replaces, the same files", again.replaced && [...again.files].sort().join("|") === [...r.files].sort().join("|"), `${again.files.length} vs ${r.files.length}`);
+
+  // Without the script: that car leaves it, the other stays, and adding again without saying keeps the choice.
+  const quiet = await core.addCarLook({ folder, look: "plain copy", project, call, unlock: false, log });
+  check("added without the unlock: its car isn't in the script, the other is", !quiet.unlock && !reds().includes(quiet.record) && reds().includes(r.record));
+  const kept = await core.addCarLook({ folder, look: "plain copy", project, call, log });
+  check("added again without saying: still without", !kept.unlock && !reds().includes(kept.record));
 
   // Taken out: nothing left.
   const out2 = await core.removeCarLook(project, folder, "plain copy", call);

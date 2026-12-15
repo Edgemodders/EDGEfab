@@ -20,6 +20,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 |---|---|---|---|---|
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
 | [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | 2026-12-15 | **Partly run** (the owner, 2026-12-15: the patches, the look, the record, driving and the phone's list work; blurry rust, white dust and the roof flag fixed and seen right in the same sitting, swapped in live; two things to confirm, the logo on the opening door and the car arriving when called) |
+| [FVa4: The unlock script](#fva4-the-unlock-script) | Offline by Claude (the game's script compiler in a scratch copy); in the game by the owner | FVa | 2026-12-15 | Part A **pass** (5 checks: compiles alone, for two mods, beside the mods in the game; a broken one seen to fail). Part B **not run** (5 steps, waits for the deploy) |
 | [FVa3: A car look into a project](#fva3-a-car-look-into-a-project) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk and project, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner; the game is FVa4 | FVa | 2026-12-14 | Part A **pass** (31 checks: the look's own `.app` with its parts as the look shows them and the decal bound to its door, compiledData rebuilt; the `.mlsetup`; the `.mlmask`, every layer at 1024², the dust as baked; 11 patch meshes on new materials; the decal's mesh in its door's space; the `.ent` patch, `.xl`, YAML and texts; a second look joins, again replaces, out leaves nothing; `fab_vehicle_look` `project` and `unproject` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 6 as expected, REDcode's Pack put the `.xl` beside the archive; step 3's Look is the owner's, EF11) |
 | [FVa2: Decals on a car](#fva2-decals-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (23 checks: the car's own left and right, the top for the hood, the body's opening naming the door there, a tire named in front, drawn in the look only, a part off hides its decal, a look from it, off by id and all, Start Over; `fab_vehicle_look` `decal` and `undecal` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 7 as expected; step 3's Look is the owner's, EF11) |
 | [FVa2: Weathering on a car](#fva2-weathering-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, EDGEmat's core from npm, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (32 checks: the body paint's room, two dust layers; Rusty edges and Dust on top baked over every panel on its mask set, 1024², the body's and doors' setups changed, drawn weathered with the Jen Rowley clean; a recipe cut to the room; Paint after keeps the main color; a look from it, off, Paint Back, Start Over; `fab_vehicle_look` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 7 as expected; step 3's Look is the owner's, EF11) |
@@ -135,6 +136,38 @@ FVa4 started 2026-12-15 (the owner: "start FVa4"; plan.md, "FVa in stages"). The
 |---|---|---|---|
 | 1 | 2026-12-15 | The test project from main `954156f`; game 2.51, ArchiveXL and TweakXL 2.51 fork builds (`23e36c4`, `71187ec`), REDnode 0.98.1; the owner in the game at 4K, Claude driving REDnode | **ArchiveXL's patches, the look's own `.app`, the `.ent` patch and the TweakXL record all work on a car:** spawned from its record as `quadra_type66__basic_night_rider`, the body and both doors blue, the Militech logo upright on the driver's door. The game's Jen Rowley beside it, red as ever. Driven about 190 m: no flicker. `EnablePlayerVehicle` answered true, and the car is then in the phone's vehicle list (driving a spawned car doesn't add it). **Three faults:** (a) the rust blurry: it took over a dust layer the game stretches flat (`matTile` 0.01) and kept that, so one patch of rust covered the car; its mask was also baked at 512². (b) The hood and roof near white: EDGEfab chose a 0.5 grey for the dust at 0.6, where the game's cars use a 0.05 to 0.3 tan; EDGEmat's preview had drawn the game's own color almost black. (c) The roof flag still drawn: disabled in the file, but `IsEnabled` true in the running game. Also seen: the front end and hood scoop stay red (parts with paints of their own), "dark blue" is a brighter blue than the words |
 | 2 | 2026-12-15 | The same sitting, with the fixes: each surface worn as the game's own cars wear it (`CarWear` in `carWeather.ts`, read from its vehicle setups: rust at tile 27.69 under `dust_fine`, dust at 0.56 in `ce29f1_48e702`), masks baked at the set's largest size, a part off hidden by its chunk mask | **Swapped into the running game** with `archives_reload` (0.1 s, no restart): the spawned car came back with the new look by itself. The owner, up close: the rust sharp, the hood dusty, the flag gone, "Type-66 "Night Rider"" in the phone's list. A car just spawned shows coarse masks for a few seconds, then the sharp ones. Both cars removed (step 6). The offline checks on the fixes: `carweather-check.mjs` 33 of 33 (one new: tiled and colored as the game's cars; weathered in 43 s at 1024² with the game running), `carproject-check.mjs` 31 of 31, `carlook-check.mjs` 49 of 49. **Still to confirm by the owner:** the logo staying on the door as it opens (step 2), and the car arriving when called (step 5) |
+
+## FVa4: The unlock script
+
+Built 2026-12-15 (the owner: "yes, start on the unlock script"; core `carProject.ts`, `unlockScript`). The list in TweakDB only says which cars V can own: FVa4's first run had Claude make the car V's through REDnode, so a player of a released mod would have had no way to it.
+- **Add to Project** writes `source\resources\r6\scripts\<mod>\edgefab_cars.reds`, one script per mod folder with every car look in it, made again with each look added or taken out. As a save's V arrives it makes each car V's that V hasn't got (`VehicleSystem.EnablePlayerVehicle`), so once per save; a car whose record isn't there (no TweakXL) is left alone. Needs redscript.
+- **Off** with the setting `edgefab.unlockCars`, or `fab_vehicle_look` `unlock: false`, for a mod that gives the car some other way. Adding a look again through the MCP server without saying keeps its choice.
+- Only what the game's own scripts have: one script that doesn't compile stops every mod's.
+
+### Part A: offline (Claude)
+
+**Steps:** from `extensions/edgefab`, after `npm run build`: `node scripts/carunlock-check.mjs` (`--game <folder>`, `--keep`, `--verbose`). It copies redscript's compiler and the game's script cache into a scratch folder and compiles there; the game folder is only read, and the copies go at the end.
+
+**Expected:** the script compiles with the game's scripts alone, for two mods side by side (one named with a digit first, with awkward titles), and beside the scripts of the mods in the game; a script with a wrong name in it is seen to fail. `carproject-check.mjs` has the rest: the car named in the script, a look added without the unlock left out of it, nothing left when every look is out.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-15 | main, after the change; redscript 0.5.32, game 2.51 | **Pass, 5 of 5** (beside `r6\scripts`, ArchiveXL, Codeware, REDnode and TweakXL). The first version didn't compile: `GameInstance.GetSystemRequestsHandler`, for a main menu test, isn't in the game's own scripts. `carproject-check.mjs` 34 of 34, `annotations-check.mjs` passed, typecheck clean (extension and MCP server) |
+
+### Part B: in the game (the owner)
+
+**Before:** the game closed; EDGEdeck's `edgefab-fva4-car-look-test-2` deployed (the first one off). A save from before 2026-12-15, where V doesn't have the car. No REDnode call is needed.
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | Start the game, stay a moment in the main menu, then load the older save | It starts and loads as usual, with no message about scripts |
+| 2 | Open the phone's vehicle list | Type-66 "Night Rider" is there, with nothing else done |
+| 3 | Call it | It arrives blue, rusty and dusty, with no flag on the roof |
+| 4 | Get in and out on the driver's side, watching the door | **Look:** does the Militech logo stay on the door as it opens, with nothing floating in the air? (FVa4's step 2) |
+| 5 | Save, load that save, open the list again | The car is there once |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
 
 ## FVa3: A car look into a project
 
