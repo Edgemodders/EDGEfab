@@ -1,0 +1,14 @@
+{
+  "id": "edgefab-shadow-box",
+  "name": "Shadow Box checks (EDGEfab)",
+  "version": "0.0.1",
+  "author": "Edgemodders",
+  "description": "EDGEfab's first checks for its Shadow Box: a black room 40 m above V with one lamp, an object in it and a camera of its own. One button per question: does a lamp of ours light it, is it dark inside by day and by night, and does anything spawned, turned or lit while the game's time is stopped show. Give Everything Back puts time, the camera and the hour as they were.",
+  "main": "mod.mjs",
+  "open": false,
+  "permissions": [],
+  "requires": {
+    "rednode": ">=0.98.0",
+    "codeware": ">=1.14"
+  }
+}

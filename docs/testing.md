@@ -20,6 +20,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 |---|---|---|---|---|
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
 | [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | 2026-12-15 | **Partly run** (the owner, 2026-12-15: the patches, the look, the record, driving and the phone's list work; blurry rust, white dust and the roof flag fixed and seen right in the same sitting, swapped in live; two things to confirm, the logo on the opening door and the car arriving when called) |
+| [SB0: The Shadow Box's checks](#sb0-the-shadow-boxs-checks) | Offline by Claude (a stand-in for REDnode, REDbridge); in the game by the owner | FM (the Shadow Box) | 2026-12-15 | Part A **pass** (14 checks). Part B **not run** (8 steps, waits for a deploy) |
 | [FVa4: The unlock script](#fva4-the-unlock-script) | Offline by Claude (the game's script compiler in a scratch copy); in the game by the owner | FVa | 2026-12-15 | Part A **pass** (5 checks: compiles alone, for two mods, beside the mods in the game; a broken one seen to fail). Part B **not run** (5 steps, waits for the deploy) |
 | [FVa3: A car look into a project](#fva3-a-car-look-into-a-project) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk and project, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner; the game is FVa4 | FVa | 2026-12-14 | Part A **pass** (31 checks: the look's own `.app` with its parts as the look shows them and the decal bound to its door, compiledData rebuilt; the `.mlsetup`; the `.mlmask`, every layer at 1024², the dust as baked; 11 patch meshes on new materials; the decal's mesh in its door's space; the `.ent` patch, `.xl`, YAML and texts; a second look joins, again replaces, out leaves nothing; `fab_vehicle_look` `project` and `unproject` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 6 as expected, REDcode's Pack put the `.xl` beside the archive; step 3's Look is the owner's, EF11) |
 | [FVa2: Decals on a car](#fva2-decals-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (23 checks: the car's own left and right, the top for the hood, the body's opening naming the door there, a tire named in front, drawn in the look only, a part off hides its decal, a look from it, off by id and all, Start Over; `fab_vehicle_look` `decal` and `undecal` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 7 as expected; step 3's Look is the owner's, EF11) |
@@ -136,6 +137,36 @@ FVa4 started 2026-12-15 (the owner: "start FVa4"; plan.md, "FVa in stages"). The
 |---|---|---|---|
 | 1 | 2026-12-15 | The test project from main `954156f`; game 2.51, ArchiveXL and TweakXL 2.51 fork builds (`23e36c4`, `71187ec`), REDnode 0.98.1; the owner in the game at 4K, Claude driving REDnode | **ArchiveXL's patches, the look's own `.app`, the `.ent` patch and the TweakXL record all work on a car:** spawned from its record as `quadra_type66__basic_night_rider`, the body and both doors blue, the Militech logo upright on the driver's door. The game's Jen Rowley beside it, red as ever. Driven about 190 m: no flicker. `EnablePlayerVehicle` answered true, and the car is then in the phone's vehicle list (driving a spawned car doesn't add it). **Three faults:** (a) the rust blurry: it took over a dust layer the game stretches flat (`matTile` 0.01) and kept that, so one patch of rust covered the car; its mask was also baked at 512². (b) The hood and roof near white: EDGEfab chose a 0.5 grey for the dust at 0.6, where the game's cars use a 0.05 to 0.3 tan; EDGEmat's preview had drawn the game's own color almost black. (c) The roof flag still drawn: disabled in the file, but `IsEnabled` true in the running game. Also seen: the front end and hood scoop stay red (parts with paints of their own), "dark blue" is a brighter blue than the words |
 | 2 | 2026-12-15 | The same sitting, with the fixes: each surface worn as the game's own cars wear it (`CarWear` in `carWeather.ts`, read from its vehicle setups: rust at tile 27.69 under `dust_fine`, dust at 0.56 in `ce29f1_48e702`), masks baked at the set's largest size, a part off hidden by its chunk mask | **Swapped into the running game** with `archives_reload` (0.1 s, no restart): the spawned car came back with the new look by itself. The owner, up close: the rust sharp, the hood dusty, the flag gone, "Type-66 "Night Rider"" in the phone's list. A car just spawned shows coarse masks for a few seconds, then the sharp ones. Both cars removed (step 6). The offline checks on the fixes: `carweather-check.mjs` 33 of 33 (one new: tiled and colored as the game's cars; weathered in 43 s at 1024² with the game running), `carproject-check.mjs` 31 of 31, `carlook-check.mjs` 49 of 49. **Still to confirm by the owner:** the logo staying on the door as it opens (step 2), and the car arriving when called (step 5) |
+
+## SB0: The Shadow Box's checks
+
+Built 2026-12-15 (the owner's idea the same day; plan.md, "The Shadow Box"). A REDnode app, **Shadow Box checks (EDGEfab)** (`packages/shadow-box/app`), with its own small archive (`tools/make-assets.mjs`: a black shell 14 x 14 m and 7 m tall with a solid floor, and a spot lamp with shadows). It opens the room straight above V, puts an object on its floor, aims the lamp and a camera of its own at it, and has a button per question. V is never moved or hidden. What it changed is written down first, so its next start after a crash gives it back.
+
+**Part A, offline (Claude):** from `packages/shadow-box`: `node tools/app-check.mjs` presses every button against a stand-in for REDnode (the camera and lamp aimed at the object and kept in the room, the object turned about its middle, time, the hour and the view given back, also after a crash); `node tools/make-assets.mjs` makes the archive, reads each file back and lays it all out for EDGEdeck in `dist/game`.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-15 | main, after the change | **Pass, 14 of 14**; the room, its floor's collider and the lamp read back as made |
+
+**Part B, in the game (the owner):**
+
+**Before:** the game closed; EDGEdeck's `edgefab-shadow-box-checks` deployed (with `edgefab-fva4-car-look-test-2` for the Night Rider). Start the game, load a save with V outside, switch on **Shadow Box checks (EDGEfab)** in REDnode's launcher. Every step is a button in its window; its log says what the game answered.
+
+| Step | Do | Look |
+|---|---|---|
+| 1 | **Open the Box** | Does the view go to a black room with the Night Rider lit in it? |
+| 2 | **Lamp Off**, then **Noon**, then **Midnight** | With the lamp off, is the car pitch black, at noon as at midnight? (If not: how much shows, and when) |
+| 3 | **Lamp On**, then **Lamp Round 45°** a few times, **1,000 lm**, **20,000 lm** | Does the light move over the car and change in strength? Does the picture brighten or dim by itself a moment after? |
+| 4 | **Turntable 8 s**, **Closer** three times, **Turn 45°** | Does the car turn smoothly, and is the close-up sharp? |
+| 5 | **Stop Time** | Is the world silent and still? Does this window still work? |
+| 6 | Still stopped: **Turn 45°**, **Lamp Round 45°**, **View Left**, **1,000 lm** | Does each still show on screen? |
+| 7 | Still stopped: pick **An oil drum**, **Put This Object In** | Does the drum come in? |
+| 8 | **Give Everything Back** | Is V's view back, time running, the sound on, and the hour as it was? |
+
+**What it decides:** whether REDnode's environment call ([REDnode #71](https://github.com/Edgemodders/REDnode/issues/71)) is needed (step 2, and the brightness changing by itself in step 3), and whether the box can stop time (steps 5 to 7) or must hold the world still some other way.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
 
 ## FVa4: The unlock script
 
