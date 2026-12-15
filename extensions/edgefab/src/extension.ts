@@ -539,7 +539,7 @@ async function addCarLookToProject(folder: string, name: string): Promise<void> 
     const what = r.record ? `the car ${r.record} ("${r.title}")` : `the look ${r.appearance} of ${v.ent}`;
     const actions = [...(packAndPlay() ? ["Pack and Play"] : []), revealLabel()];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab: ${plainLook(look)} is in ${project.name} as ${what}. ${r.patches.length ? `${r.patches.length} game meshes take its paint through ArchiveXL; ` : ""}needs ArchiveXL and TweakXL. Not yet tried in the game: the log has the notes.`,
+      `EDGEfab: ${plainLook(look)} is in ${project.name} as ${what}. ${r.patches.length ? `${r.patches.length} game meshes take its paint through ArchiveXL; ` : ""}needs ArchiveXL and TweakXL. The log says how V gets the car.`,
       ...actions,
     );
     if (pick === "Pack and Play") await packAndPlay()?.();

@@ -11,7 +11,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { applyLayerEdit, bridgeOver, meshMaterials, parseSetup, patchFromWords, readSetup, sameSetup, setupToJson, type BridgeCall, type Setup } from "@edgemodders/edgemat-core";
+import { applyLayerEdit, bridgeOver, meshMaterials, parseSetup, presetNames, readSetup, sameSetup, setupToJson, templateOf, type BridgeCall, type LayerPatch, type Setup } from "@edgemodders/edgemat-core";
 import { slug } from "./config";
 import { encodePng } from "./pixels";
 import { findRecipe } from "./recipe";
@@ -22,6 +22,23 @@ import {
 } from "./vehicle";
 
 const writeItem = (folder: string, v: VehicleRecord) => fs.writeFileSync(vehicleFile(vehicleRaw(folder)), JSON.stringify(v, null, 2));
+
+/**
+ * How the game's own cars wear each surface (read from its vehicle setups, 2026-12-15, game 2.5): the tiling, strength,
+ * color and microblend. The paint's dust layers are stretched flat (matTile 0.01), so a rust surface laid in one kept
+ * that and was one blurred patch over the whole car; and EDGEmat's color words chose a dust of 0.5 grey, near white in
+ * the game, where the game's is 0.2 (FVa4's first run in the game). The color is left out where the surface hasn't it.
+ */
+const CarWear: { surface: RegExp; patch: LayerPatch }[] = [
+  // ext_poor_01: rust at 27.69 with a fine broken edge.
+  { surface: /\\rust_thick\\/i, patch: { matTile: 27.69, opacity: 1, colorScale: "null_null", microblend: "base\\surfaces\\microblends\\dust_fine.xbm", mbTile: 54.9, microblendContrast: 0.17, microblendNormalStrength: 0 } },
+  // ext_poor_01_hood: a tan film.
+  { surface: /\\dust_light\\/i, patch: { matTile: 103.39, opacity: 0.56, colorScale: "ce29f1_48e702", microblend: "base\\surfaces\\microblends\\spots_and_scrapes.xbm", mbTile: 29.9, microblendContrast: 0.47, microblendNormalStrength: 0 } },
+  // av_bombus_ep1_01.
+  { surface: /\\grime_film\\/i, patch: { matTile: 21.22, opacity: 1, colorScale: "9052a0_6e0add", microblend: "base\\surfaces\\microblends\\spots_and_scrapes.xbm", mbTile: 2, microblendContrast: 0.39, microblendNormalStrength: 0 } },
+  // The usual tiling of old steel on the game's vehicles.
+  { surface: /\\steel\\/i, patch: { matTile: 15.82, opacity: 1, microblend: "base\\surfaces\\microblends\\dust_fine.xbm", mbTile: 54.9, microblendContrast: 0.17, microblendNormalStrength: 0 } },
+];
 
 /** A layer a weathering can take over: one of the paint's own dust or grime layers. */
 const Grunge = /\\grunge\\/i;
@@ -310,15 +327,15 @@ export async function weatherCar(req: CarWeatherRequest): Promise<CarWeatherResu
   log(`reading the car's shape (${group.parts.size} parts on ${path.basename(group.mask)})`);
   const model = await loadWeatherModel(view, (node, material) => group.picks.has(`${node}|${material}`), paintWords);
 
-  // The masks: baked at the set's usual size (the game's own dust is drawn at it; 512² on the Type-66), written at
-  // its largest, so the set can be written at one size.
+  // The masks: baked and written at the set's largest size (1024² on the Type-66), so the set can be written at one
+  // size. Baked at its usual 512² and scaled up, the rust's edge was soft in the game at 4K (FVa4's first run).
   const dir = path.join("looks", look.appLook, "weathering", maskSlug(group.mask));
   fs.rmSync(path.join(raw, dir), { recursive: true, force: true });
   fs.mkdirSync(path.join(raw, dir), { recursive: true });
   const layers: CarWeatherLayer[] = use.map((recipe, i) => {
     const slot = slots[i];
-    log(`baking ${recipe.label} at ${sizes.usual}² into layer ${slot.layer}`);
-    const baked = bakeMask(model, recipe, { size: sizes.usual, amount, seed });
+    log(`baking ${recipe.label} at ${sizes.size}² into layer ${slot.layer}`);
+    const baked = bakeMask(model, recipe, { size: sizes.size, amount, seed });
     const file = path.join(dir, `layer_${slot.layer}.png`);
     fs.writeFileSync(path.join(raw, file), encodePng(baked.mask.width === sizes.size ? baked.mask : upscale(baked.mask, sizes.size)));
     if (baked.coverage < 0.01) notes.push(`${recipe.label} found almost nowhere to go on the car. Try more weathering, or another kind.`);
@@ -340,16 +357,12 @@ export async function weatherCar(req: CarWeatherRequest): Promise<CarWeatherResu
     const on: string[] = [];
     for (const l of layers) {
       if (l.layer >= setup.layers.length) continue;
-      // Dust is a film: at full strength over a car's open top it covered the paint like a coat of grey (2026-12-14).
-      setup = applyLayerEdit(setup, l.layer, { material: l.surface, opacity: l.recipe === "dust" ? 0.6 : 1 }, lib).setup;
-      // The surface's color closest to the kind's (rust brown, light dust): a new surface's default color, or the
-      // game's dust layer's own "warm dark grey", fully on drew the car's top black (2026-12-14).
-      const kind = weatherRecipe(l.recipe);
-      if (kind) {
-        const hex = `#${kind.preview.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
-        const { patch } = patchFromWords(setup, l.layer, { color: hex }, lib);
-        setup = applyLayerEdit(setup, l.layer, patch, lib).setup;
-      }
+      setup = applyLayerEdit(setup, l.layer, { material: l.surface, opacity: 1 }, lib).setup;
+      // Worn as the game's own cars wear the surface (CarWear).
+      const wear = { ...(CarWear.find((w) => w.surface.test(l.surface))?.patch ?? { matTile: 12 }) };
+      const template = templateOf(lib, l.surface);
+      if (wear.colorScale && template && !presetNames(template, "colorScale").includes(wear.colorScale)) delete wear.colorScale;
+      setup = applyLayerEdit(setup, l.layer, wear, lib).setup;
       on.push(`layer ${l.layer} ${l.label}`);
     }
     saveEdit(req.folder, look, s.setup, group.mask, [...s.parts], setup, edit);

@@ -106,7 +106,8 @@ try {
   check("the body shows the patch's appearance, in its components and compiledData", v(byName("body_01")?.meshAppearance) === `${tag}__special_01` && v(chunk("body_01")?.meshAppearance) === `${tag}__special_01`, `${v(byName("body_01")?.meshAppearance)} / ${v(chunk("body_01")?.meshAppearance)}`);
   const doorComp = byName("door_fl_a");
   check("the doors show their patch's appearance", /^carcheck_night_rider__/.test(v(doorComp?.meshAppearance) ?? ""), v(doorComp?.meshAppearance));
-  check("the flag sticker off", Number(byName("flag_roof_sticker_01")?.isEnabled) === 0 && Number(chunk("flag_roof_sticker_01")?.isEnabled) === 0);
+  // By its chunk mask: the game switches a disabled component back on as the car spawns (FVa4's first run).
+  check("the flag sticker off, by its chunk mask", String(byName("flag_roof_sticker_01")?.chunkMask) === "0" && String(chunk("flag_roof_sticker_01")?.chunkMask) === "0", `${byName("flag_roof_sticker_01")?.chunkMask} / ${chunk("flag_roof_sticker_01")?.chunkMask}`);
   const decalComp = byName(`${tag}_decal_1`);
   // The binding: inline, or a handle defined elsewhere in the file (WolvenKit shares identical handles).
   const handles = new Map();

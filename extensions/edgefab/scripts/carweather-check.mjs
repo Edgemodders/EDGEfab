@@ -61,7 +61,7 @@ const differ = (a, b) => {
 };
 const setupOf = (raw, file) => JSON.parse(fs.readFileSync(path.join(raw, file), "utf8"));
 /** A setup JSON's layers: WolvenKit's current shape keeps them under Data.RootChunk.layers. */
-const layersOf = (j) => (j.Data?.RootChunk?.layers ?? []).map((l) => ({ material: String(l.material?.DepotPath?.$value ?? l.material?.DepotPath ?? ""), opacity: l.opacity }));
+const layersOf = (j) => (j.Data?.RootChunk?.layers ?? []).map((l) => ({ material: String(l.material?.DepotPath?.$value ?? l.material?.DepotPath ?? ""), opacity: l.opacity, tile: Number(l.matTile), color: String(l.colorScale?.$value ?? l.colorScale ?? "") }));
 
 const bridge = await core.startBridge();
 const call = bridge.call;
@@ -104,17 +104,19 @@ try {
   const edits = Object.fromEntries((look.paints ?? []).map((p) => [path.basename(p.setup), layersOf(setupOf(raw, p.file))]));
   const bodyLayers = edits["special_ext_01.mlsetup"];
   check(
-    "the taken layers wear the kinds' surfaces, rust fully on, dust at 0.6",
-    bodyLayers && /rust_thick_rough/.test(bodyLayers[w.layers[0].layer].material) && /dust_light/.test(bodyLayers[w.layers[1].layer].material) && Number(bodyLayers[w.layers[0].layer].opacity) === 1 && Math.abs(Number(bodyLayers[w.layers[1].layer].opacity) - 0.6) < 0.01,
+    "the taken layers wear the kinds' surfaces, rust fully on, dust at 0.56",
+    bodyLayers && /rust_thick_rough/.test(bodyLayers[w.layers[0].layer].material) && /dust_light/.test(bodyLayers[w.layers[1].layer].material) && Number(bodyLayers[w.layers[0].layer].opacity) === 1 && Math.abs(Number(bodyLayers[w.layers[1].layer].opacity) - 0.56) < 0.01,
     bodyLayers ? w.layers.map((l) => `${l.layer} ${path.basename(bodyLayers[l.layer].material)} ${bodyLayers[l.layer].opacity}`).join("; ") : "no edit",
+  );
+  // The paint's dust layers are stretched flat (0.01): kept, the rust was one blurred patch in the game (FVa4).
+  check(
+    "tiled and colored as the game's own cars wear them",
+    bodyLayers && Math.abs(bodyLayers[w.layers[0].layer].tile - 27.69) < 0.01 && Math.abs(bodyLayers[w.layers[1].layer].tile - 103.39) < 0.01 && bodyLayers[w.layers[0].layer].color === "null_null" && bodyLayers[w.layers[1].layer].color === "ce29f1_48e702",
+    bodyLayers ? w.layers.map((l) => `${l.layer} tile ${bodyLayers[l.layer].tile} color ${bodyLayers[l.layer].color}`).join("; ") : "no edit",
   );
   const shown = (await core.lookPaints(call, folder, "barn find"))[0].layers;
   const colorOf = (i) => shown.find((l) => l.index === i);
-  // The surfaces' closest presets to the kinds' colors: the rust warm (red above blue), the dust not dark.
-  const hex = (i) => (colorOf(i)?.colorHex ?? "#000000").match(/[0-9a-f]{2}/gi).map((x) => parseInt(x, 16));
-  const [rr, , rb] = hex(w.layers[0].layer);
-  const dust = hex(w.layers[1].layer);
-  check("in the kinds' own colors: the rust warm, the dust light", w.layers.every((l) => colorOf(l.layer)?.weathering === l.label) && rr > rb + 10 && Math.min(...dust) >= 0x70, w.layers.map((l) => `${l.layer} ${colorOf(l.layer)?.color} ${colorOf(l.layer)?.colorHex}`).join("; "));
+  check("the weathered layers named by their kinds", w.layers.every((l) => colorOf(l.layer)?.weathering === l.label), w.layers.map((l) => `${l.layer} ${colorOf(l.layer)?.weathering} ${colorOf(l.layer)?.color}`).join("; "));
   check("in the doors' twin too", /rust_thick_rough/.test(edits["special_ext_01b.mlsetup"]?.[w.layers[0].layer]?.material ?? ""));
   check("the edits are weathering's alone (no paint words)", (look.paints ?? []).every((p) => p.changes.length === 0));
   const said = core.lookChanges(v, "barn find");

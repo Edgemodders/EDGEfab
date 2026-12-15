@@ -15,9 +15,9 @@
 // | The record | A Vehicle record copied from the car's ($base) naming the look, its name in the game through ArchiveXL's |
 // |            | onscreens; on the list of cars V can own (Vehicle.vehicle_list.list), as EDGEhack writes its records |
 //
-// REDbridge rebuilds an .app look's compiledData from its components on write (checked 2026-12-14). Unverified until
-// FVa4 (the game): ArchiveXL's patches on a car, the paint shop with a look it doesn't know, a part off (hidden: its
-// collision stays), how far out the far levels of detail show the game's dust.
+// REDbridge rebuilds an .app look's compiledData from its components on write (checked 2026-12-14). Seen in
+// the game 2026-12-15 (FVa4, on the Type-66): the patches, the look's .app, the record, the phone's list. Unverified: the
+// paint shop with a look it doesn't know, a part off that has collision, how far out the far levels show the game's dust.
 
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -136,9 +136,9 @@ const setValue = (values: Json[], key: string, type: string, gamePath: string) =
 /** A part's component, from the .app look: off parts hidden, the rest showing what the modder's look shows. */
 function fitComponent(c: Json, part: VehiclePart, appearance: string, notes: string[]): void {
   if (part.off) {
-    // A mesh that only draws goes; a part with collision is hidden (its collision stays: unverified in the game).
-    if (c.$type === "entMeshComponent") c.isEnabled = 0;
-    else c.chunkMask = "0";
+    // Hidden by its chunk mask, none of its submeshes drawn. Not by isEnabled: the game switched the Type-66's roof flag
+    // back on as the car spawned (FVa4's first run). A part with collision keeps it (unverified in the game).
+    c.chunkMask = "0";
     return;
   }
   if ("isEnabled" in c && Number(c.isEnabled) === 0) notes.push(`${part.name} is off in the game's look; left off.`);
@@ -545,8 +545,8 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
     fs.writeFileSync(recordFile, JSON.stringify(record, null, 2));
     const shared = await writeShared(req.project, req.call, work, [mod]);
     if (!n.record) notes.push(`${v.title} was opened from its .ent, not a record, so no record names the look: spawn the car by its .ent and the look ${look.name}.`);
-    else notes.push(`In the game it's ${n.record} ("${title}"), on the list of cars V can own; a car is V's once the game is told (FVa4).`);
-    notes.push("Needs ArchiveXL 1.14 or later and TweakXL. Not yet seen in the game (FVa4).");
+    else notes.push(`In the game it's ${n.record} ("${title}"), on the list of cars V can own. It's V's, and in the phone's list, once the game is told: VehicleSystem.EnablePlayerVehicle with that record (through REDnode, or a script of the mod's).`);
+    notes.push("Needs ArchiveXL 1.14 or later and TweakXL.");
     return {
       appearance: look.name,
       ...(n.record ? { record: n.record } : {}),
