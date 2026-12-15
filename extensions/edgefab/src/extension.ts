@@ -14,7 +14,7 @@ import {
   allRecipes, describeWeathering, libraryRecipes, markRecipe, readWeather, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
   findGameMeshes, openGameMesh, isGameItem, readGame,
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
-  changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, partPieces, unpaintLook, type VehiclePart,
+  changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
@@ -303,9 +303,11 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
         { label: `$(add) New Look from ${plainLook(shown)}...`, description: "the look shown now", from: shown.name },
         { label: "$(add) New Look from Another Look...", other: true },
       ];
+      // With no look of the modder's yet, straight to a new look from the one shown (EDGEweb's run of 2026-12-14 found
+      // "Start the new look from" asked first: the index pointed one past it).
       const pick = own.length
         ? await vscode.window.showQuickPick(items, { title: `${v.title}: which look to change?`, placeHolder: "The game's looks stay as they are: change one of yours, or make one from a look of the game's", ignoreFocusOut: true })
-        : items[1];
+        : items[0];
       if (!pick) return;
       if (pick.look) look = findLook(v, pick.look);
       else {
@@ -377,8 +379,20 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
         void vscode.window.showWarningMessage(`EDGEfab: no part of ${plainLook(look)} wears a layered paint to change.`);
         return;
       }
+      // A paint's twins (the doors' special_ext_01b beside the body's special_ext_01) change with it: one row for them.
+      const shownPaints = paints.filter((x, i) => !paints.slice(0, i).some((y) => paintStem(y.setup) === paintStem(x.setup)));
+      const twinsOf = (x: (typeof paints)[number]) => paints.filter((y) => y !== x && paintStem(y.setup) === paintStem(x.setup));
       const p = await vscode.window.showQuickPick(
-        paints.map((x, i) => ({ label: `${i === 0 ? "$(star) " : ""}${path.basename(x.setup, ".mlsetup").replace(/_/g, " ")}`, description: `${x.changed ? "changed, " : ""}${x.parts.length} part${x.parts.length === 1 ? "" : "s"}`, detail: x.parts.join(", "), x })),
+        shownPaints.map((x, i) => {
+          const twins = twinsOf(x);
+          const parts = [...new Set([...x.parts, ...twins.flatMap((t) => t.parts)])];
+          return {
+            label: `${i === 0 ? "$(star) " : ""}${path.basename(x.setup, ".mlsetup").replace(/_/g, " ")}`,
+            description: `${x.changed ? "changed, " : ""}${parts.length} part${parts.length === 1 ? "" : "s"}${twins.length ? `, with ${twins.map((t) => path.basename(t.setup, ".mlsetup").replace(/_/g, " ")).join(", ")}` : ""}`,
+            detail: parts.join(", "),
+            x,
+          };
+        }),
         { title: "Which paint? The parts that wear it change together", placeHolder: "The first is the body's", matchOnDetail: true, ignoreFocusOut: true },
       );
       if (!p) return;

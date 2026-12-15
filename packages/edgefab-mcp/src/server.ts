@@ -798,6 +798,7 @@ server.registerTool(
       width: z.number().optional().describe("For 'decal': metres across."),
       turn: z.number().optional().describe("For 'decal': degrees, anticlockwise as you look at it."),
       layer: z.number().int().min(0).optional().describe("For 'paint': the layer; default the main color."),
+      alone: z.boolean().optional().describe("For 'paint': true changes only the paint named; by default its twins change with it (the doors' special_ext_01b with the body's special_ext_01), so the car stays one color."),
       color: z.string().optional().describe("For 'paint'."),
       surface: z.string().optional().describe("For 'paint'."),
       roughness: z.string().optional().describe("For 'paint'."),
@@ -868,7 +869,7 @@ server.registerTool(
       if (a.action === "paint") {
         const words = Object.fromEntries(Object.entries({ color: a.color, surface: a.surface, roughness: a.roughness, metal: a.metal }).filter(([, x]) => x !== undefined));
         if (!Object.keys(words).length) throw new Error("Pass what to change: color, surface, roughness or metal.");
-        const r = await paintLook({ folder, look: lookName!, paint: a.paint, layer: a.layer, words, call, log });
+        const r = await paintLook({ folder, look: lookName!, paint: a.paint, layer: a.layer, alone: a.alone, words, call, log });
         return drawn(r.look, { ...r });
       }
       need(a.what, "what: appearance, part, pieces, like or reset");

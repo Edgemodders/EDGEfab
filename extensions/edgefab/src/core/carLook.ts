@@ -452,6 +452,8 @@ export interface PaintRequest {
   paint?: string;
   /** Which layer; default the biggest that shows (the main color). */
   layer?: number;
+  /** True: only the paint named changes, not its twins (the doors' special_ext_01b beside the body's special_ext_01). */
+  alone?: boolean;
   /** What to change, as EDGEmat's mat_edit takes it: a color in words or #rrggbb, a surface in words, ... */
   words: LayerWords;
   call: BridgeCall;
@@ -475,12 +477,10 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   const paints = await lookPaints(req.call, req.folder, look.name, req.log);
   if (!paints.length) throw new VehicleError(`No part of ${plainLook(look)} wears a layered paint to change.`);
   let paint = paints[0];
-  let named = false;
   if (req.paint) {
     const w = req.paint.toLowerCase().trim();
     const part = findPart(look, req.paint);
     const bySetup = paints.find((p) => p.setup.toLowerCase() === w || path.basename(p.setup, ".mlsetup").toLowerCase() === w.replace(/\.mlsetup$/, ""));
-    named = !!bySetup;
     paint =
       bySetup ??
       (part ? paints.find((p) => p.parts.includes(part.name)) : undefined) ??
@@ -498,8 +498,9 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   const notes = [...first];
   const parts = new Set(paint.parts);
   // The same paint's other setups, such as the doors' special_ext_01b beside the body's special_ext_01, change with
-  // it, on their layer of the same surface, so the car stays one color. A setup named on its own changes alone.
-  if (!named) {
+  // it, on their layer of the same surface, so the car stays one color, however the paint was named (EDGEweb's run of
+  // 2026-12-14: Change Look's menu names the setup, and the doors stayed red). Only `alone` changes one setup alone.
+  if (!req.alone) {
     const surface = paint.layers.find((l) => l.index === layer)?.surface;
     for (const twin of paints.filter((p) => p !== paint && stemOf(p.setup) === stemOf(paint.setup))) {
       const same = twin.layers.find((l) => l.index === layer && l.surface === surface) ?? twin.layers.find((l) => l.surface === surface);
@@ -518,6 +519,7 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
 
 /** A setup's name without a trailing variant letter: special_ext_01b and special_ext_01 are one paint. */
 const stemOf = (setup: string) => path.basename(setup, ".mlsetup").toLowerCase().replace(/(\d)[a-z]$/, "$1");
+export { stemOf as paintStem };
 
 /** One layer of one setup changed by words, kept in the look (look is changed in place; the caller writes it). */
 async function paintOne(req: PaintRequest, look: VehicleLook, paint: LookPaint, layer: number, lib: Library, bridge: ReturnType<typeof bridgeOver>): Promise<string[]> {

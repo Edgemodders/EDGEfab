@@ -89,7 +89,8 @@ try {
   const before = (await core.showLook(folder, "night rider", { call, log })).view;
   const same = await body(before);
   check("before any change the new look draws as the Jen Rowley", Math.abs(same.color.r - game.color.r) < 3 && Math.abs(same.color.b - game.color.b) < 3, rgb(same.color));
-  const painted = await core.paintLook({ folder, look: "night rider", words: { color: "blue" }, call, log });
+  // The paint named by its setup, as Change Look's menu names it (EDGEweb's run of 2026-12-14: the doors stayed red).
+  const painted = await core.paintLook({ folder, look: "night rider", paint: paints[0].setup, words: { color: "blue" }, call, log });
   console.log(`     painted: ${painted.changed.join("; ")}${painted.notes.length ? ` (${painted.notes.join(" ")})` : ""}`);
   v = core.readVehicleItem(folder);
   const edit = core.findLook(v, "night rider").paints?.[0];

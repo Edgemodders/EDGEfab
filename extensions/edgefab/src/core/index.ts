@@ -49,7 +49,7 @@ export {
   type FoundVehicle, type OpenVehicleRequest, type OpenVehicleResult, type PaintEdit, type Place, type ShowOptions, type ShowResult, type VehicleAsset, type VehicleGroup, type VehicleLook, type VehiclePart, type VehicleRecord,
 } from "./vehicle";
 export {
-  changeLook, deleteLook, findPart, hangingOn, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, partPieces, pieceKind, unpaintLook,
+  changeLook, deleteLook, findPart, hangingOn, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, pieceKind, unpaintLook,
   type CarPieces, type ChangeResult, type LookChange, type LookPaint, type NewLookRequest, type PaintRequest, type PaintResult, type PartPieces,
 } from "./carLook";
 export {

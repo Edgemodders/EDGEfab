@@ -98,7 +98,7 @@ const mainSetup = (g: PaintGroup) => [...g.setups].sort((a, b) => b.parts.size -
 /** A paint group in plain words: its main setup's name and some of its parts. */
 const plainPaint = (g: { setups: { setup: string }[] | string[]; parts: Set<string> | string[] }, main: string) => {
   const parts = [...g.parts];
-  return `${path.basename(main, ".mlsetup")} (${parts.slice(0, 4).join(", ")}${parts.length > 4 ? ", ..." : ""})`;
+  return `${path.basename(main, ".mlsetup").replace(/_/g, " ")} (${parts.slice(0, 4).join(", ")}${parts.length > 4 ? ", ..." : ""})`;
 };
 
 /** Each setup of a group as the game has it. */
