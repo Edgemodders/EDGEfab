@@ -19,6 +19,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
+| [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | not run | **Not run** (6 steps): built and in EDGEdeck's library; waits for the owner's yes to deploy, then the game |
 | [FVa3: A car look into a project](#fva3-a-car-look-into-a-project) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk and project, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner; the game is FVa4 | FVa | 2026-12-14 | Part A **pass** (31 checks: the look's own `.app` with its parts as the look shows them and the decal bound to its door, compiledData rebuilt; the `.mlsetup`; the `.mlmask`, every layer at 1024², the dust as baked; 11 patch meshes on new materials; the decal's mesh in its door's space; the `.ent` patch, `.xl`, YAML and texts; a second look joins, again replaces, out leaves nothing; `fab_vehicle_look` `project` and `unproject` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 6 as expected, REDcode's Pack put the `.xl` beside the archive; step 3's Look is the owner's, EF11) |
 | [FVa2: Decals on a car](#fva2-decals-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (23 checks: the car's own left and right, the top for the hood, the body's opening naming the door there, a tire named in front, drawn in the look only, a part off hides its decal, a look from it, off by id and all, Start Over; `fab_vehicle_look` `decal` and `undecal` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 7 as expected; step 3's Look is the owner's, EF11) |
 | [FVa2: Weathering on a car](#fva2-weathering-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, EDGEmat's core from npm, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (32 checks: the body paint's room, two dust layers; Rusty edges and Dust on top baked over every panel on its mask set, 1024², the body's and doors' setups changed, drawn weathered with the Jen Rowley clean; a recipe cut to the room; Paint after keeps the main color; a look from it, off, Paint Back, Start Over; `fab_vehicle_look` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 7 as expected; step 3's Look is the owner's, EF11) |
@@ -105,6 +106,33 @@ Asked by REDcode for the owner (EDGEfab #13, 2026-12-11), as REDcode built it (i
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1 | 2026-12-11 | `dist/edgefab-0.2.1-689132d.vsix`, REDcode `f102b6a`, scratch data (EDGEweb by script) | **All 4 as expected:** Desk → `wiki/edgefab/desk.html` ("The Desk"), Project → `edgefab/add-to-project.html`, Library → `edgefab/library.html#the-library-view`, the Pictures tab ("Open This in the Wiki") → `edgefab/pictures.html#the-pictures-tab`, EDGEfab: Open the Wiki → `edgefab/index.html`; no view-button commands in the palette. **Pass** |
+
+## FVa4: A car look in the game
+
+FVa4 started 2026-12-15 (the owner: "start FVa4"; plan.md, "FVa in stages"). The first time EDGEfab's way of writing a car look (FVa3) meets the game: ArchiveXL's patches on a car's meshes and `.ent`, the look's own `.app`, the TweakXL record.
+- **The test project** `Projects\EDGEfab_CarLook` (its own Desk in `desk\`, never the modder's): the Type-66 Jen Rowley with a look **Night Rider**, made by script: the body and doors dark blue, Rusty edges and Dust on top over the paint, militech 01 on the front left door, the roof's flag sticker off. Added with Add to Project (41 files: 11 patch meshes, the `.ent` patch, the look's `.app`, 4 `.mlsetup`, the `.mlmask`, the decal's mesh), then packed into `tests\edgefab_carlook\` laid out as the game's folders: `archive\pc\mod\edgefab_carlook.archive` (20 files, 1.5 MB, all at EDGEfab's own paths, none replacing a game file) with `edgefab_carlook.edgefab.archive.xl` beside it, and `r6\tweaks\edgefab_carlook\edgefab_cars.yaml`.
+- **In EDGEdeck's library** as `edgefab-fva4-car-look-test` (on); deployed only with the owner's yes. The game's frameworks there (2026-12-15): ArchiveXL and TweakXL as 2.51 fork builds (`23e36c4`, `71187ec`), RED4ext 1.32.0, Codeware's 2.51 fork, redscript 0.5.32; the official ArchiveXL 1.28.13 is in the library, off.
+- **The car in the game:** `Vehicle.v_sport2_quadra_type66_player_edgefab_carlook_night_rider` ("Type-66 "Night Rider""), its look `quadra_type66__basic_night_rider`. REDnode spawns it from the record (`world_spawn`); the game's `VehicleSystem.EnablePlayerVehicle(record, true)` (REDnode `api_call`) makes it V's, to call from the phone.
+
+### In the game (the owner, with Claude driving REDnode)
+
+**Before:** the owner's yes to deploy `edgefab-fva4-car-look-test` with EDGEdeck. The game started after the deploy (TweakXL and ArchiveXL read their files at start), a save loaded with V outside on a street, REDnode's MCP server connected.
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | Claude spawns the record 6 m in front of V (`world_spawn`, `record: Vehicle.v_sport2_quadra_type66_player_edgefab_carlook_night_rider`) | A Type-66 appears. **Look:** is it dark blue, body and doors alike, rusty along the panels' edges, dusty on top, with the Militech logo on the driver's door and no flag on the roof? |
+| 2 | Walk round it; open the driver's door | The logo stays on the door as it opens; nothing floats in the air |
+| 3 | Claude spawns the game's own `Vehicle.v_sport2_quadra_type66_player` beside it | The Jen Rowley as the game has it: red, its flag on the roof, no logo |
+| 4 | Get in the Night Rider, drive 200 m, look back at the Jen Rowley and walk back | Both draw; far away the Night Rider may show the Jen Rowley's red stand-in (expected: its proxy mesh is the game look's), and blue again close up |
+| 5 | Claude makes it V's (`api_call` `VehicleSystem.EnablePlayerVehicle`, the record, true). Open the phone's vehicle list | "Type-66 "Night Rider"" listed. Call it: it arrives as the Night Rider |
+| 6 | Claude removes the spawned cars (`world_remove`) | Gone |
+
+**After:** EDGEdeck can turn the test off (`edgefab-fva4-car-look-test`) and deploy, with the owner's yes. A car called from the phone stays V's in that save.
+
+**Unverified, which this settles:** ArchiveXL's mesh patches with new material names on a car (the paint), its `.ent` patch (the look found by name), a look's own `.app` beside the car's, the TweakXL record and its name, the decal's mesh bound to the door, a part off (the flag: a mesh that only draws, disabled). Not in this test: the paint shop, a part off that has collision.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
 
 ## FVa3: A car look into a project
 
