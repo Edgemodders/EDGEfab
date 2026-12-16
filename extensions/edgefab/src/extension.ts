@@ -27,6 +27,7 @@ import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryVie
 import { askForKey, clearKey, getKey, hasKeyStore, initKeys, keyOrAsk, keysPlace, knowsWhy, noKeyWhy, setKey, showNoKeyWhy } from "./keys";
 import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks } from "./pictureTab";
 import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
+import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
 
 declare const __VERSION__: string;
@@ -1913,6 +1914,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const target = meshTargetOf(item);
       if (target) return openGameMeshInRedcode(target);
     }),
+    vscode.commands.registerCommand("edgefab.shadowBox", (item: unknown) => viewInShadowBox(item, log, packAndPlay)),
     vscode.commands.registerCommand("edgefab.copyMeshPath", async (item: unknown) => {
       const mesh = meshTargetOf(item)?.mesh;
       if (!mesh) return;

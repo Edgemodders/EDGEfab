@@ -30,6 +30,8 @@ nav:
     url: /library.html
   - title: Props proposal
     url: /props.html
+  - title: Shadow Box
+    url: /shadow-box.html
   - title: Tools together
     url: /tools-together.html
   - title: UE5 assets

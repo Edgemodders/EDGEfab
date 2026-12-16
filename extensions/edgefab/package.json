@@ -437,6 +437,11 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.shadowBox",
+        "title": "View in the Shadow Box",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.gameAssets.filter",
         "title": "Filter...",
         "category": "EDGEfab",
@@ -659,6 +664,16 @@
           "command": "edgefab.showMesh",
           "when": "viewItem =~ /^(projmesh|gamemesh)$/ && view =~ /^edgefab\\.(project|gameAssets)$/",
           "group": "0@1"
+        },
+        {
+          "command": "edgefab.shadowBox",
+          "when": "viewItem =~ /^(projmesh|gamemesh|projprop)/ && view =~ /^edgefab\\.(project|gameAssets)$/",
+          "group": "0@4"
+        },
+        {
+          "command": "edgefab.shadowBox",
+          "when": "view == edgefab.desk && viewItem =~ /^(vehicle$|desk.*\\.game)/",
+          "group": "1@3"
         },
         {
           "command": "edgefab.copyMeshPath",
@@ -942,6 +957,10 @@
         },
         {
           "command": "edgefab.copyMeshPath",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.shadowBox",
           "when": "false"
         },
         {

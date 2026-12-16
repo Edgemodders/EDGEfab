@@ -561,15 +561,15 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 
 | Stage | Builds | Checked by |
 |---|---|---|
-| **SB0 The checks** | A REDnode test app, one button per question: is the world still and silent while paused; does an object spawned, turned or swapped while paused show; does a spawned lamp light it; how dark is the shell by itself, at noon and at night; does it draw 40 m above V | One short sitting in the game. Decides whether the environment call is needed, and pause or not |
-| **SB1 The box** | A REDnode app of EDGEfab's, **Shadow Box**: the room, one lamp, an object by its record, `.ent` or mesh, spin, orbit and zoom, everything given back at the end | The Type-66 Night Rider turned under the lamp at noon and at night, the same picture |
-| **SB2 From EDGEfab** | **View in the Shadow Box** on the Desk's props, game props and cars, and in the Project view; MCP `fab_shadowbox` (show, turn, light, picture), so an assistant can look at what it made. The item packed by itself under EDGEfab's own paths, no project needed | A Desk prop and a car look from a button in VS Code |
+| **SB0 The checks** | A REDnode test app, one button per question: is the world still and silent while paused; does an object spawned, turned or swapped while paused show; does a spawned lamp light it; how dark is the shell by itself, at noon and at night; does it draw 40 m above V. **Built 2026-12-15, not run; taken into SB1's test 2026-12-16** | SB1's test asks them |
+| **SB1 The box** | One REDnode package for every tool, **Shadow Box** (`shadow-box`, the owner's word of 2026-12-16): the room, one lamp, objects by their record, `.ent` or mesh, spin, orbit and zoom, everything given back at the end; its service for packages, tools on the PC (a client file) and assistants: [the contract](shadow-box.html). **Built 2026-12-16**, part A passed (50 checks); not yet in the game | The Type-66 turned under the lamp at noon and at night, the same picture |
+| **SB2 From EDGEfab** | **View in the Shadow Box** on the Desk's props, game props and cars, and in the Project view; MCP `fab_shadowbox` (show, turn, light, picture), so an assistant can look at what it made. The item packed by itself under EDGEfab's own paths, no project needed. **Begun 2026-12-16** with what the game already has: Game Assets, the Project view once packed, game props and cars on the Desk. Left: a made prop, a weathered look and a car look of the modder's own, packed as a preview | A Desk prop and a car look from a button in VS Code |
 | **SB3 Live** | A change in EDGEfab (paint, weathering, a decal) packed and swapped into the box by itself; before and after | A rust setting changed in VS Code and seen in the box within seconds (FMe's test) |
 | **SB4 The studio** | The lamps by name, the backdrop, the pictures | The same prop in four lights |
 
-**For the other tools later:** the app offers its box as a service (REDnode `mod.services`), so EDGEmat can show a material, REDcode a mesh and EDGEquest a person in it. Asked of nobody yet.
+**For the other tools (the owner, 2026-12-16: "other tools need to trigger [it] in the game as well to show their assets"):** the box isn't EDGEfab's alone. It is one package with a service, `shadow-box`, that EDGEmat, REDcode, EDGEbuilder, EDGEdirector, EDGEfx or an assistant calls with an object and, when the object is new, the archive it is in: [The Shadow Box, for every EDGE tool](shadow-box.html). It lives in EDGEfab's repo (`packages/shadow-box`). The other tools are asked once it has been seen in the game.
 
-**In the order, proposed:** SB0 to SB2 next, before FW: FVa4's last steps, FW's clothes and FS's walls would all be judged in it. SB3 and SB4 after, as FMe.
+**In the order (the owner, 2026-12-16: "yes, build the Shadow Box next"):** SB1 and SB2 next, before FW: FW's clothes and FS's walls will both be judged in it. SB3 and SB4 after, as FMe.
 
 ### FM in the order
 

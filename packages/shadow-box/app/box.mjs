@@ -1,0 +1,562 @@
+// The Shadow Box (EDGEfab docs/plan.md, "The Shadow Box"; the contract for other tools in docs/shadow-box.md): a black
+// room straight above V, one lamp, objects on its floor and a camera of its own. This file holds the box and what it
+// changed in the game; service.mjs offers it to every package, tool and assistant; index.html is the mouse and a panel.
+//
+// V is never moved or hidden: only the view goes up there. What is changed (the view, time, the HUD) is written to
+// open.json first, so a start after a crash gives it back.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { api, archives, channel, game, pkg, service, ui, world } from 'rednode';
+
+const ARCHIVE = 'edge_shadowbox.archive';
+const ROOM = 'edge\\shadowbox\\room.ent';
+const LAMP = 'edge\\shadowbox\\lamp.ent';
+// A bare gameObject with no components, from the game's own files: it carries the camera.
+const EMPTY = 'base\\quest\\minor_quests\\mq061\\entities\\mq061_empty_entity.ent';
+const CAMERA = 'edge_shadowbox_camera';
+const PAUSE = 'EDGEShadowBox';
+const TAG = 'edge-shadow-box';
+/** The scene tier that hides the game's HUD, as its cutscenes do. */
+const HUD_HIDDEN = 4;
+
+/** The room inside: metres from its middle to a wall, and its height. */
+export const Room = { half: 7, height: 7 };
+const Reach = 6.7; // the camera and the lamp stay this side of the walls
+const Lift = 0.02; // objects stand this far over the floor, so the two don't flicker
+const Fov = 40;
+export const MostObjects = 12;
+
+const rad = (d) => (d * Math.PI) / 180;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const recordFile = path.join(pkg.dataDir, 'open.json');
+
+// ---- the box's state ---------------------------------------------------------------------------------------------------
+
+const box = {
+  open: false,
+  /** Who asked last, such as "EDGEfab", and the title they gave. */
+  by: '',
+  title: '',
+  /** The middle of the room's floor, in the world. */
+  centre: null,
+  /** Turned by the mouse: every object round the middle of the floor. */
+  yaw: 0,
+  view: { around: 30, above: 12, distance: 3, height: 0.5, right: 0 },
+  light: { around: 65, above: 45, distance: 5.5, brightness: 4000, color: '#ffffff' },
+  time: 'stopped',
+  note: '',
+};
+/** key -> { key, title, by, what, at, yaw, size, id } */
+const objects = new Map();
+let room = null;
+let lamp = null; // { id, ref }
+let camera = null; // { id, ref }
+let home = null; // the view a double click goes back to
+let interactive = false; // the player has had the mouse in the box since it opened
+
+/** The box in plain values, for callers and the page. */
+export function state() {
+  return {
+    open: box.open,
+    by: box.by,
+    title: box.title,
+    objects: [...objects.values()].map((o) => ({ key: o.key, title: o.title, by: o.by, ...o.what, at: o.at, yaw: o.yaw, entityId: o.id?.hash ?? '' })),
+    yaw: Math.round(box.yaw * 10) / 10,
+    view: { ...box.view },
+    light: { ...box.light },
+    time: box.time,
+    note: box.note,
+  };
+}
+
+/** Where things go in the box, for a package that spawns its own objects there. */
+export function stage() {
+  return {
+    open: box.open,
+    centre: box.centre ? { x: box.centre.x, y: box.centre.y, z: box.centre.z + Lift } : { x: 0, y: 0, z: 0 },
+    half: Room.half,
+    height: Room.height,
+    yaw: box.yaw,
+  };
+}
+
+function changed(event = 'changed') {
+  const s = state();
+  channel.post({ type: 'state', state: s });
+  service.emit(event, s);
+}
+
+// ---- what was changed in the game, kept so it can be given back --------------------------------------------------------
+
+function readRecord() {
+  try {
+    return JSON.parse(fs.readFileSync(recordFile, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+/** Notes a change; a value of undefined takes the note away. */
+function remember(change) {
+  fs.mkdirSync(pkg.dataDir, { recursive: true });
+  fs.writeFileSync(recordFile, JSON.stringify({ ...readRecord(), ...change }));
+}
+const forget = () => fs.rmSync(recordFile, { force: true });
+
+// ---- the game's side ---------------------------------------------------------------------------------------------------
+
+async function player() {
+  const v = await api.GetPlayer(game.instance);
+  if (!v) throw new Error('Load a save first: the Shadow Box stands above V.');
+  return v;
+}
+const timeSystem = () => api.GameInstance.GetTimeSystem(game.instance);
+
+/** Sets the scene tier (4 hides the game's HUD) and answers the one before. */
+async function sceneTier(value) {
+  const v = await player();
+  const defs = await api.GetAllBlackboardDefs();
+  const psm = await defs.$get('PlayerStateMachine');
+  const system = await api.GameInstance.GetBlackboardSystem(game.instance);
+  const board = await system.GetLocalInstanced(await v.GetEntityID(), psm);
+  if (!board) throw new Error("V's player-state blackboard is not there");
+  const id = await psm.$get('SceneTier');
+  const before = await board.GetInt(id);
+  await board.SetInt(id, value, true);
+  return before;
+}
+
+/** A rotation that looks from `at` to `to`: +Y forward, yaw about Z, then pitch about X. */
+function lookAt(at, to) {
+  const d = { x: to.x - at.x, y: to.y - at.y, z: to.z - at.z };
+  const yaw = Math.atan2(d.y, d.x) - Math.PI / 2;
+  const pitch = Math.atan2(d.z, Math.hypot(d.x, d.y));
+  const cz = Math.cos(yaw / 2), sz = Math.sin(yaw / 2), cx = Math.cos(pitch / 2), sx = Math.sin(pitch / 2);
+  return { i: cz * sx, j: sz * sx, k: sz * cx, r: cz * cx };
+}
+/** A point on a ball round `to`, kept inside the room, and the rotation that looks back at it. */
+function onBall({ around, above, distance }, to) {
+  const flat = Math.cos(rad(above)) * distance;
+  const at = {
+    x: clamp(to.x + Math.cos(rad(around)) * flat, box.centre.x - Reach, box.centre.x + Reach),
+    y: clamp(to.y + Math.sin(rad(around)) * flat, box.centre.y - Reach, box.centre.y + Reach),
+    z: clamp(to.z + Math.sin(rad(above)) * distance, box.centre.z + 0.05, box.centre.z + Room.height - 0.3),
+  };
+  return { at, orientation: lookAt(at, to) };
+}
+/** What the view turns round: the middle of the floor, at the view's height, moved sideways by a pan. */
+function target() {
+  const side = rad(box.view.around + 90);
+  return { x: box.centre.x + Math.cos(side) * box.view.right, y: box.centre.y + Math.sin(side) * box.view.right, z: box.centre.z + box.view.height };
+}
+/** Where an object stands now: its own place on the floor, turned with the box. */
+function poseOf(o) {
+  const t = rad(box.yaw);
+  const half = rad(box.yaw + o.yaw) / 2;
+  return {
+    at: {
+      x: box.centre.x + o.at.x * Math.cos(t) - o.at.y * Math.sin(t),
+      y: box.centre.y + o.at.x * Math.sin(t) + o.at.y * Math.cos(t),
+      z: box.centre.z + Lift + o.at.z,
+    },
+    orientation: { i: 0, j: 0, k: Math.sin(half), r: Math.cos(half) },
+  };
+}
+
+// The mouse moves faster than the game answers: only the newest place is sent, one round at a time.
+const dirty = new Set();
+let pumping = null;
+function move(...what) {
+  for (const w of what) dirty.add(w);
+  pumping ??= (async () => {
+    try {
+      while (dirty.size && box.open) {
+        const now = new Set(dirty);
+        dirty.clear();
+        const moves = [];
+        if (now.has('view') && camera) {
+          const p = onBall(box.view, target());
+          moves.push(world.move(camera.id, p.at, p.orientation));
+        }
+        if (now.has('light') && lamp) {
+          const p = onBall(box.light, { x: box.centre.x, y: box.centre.y, z: box.centre.z + box.view.height });
+          moves.push(world.move(lamp.id, p.at, p.orientation));
+        }
+        if (now.has('objects')) {
+          for (const o of objects.values()) {
+            if (!o.id) continue;
+            const p = poseOf(o);
+            moves.push(world.move(o.id, p.at, p.orientation));
+          }
+        }
+        for (const r of await Promise.allSettled(moves)) if (r.status === 'rejected') console.log(`Not moved: ${r.reason?.message}`);
+      }
+    } finally {
+      pumping = null;
+    }
+  })();
+  return pumping;
+}
+
+// ---- objects -----------------------------------------------------------------------------------------------------------
+
+const gamePath = (p) => p.trim().replace(/\//g, '\\');
+const num = (x, fallback) => (Number.isFinite(x) ? x : fallback);
+
+/** An object as a caller gives it, checked and filled in. Throws in plain words. */
+function readObject(o, by) {
+  if (!o || typeof o !== 'object') throw new Error('Give an object: { record }, { entity } or { mesh }.');
+  const kinds = ['record', 'entity', 'mesh'].filter((k) => typeof o[k] === 'string' && o[k].trim());
+  if (kinds.length !== 1) throw new Error('An object is one of: a TweakDB record (record), an .ent (entity) or a .mesh (mesh).');
+  const kind = kinds[0];
+  const value = kind === 'record' ? o.record.trim() : gamePath(o[kind]);
+  if (kind === 'entity' && !/\.ent$/i.test(value)) throw new Error(`${value} is not an .ent file.`);
+  if (kind === 'mesh' && !/\.mesh$/i.test(value)) throw new Error(`${value} is not a .mesh file.`);
+  const what = { [kind]: value, ...(o.appearance ? { appearance: String(o.appearance) } : {}) };
+  const guess = /^Vehicle\./.test(value) ? { height: 1.5, width: 4.8 } : /^Character\./.test(value) ? { height: 1.8, width: 0.8 } : { height: 1, width: 1 };
+  const title = String(o.title ?? (kind === 'record' ? value : path.win32.basename(value).replace(/\.\w+$/, '')));
+  return {
+    // By its file alone, whoever shows it: another look of it, or the same from another tool, takes its place and
+    // keeps the view. Two of one file get a number (keysApart).
+    key: String(o.key ?? value),
+    named: o.key !== undefined,
+    title,
+    by,
+    what,
+    at: { x: num(o.at?.x, 0), y: num(o.at?.y, 0), z: num(o.at?.z, 0) },
+    yaw: num(o.yaw, 0),
+    size: { height: clamp(num(o.size?.height, guess.height), 0.01, Room.height), width: clamp(num(o.size?.width, guess.width), 0.01, Room.half * 2) },
+    id: null,
+  };
+}
+
+/** Objects of one file with no key of their own, told apart: in one call, and beside what is there when `keep`. */
+function keysApart(wanted, keep) {
+  const taken = new Set(keep ? objects.keys() : []);
+  for (const o of wanted) {
+    if (!o.named) for (let n = 2, base = o.key; taken.has(o.key); n++) o.key = `${base}#${n}`;
+    taken.add(o.key);
+  }
+  return wanted;
+}
+
+const spawnOf = ({ record, entity, mesh, appearance }) =>
+  mesh ? { mesh, ...(appearance ? { meshAppearance: appearance } : {}) } : { ...(record ? { record } : { template: entity }), ...(appearance ? { appearance } : {}) };
+
+async function put(o) {
+  const old = objects.get(o.key);
+  if (!old && objects.size >= MostObjects) throw new Error(`The Shadow Box holds ${MostObjects} objects at most.`);
+  const p = poseOf(o);
+  let id;
+  try {
+    id = (await world.spawn({ ...spawnOf(o.what), position: p.at, orientation: p.orientation, ground: false, alwaysSpawned: true, tags: [TAG] })).id;
+  } catch (err) {
+    throw new Error(`${o.title} did not come into the box: ${err.message}. Is its file in the game?`);
+  }
+  // The new one is in before the old one goes, so a changed object never leaves the box empty.
+  if (old?.id) await world.remove(old.id).catch(() => false);
+  objects.set(o.key, { ...o, id });
+}
+async function take(key) {
+  const o = objects.get(key);
+  if (!o) return false;
+  objects.delete(key);
+  if (o.id) await world.remove(o.id).catch(() => false);
+  return true;
+}
+
+/** Steps back far enough to see every object whole. */
+function frame() {
+  let height = 0.2, reach = 0.2;
+  for (const o of objects.values()) {
+    height = Math.max(height, o.at.z + o.size.height);
+    reach = Math.max(reach, Math.hypot(o.at.x, o.at.y) + o.size.width / 2);
+  }
+  const radius = Math.hypot(height / 2, reach);
+  box.view = { around: 30, above: 12, distance: clamp((radius / Math.tan(rad(Fov / 2))) * 1.1, 0.3, Reach), height: height / 2, right: 0 };
+  box.light.distance = clamp(radius * 2.5, 2.2, 6);
+  home = { ...box.view };
+}
+
+// ---- opening and closing -----------------------------------------------------------------------------------------------
+
+let mounted = false;
+/** The room's archive, carried in this package's folder, swapped into the game the first time the box opens. */
+async function mount() {
+  if (mounted) return '';
+  const file = path.join(pkg.dir, ARCHIVE);
+  if (!fs.existsSync(file)) return `${ARCHIVE} is missing from the Shadow Box's folder: install it again.`;
+  try {
+    const r = await archives.reload([file], { refresh: false });
+    if (r.failed?.length) return `Its room did not load: ${r.failed[0].why}`;
+    mounted = true;
+    return '';
+  } catch (err) {
+    return `${err.message.replace(/^rednode:\s*/, '')}. Allow Archives for the Shadow Box in REDnode's Mod Manager.`;
+  }
+}
+
+async function open() {
+  if (box.open) return;
+  const s = await game.state();
+  if (!s.world) throw new Error('Load a save first: the Shadow Box stands above V.');
+  if (s.menu) throw new Error("Close the game's menu first, then open the Shadow Box.");
+  const p = await (await player()).GetWorldPosition();
+  const why = await mount();
+  box.centre = { x: p.X, y: p.Y, z: p.Z + 40 };
+  box.yaw = 0;
+  box.note = '';
+  interactive = false;
+  const at = { ground: false, alwaysSpawned: true, tags: [TAG] };
+  try {
+    try {
+      room = (await world.spawn({ template: ROOM, position: box.centre, ...at })).id;
+    } catch (err) {
+      throw new Error(why || `The Shadow Box's room did not come: ${err.message}`);
+    }
+    box.open = true;
+    const l = onBall(box.light, { x: box.centre.x, y: box.centre.y, z: box.centre.z + box.view.height });
+    const lampIn = await world.spawn({ template: LAMP, position: l.at, orientation: l.orientation, ...at });
+    const lampEntity = lampIn.entity ?? (await world.entity(lampIn.id));
+    lamp = { id: lampIn.id, ref: lampEntity ? await lampEntity.FindComponentByName('lamp') : null };
+    await lampLook();
+    const c = onBall(box.view, target());
+    const component = await api.$new('gameCameraComponent', { name: CAMERA });
+    const camIn = await world.spawn({ template: EMPTY, position: c.at, orientation: c.orientation, components: [component], ...at });
+    const camEntity = camIn.entity ?? (await world.entity(camIn.id));
+    camera = { id: camIn.id, ref: (camEntity ? await camEntity.FindComponentByName(CAMERA) : null) ?? component };
+    remember({ camera: true });
+    await camera.ref.SetFOV(Fov).catch(() => undefined);
+    await camera.ref.Activate(0, false);
+    await sceneTier(HUD_HIDDEN)
+      // Tier 0 is what a save reads while it is still loading; play is tier 1.
+      .then((was) => remember({ tier: was === HUD_HIDDEN || was === 0 ? 1 : was }))
+      .catch((err) => console.log(`The HUD stays: ${err.message}`));
+    await ui.solo(true).catch(() => undefined); // until the player allows it, other windows stay
+  } catch (err) {
+    box.open = true; // so giveBack takes out what came
+    await giveBack();
+    throw err;
+  }
+}
+
+/** V's view, time and the HUD as they were, and everything the box spawned gone. */
+async function giveBack() {
+  const was = readRecord();
+  const tries = async (what, p) => {
+    try {
+      await p();
+    } catch (err) {
+      console.log(`${what} was not given back: ${err.message}`);
+    }
+  };
+  if (camera || was.camera) {
+    await tries("V's view", async () => {
+      if (camera) await camera.ref.Deactivate(0, false).catch(() => undefined);
+      await (await (await player()).GetFPPCameraComponent()).Activate(0, false);
+    });
+  }
+  if (was.paused) await tries('Time', async () => (await timeSystem()).SetPausedState(false, PAUSE));
+  if (was.tier !== undefined) await tries('The HUD', () => sceneTier(was.tier));
+  for (const s of world.spawned()) await world.remove(s.id).catch(() => false);
+  await ui.solo(false).catch(() => undefined);
+  objects.clear();
+  dirty.clear();
+  room = lamp = camera = home = box.centre = null;
+  box.open = false;
+  box.title = '';
+  forget();
+}
+
+async function stopTime(stopped) {
+  if (stopped) remember({ paused: true });
+  await (await timeSystem()).SetPausedState(stopped, PAUSE);
+  if (!stopped) remember({ paused: undefined });
+  box.time = stopped ? 'stopped' : 'running';
+}
+
+async function lampLook() {
+  if (!lamp?.ref) throw new Error("The Shadow Box's lamp has no light in it.");
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(box.light.color.slice(i, i + 2), 16));
+  await lamp.ref.SetIntensity(box.light.brightness, 0);
+  await lamp.ref.SetColor({ Red: r, Green: g, Blue: b, Alpha: 255 }, 0).catch((err) => console.log(`The lamp's color: ${err.message}`));
+}
+
+// ---- what callers and the page ask -------------------------------------------------------------------------------------
+
+// One change at a time: two tools may ask at once, and each waits for the game.
+let line = Promise.resolve();
+function inTurn(fn) {
+  const run = line.then(fn, fn);
+  line = run.catch(() => undefined);
+  return run;
+}
+
+/** Objects into the box, opening it first. `keep`: beside what is there; otherwise they replace it. */
+export function show(list, { by = 'A package', title = '', files = [], time, keep = false } = {}) {
+  return inTurn(async () => {
+    const given = (Array.isArray(list) ? list : [list]).filter((x) => x !== undefined && x !== null);
+    const wanted = keysApart(given.map((o) => readObject(o, by)), keep);
+    if (wanted.length > MostObjects) throw new Error(`The Shadow Box holds ${MostObjects} objects at most.`);
+    for (const f of files) if (typeof f !== 'string' || !path.isAbsolute(f) || !/\.(archive|xl|yaml)$/i.test(f)) throw new Error(`files takes full paths of .archive, .xl or .yaml files; ${f} is not one.`);
+    if (files.length) {
+      const r = await archives.reload(files, { refresh: false });
+      if (r.failed?.length) throw new Error(`${path.basename(r.failed[0].file)} did not load: ${r.failed[0].why}`);
+    }
+    const fresh = !box.open;
+    await open();
+    const before = new Set(objects.keys());
+    for (const o of wanted) await put(o);
+    if (!keep) for (const key of before) if (!wanted.some((o) => o.key === key)) await take(key);
+    box.by = by;
+    box.title = title || wanted.map((o) => o.title).join(', ');
+    // The same object changed keeps the view, so a before and an after can be compared.
+    if (fresh || !wanted.every((o) => before.has(o.key))) {
+      if (!keep) box.yaw = 0;
+      frame();
+    }
+    // Stopped last: something spawned into a stopped world may not draw itself.
+    const want = time ?? (fresh ? 'stopped' : box.time);
+    if (fresh || want !== box.time) await stopTime(want === 'stopped');
+    move('view', 'light', 'objects');
+    changed(fresh ? 'opened' : 'changed');
+    return state();
+  });
+}
+export const remove = (key) =>
+  inTurn(async () => {
+    if (!(await take(key))) throw new Error(`There is no "${key}" in the Shadow Box.`);
+    changed();
+    return state();
+  });
+
+const mustBeOpen = () => {
+  if (!box.open) throw new Error('The Shadow Box is closed: show something in it first.');
+};
+/** The objects turned, in degrees: `to` an angle, or `by` some more. */
+export function turn({ to, by } = {}) {
+  mustBeOpen();
+  box.yaw = (((num(to, box.yaw + num(by, 0)) % 360) + 360) % 360);
+  move('objects');
+  changed();
+  return state();
+}
+export function look(v = {}) {
+  mustBeOpen();
+  if (v.reset && home) box.view = { ...home };
+  const now = box.view;
+  box.view = {
+    around: (((num(v.around, now.around) % 360) + 360) % 360),
+    above: clamp(num(v.above, now.above), -60, 85),
+    distance: clamp(num(v.distance, now.distance), 0.05, Reach * 1.4),
+    height: clamp(num(v.height, now.height), 0, Room.height - 0.5),
+    right: clamp(num(v.right, now.right), -5, 5),
+  };
+  move('view');
+  changed();
+  return state();
+}
+export async function light(v = {}) {
+  mustBeOpen();
+  if (v.color !== undefined && !/^#[0-9a-f]{6}$/i.test(v.color)) throw new Error('A lamp color is #rrggbb, such as #ffd9a0.');
+  const now = box.light;
+  box.light = {
+    around: (((num(v.around, now.around) % 360) + 360) % 360),
+    above: clamp(num(v.above, now.above), 0, 88),
+    distance: clamp(num(v.distance, now.distance), 0.5, 8),
+    brightness: clamp(num(v.brightness, now.brightness), 0, 100000),
+    color: (v.color ?? now.color).toLowerCase(),
+  };
+  if (v.brightness !== undefined || v.color !== undefined) await lampLook();
+  move('light');
+  changed();
+  return state();
+}
+export const time = (how) =>
+  inTurn(async () => {
+    mustBeOpen();
+    await stopTime(how !== 'running');
+    changed();
+    return state();
+  });
+export const close = (why = '') =>
+  inTurn(async () => {
+    if (box.open) {
+      await giveBack();
+      box.note = why;
+      changed('closed');
+    }
+    return state();
+  });
+
+// ---- the page, and the game's own changes ------------------------------------------------------------------------------
+
+const say = (err) => {
+  box.note = err.message;
+  console.log(err.message);
+  changed();
+};
+channel.on((m) => {
+  Promise.resolve()
+    .then(() => {
+      switch (m?.type) {
+        case 'hello':
+          return changed();
+        case 'drag': {
+          if (!box.open) return;
+          const { x = 0, y = 0 } = m;
+          if (m.what === 'turn') turn({ by: x * 0.4 });
+          else if (m.what === 'view') look({ around: box.view.around - x * 0.3, above: box.view.above + y * 0.3 });
+          else if (m.what === 'pan') look({ right: box.view.right + x * box.view.distance * 0.0007, height: box.view.height + y * box.view.distance * 0.0007 });
+          else if (m.what === 'lamp') return light({ around: box.light.around + x * 0.4, above: box.light.above - y * 0.3 });
+          return;
+        }
+        case 'zoom':
+          return box.open && look({ distance: box.view.distance * 1.12 ** clamp(num(m.steps, 0), -8, 8) });
+        case 'reset':
+          if (!box.open) return;
+          box.yaw = 0;
+          move('objects');
+          return look({ reset: true });
+        case 'light':
+          return light(m.light);
+        case 'time':
+          return time(m.time);
+        case 'show':
+          return show(m.object, { by: 'You' });
+        case 'remove':
+          return remove(m.key);
+        case 'close':
+          return close();
+      }
+    })
+    .catch(say);
+});
+
+// A spawn REDnode made again after an archive swap (a tool's changed file) has a new id.
+world.onRespawn((before, after) => {
+  for (const o of objects.values()) if (o.id?.hash === before.hash) o.id = after;
+  move('objects');
+});
+
+let was = {};
+game.onState((s) => {
+  const before = was;
+  was = s;
+  if (box.open && !s.world) {
+    // A load took the world, and everything in it, away. What is left to give back waits for the new one.
+    objects.clear();
+    room = lamp = camera = box.centre = null;
+    box.open = false;
+    box.note = 'A save was loaded, so the box closed.';
+    changed('closed');
+    return;
+  }
+  // Left over from a crash, a hot reload or a load: given back once V is in the world.
+  if (!box.open && s.world && !before.world && Object.keys(readRecord()).length) void inTurn(giveBack).catch(say);
+  if (!box.open) return;
+  if (s.overlay === 'interactive') interactive = true;
+  // Esc, F10 or a click outside: the player is done with the box. One opened from the desktop stays until then.
+  else if (interactive) void close();
+  if (s.menu && !before.menu) void close("The game's menu was opened, so the box closed.");
+});

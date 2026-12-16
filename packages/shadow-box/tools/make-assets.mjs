@@ -1,12 +1,14 @@
 // The Shadow Box's own game files (docs/plan.md, "The Shadow Box"), made from nothing of the game's but a template
 // mesh to import over, read through REDbridge when this runs:
 //
-//   edgefab\shadowbox\room.mesh   a black shell, 14 x 14 m and 7 m tall inside, its origin at the middle of its floor:
-//                                 walls inside and out, so the sun's shadows see it from outside
-//   edgefab\shadowbox\room.ent    the shell, with a solid floor (a car falls without one)
-//   edgefab\shadowbox\lamp.ent    one spot lamp, shining along its +Y, with shadows
+//   edge\shadowbox\room.mesh   a black shell, 14 x 14 m and 7 m tall inside, its origin at the middle of its floor:
+//                              walls inside and out, so the sun's shadows see it from outside
+//   edge\shadowbox\room.ent    the shell, with a solid floor (a car falls without one)
+//   edge\shadowbox\lamp.ent    one spot lamp, shining along its +Y, with shadows
 //
-// and packs them, laid out as the game's folders, for EDGEdeck. Nothing made here is committed.
+// and packs them as edge_shadowbox.archive into a copy of the app's folder, which mounts it itself the first time the
+// box opens: the whole mod is that one folder. Laid out as the game's folders, for EDGEdeck. Nothing made here is
+// committed.
 // Usage (after npm run build in extensions/edgefab): node tools/make-assets.mjs <out folder>
 import { createRequire } from "node:module";
 import * as fs from "node:fs";
@@ -22,7 +24,7 @@ const { Document, NodeIO } = require("@gltf-transform/core");
 const out = path.resolve(process.argv[2] ?? path.join(here, "../dist"));
 const archive = path.join(out, "source", "archive");
 const raw = path.join(out, "source", "raw");
-const Folder = "edgefab\\shadowbox";
+const Folder = "edge\\shadowbox";
 const inArchive = (gp) => path.join(archive, ...gp.split("\\"));
 const inRaw = (gp) => path.join(raw, ...gp.split("\\"));
 
@@ -148,13 +150,11 @@ try {
   const lc = l.compiledData?.Data?.Chunks?.find((c) => /Light/.test(c.$type));
   console.log(`lamp.ent   ${l.components.map((c) => `${v(c.name)} (${c.$type})`).join(", ")}; compiled: ${lc?.type} ${lc?.intensity} lm, shadows ${lc?.enableLocalShadows}, on ${lc?.turnOnByDefault}`);
 
-  const modDir = path.join(out, "game", "archive", "pc", "mod");
-  fs.mkdirSync(modDir, { recursive: true });
-  const packed = await call("project.pack", { dir: archive, outDir: modDir, modName: "edgefab_shadowbox" });
-  console.log(`packed     ${packed.files} files, ${packed.bytes} bytes: ${packed.archive}`);
-  // The app beside it, where REDnode looks for apps.
-  const app = path.join(out, "game", "red4ext", "plugins", "REDnode", "apps", "edgefab-shadow-box");
+  // The app, where REDnode looks for apps, its archive in its own folder.
+  const app = path.join(out, "game", "red4ext", "plugins", "REDnode", "apps", "shadow-box");
   fs.cpSync(path.join(here, "../app"), app, { recursive: true });
+  const packed = await call("project.pack", { dir: archive, outDir: app, modName: "edge_shadowbox" });
+  console.log(`packed     ${packed.files} files, ${packed.bytes} bytes: ${packed.archive}`);
   console.log(`for EDGEdeck: ${path.join(out, "game")}`);
 } finally {
   bridge.client.stop?.();

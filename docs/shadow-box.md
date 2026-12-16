@@ -1,0 +1,99 @@
+---
+title: The Shadow Box
+---
+
+# The Shadow Box, for every EDGE tool
+
+**Status: built 2026-12-16, checked without the game (50 checks); not yet seen in the game.** The plan and why it exists: [the build plan](plan.html#the-shadow-box-the-owner-2026-12-15-what-fme-becomes). The test: [SB1](testing.html#sb1-the-shadow-box).
+
+The Shadow Box is a black room in the running game with one lamp, where an object stands by itself, drawn by the game, with the game's time stopped. The player turns it with the mouse and comes as close as 5 cm. V stays where V is.
+
+It is **one REDnode package, `shadow-box`, that any tool can use**. A tool names an object the game can spawn; the box does the rest (the room, the lamp, the camera, the mouse, the panel, and giving the game back).
+
+## Which way in
+
+| You are | Use | What it takes |
+|---|---|---|
+| A VS Code extension, or any program on the PC | `packages/shadow-box/client/shadowBox.ts`, one file copied unchanged from EDGEfab | Node, nothing else |
+| A REDnode package (EDGEbuilder, EDGEdirector, EDGEfx) | `service.connect('shadow-box')`, or `use('shadow-box')` by its role | `"requires": { "shadow-box": ">=0.1" }` if you can't do without it |
+| An assistant | REDnode's MCP server: `shadow_box__show` and the others | Nothing: the tools are listed while the box is installed |
+
+```ts
+// In a VS Code extension.
+import { showInShadowBox } from "./shadowBox";
+
+const r = await showInShadowBox("EDGEmat", { mesh: "base\\...\\crate.mesh", appearance: "blue", title: "Crate, blue" });
+if (!r.ok) vscode.window.showWarningMessage(`EDGEmat: ${r.say}`);
+```
+
+```js
+// In a REDnode package.
+import { service } from 'rednode';
+
+const box = await service.connect('shadow-box');
+await box.show([{ record: 'Character.Panam', title: 'Panam' }], { time: 'running' });
+box.$on('closed', () => console.log('the player is done'));
+```
+
+## An object
+
+Exactly one of `record`, `entity` and `mesh`; the rest is optional.
+
+| Field | Meaning |
+|---|---|
+| `record` | A TweakDB record, such as `Vehicle.v_sport2_quadra_type66_player` |
+| `entity` | An `.ent`'s game path |
+| `mesh` | A `.mesh`'s game path |
+| `appearance` | Its look |
+| `title` | Its name on the panel |
+| `key` | Its name for `remove` and for showing it again. Left out, its file is its key |
+| `at` | `{ x, y, z }`, metres from the middle of the floor |
+| `yaw` | Degrees |
+| `size` | `{ height, width }` in metres, when the tool knows it, so the view stands at the right distance |
+
+## What it can do
+
+| Function | Does |
+|---|---|
+| `show(objects, options)` | Shows them in place of what was there, opening the box if it is closed |
+| `add(objects, options)` | Puts them beside what is there, to compare. Give each an `at` |
+| `remove(key)` | Takes one out |
+| `turn({ to, by })`, `look({ around, above, distance, height, right, reset })`, `light({ around, above, distance, brightness, color })` | What the mouse does, for a tool or an assistant |
+| `time('stopped' \| 'running')` | Running lets an animation or an effect play |
+| `state()` | What is in it, who showed it, the view, the lamp, the time |
+| `close()` | Gives the game back |
+| `open(options)`, `stage()` | For a package that spawns its own objects, such as a person playing a clip: an empty box, and where the middle of its floor is. It takes its own objects out when `closed` comes |
+| Events `opened`, `changed`, `closed` | What `state()` answers, sent to every package that connected |
+
+**Options** of `show`, `add` and `open`: `title` (a line for the panel), `files` and `time`.
+
+## Something the game hasn't got yet
+
+The game can only spawn what is in an archive it has loaded. A tool that has just made or changed something packs it and gives the archive's full path in `files`: the box swaps it into the running game first, then shows the object. The archive stays installed in `archive\pc\mod`, so use one name per tool for previews (such as `edgemat_preview.archive`) and pack over it each time.
+
+Showing the same object again keeps the view where the player left it. That makes a before and an after comparable: change the paint, pack, `show` again, and only the paint differs.
+
+## Good manners
+
+- **Last one wins.** A tool's `show` replaces what another tool put there; the panel says whose it is. Use `add` to sit beside it.
+- **Ask when the modder asks.** Open the box from a button, not by itself.
+- **Say `r.say`.** The client's refusals are in plain words for the modder: the game isn't running, no save is loaded, the box isn't installed, the player said no.
+- **The first call from each tool on the PC waits for the player's Allow** in the game (REDnode's Editor request window, F10). It lasts until the game restarts.
+- **A call takes at most 30 seconds** from the PC. Pack first, then call.
+
+## What ends it
+
+Esc, F10, Close on the panel, the game's menu, a save loading, or any tool's `close()`. The view, the time and the HUD come back as they were. If the game or REDnode stops while it is open, the next start gives them back.
+
+## Changing it
+
+The package and the client live in EDGEfab (`packages/shadow-box`), and a need goes there as an issue labelled `request`. Functions and fields are only added; one that has to change gets a new name, so a tool built today keeps working.
+
+## Not settled
+
+| Question | State |
+|---|---|
+| Is the room dark by day, and is the exposure the same at noon and at night | The first game test says. If not, REDnode #71 (an environment of our own) is asked for |
+| Does everything spawned show while time is stopped | Same test. A person spawned into stopped time may stand in a bind pose: use `time: 'running'` |
+| How players get it | Today by hand, through EDGEdeck. It is one folder with its archive inside, so a tool could offer to install it, as REDcode does with its own package. The owner's to decide |
+| A picture from the box for a tool or a chat | Not yet: an assistant uses REDnode's `game_image` |

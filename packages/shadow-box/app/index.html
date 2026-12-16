@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shadow Box</title>
+<script src="rednode://ui/rednode-ui.js"></script>
+<!-- Closed, the page is empty and clear, so every click falls through it. Open, a 4% tint (over REDnode's click-through
+     threshold of 8) makes the whole view take the mouse. -->
+<style>
+  html, body { margin: 0; width: 100vw; height: 1080px; overflow: hidden; background: transparent; }
+  body.closed > * { display: none; }
+  #view { position: absolute; inset: 0; background: rgba(0, 0, 0, .04); cursor: grab; }
+  rn-window { position: absolute; right: 40px; top: 80px; width: 320px; }
+  #title { font: 600 15px var(--rn-sans, sans-serif); color: var(--rn-fg); overflow-wrap: anywhere; }
+  .dim { font: 12px var(--rn-mono, monospace); color: var(--rn-dim); }
+  #note { color: var(--rn-accent); }
+  #note:empty, #things:empty { display: none; }
+  #things { display: grid; gap: 4px; }
+  .thing { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 13px var(--rn-sans, sans-serif); color: var(--rn-fg); }
+  .thing span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+</style>
+</head>
+<body class="closed">
+  <div id="view"></div>
+  <rn-window title="Shadow Box" draggable closable>
+    <div id="title"></div>
+    <div id="by" class="dim"></div>
+    <div id="things"></div>
+    <rn-slider id="bright" label="Lamp" min="0" max="20000" step="250" value="4000" unit=" lm"></rn-slider>
+    <rn-toggle id="time" label="Let time run"></rn-toggle>
+    <div class="row">
+      <rn-button id="reset" variant="ghost">Reset View</rn-button>
+      <rn-button id="done">Close</rn-button>
+    </div>
+    <div class="dim">Drag: turn it. Right drag: look round it. Middle drag: move the view. Shift drag: move the lamp. Wheel: closer. Esc: leave.</div>
+    <rn-input id="what" label="Show something else" placeholder="A record, an .ent or a .mesh"></rn-input>
+    <div id="note" class="dim"></div>
+  </rn-window>
+<script type="module">
+  import { channel } from 'rednode';
+
+  const $ = (id) => document.getElementById(id);
+  const view = $('view');
+  let state = { open: false };
+
+  channel.on((m) => {
+    if (m?.type !== 'state') return;
+    state = m.state;
+    document.body.classList.toggle('closed', !state.open);
+    if (!state.open) return end();
+    $('title').textContent = state.title || 'Nothing in it yet';
+    $('by').textContent = state.by ? `from ${state.by}` : '';
+    $('note').textContent = state.note ?? '';
+    $('bright').value = state.light.brightness;
+    $('time').checked = state.time === 'running';
+    // One object is the title; more get a row each, to take one out.
+    $('things').replaceChildren(
+      ...(state.objects.length < 2 ? [] : state.objects).map((o) => {
+        const row = document.createElement('div');
+        row.className = 'thing';
+        const name = document.createElement('span');
+        name.textContent = o.title;
+        const out = document.createElement('rn-button');
+        out.setAttribute('variant', 'ghost');
+        out.textContent = 'Remove';
+        out.addEventListener('click', () => channel.post({ type: 'remove', key: o.key }));
+        row.append(name, out);
+        return row;
+      }),
+    );
+  });
+
+  // The mouse. Movements are added up and sent once a frame.
+  let drag = null;
+  let moved = { x: 0, y: 0 };
+  let sending = 0;
+  function send() {
+    sending = 0;
+    if (drag && (moved.x || moved.y)) channel.post({ type: 'drag', what: drag, ...moved });
+    moved = { x: 0, y: 0 };
+  }
+  function end() {
+    if (sending) cancelAnimationFrame(sending);
+    if (drag) send();
+    drag = null;
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+  view.addEventListener('contextmenu', (e) => e.preventDefault());
+  view.addEventListener('pointerdown', (e) => {
+    drag = e.shiftKey && e.button === 0 ? 'lamp' : ['turn', 'pan', 'view'][e.button] ?? null;
+    // Held in place, so a long drag doesn't run out of screen.
+    if (drag) view.requestPointerLock?.()?.catch?.(() => undefined);
+  });
+  addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    moved.x += e.movementX;
+    moved.y += e.movementY;
+    sending ||= requestAnimationFrame(send);
+  });
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+  view.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    channel.post({ type: 'zoom', steps: e.deltaY / 100 });
+  }, { passive: false });
+  view.addEventListener('dblclick', () => channel.post({ type: 'reset' }));
+
+  $('bright').addEventListener('change', (e) => channel.post({ type: 'light', light: { brightness: Number(e.detail?.value ?? $('bright').value) } }));
+  $('time').addEventListener('change', (e) => channel.post({ type: 'time', time: (e.detail?.checked ?? $('time').checked) ? 'running' : 'stopped' }));
+  $('reset').addEventListener('click', () => channel.post({ type: 'reset' }));
+  $('done').addEventListener('click', () => channel.post({ type: 'close' }));
+  document.querySelector('rn-window').addEventListener('close', (e) => {
+    // The page stays, always on call: closing its window closes the box.
+    e.preventDefault();
+    channel.post({ type: 'close' });
+  });
+  $('what').addEventListener('submit', (e) => {
+    const text = String(e.detail?.value ?? '').trim();
+    if (text) channel.post({ type: 'show', object: /\.mesh$/i.test(text) ? { mesh: text } : /\.ent$/i.test(text) ? { entity: text } : { record: text } });
+  });
+
+  channel.post({ type: 'hello' });
+</script>
+</body>
+</html>
