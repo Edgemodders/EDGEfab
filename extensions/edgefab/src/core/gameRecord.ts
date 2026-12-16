@@ -10,7 +10,8 @@ export interface GamePart {
   material: string;
   /** In plain words, unique in the item: "body", "glass", ... */
   name: string;
-  /** layered: on multilayered.mt with a setup and a mask; material: any other one material; decal: a mesh decal. */
+  /** layered: on multilayered.mt, itself or through a game .mi, with a setup and a mask; material: any other one
+   *  material; decal: a mesh decal. */
   kind: "layered" | "material" | "decal";
   /** The material it sits on: multilayered.mt, a .mt, or a game .mi. */
   base: string;

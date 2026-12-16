@@ -15,6 +15,7 @@ import { NodeIO, type Document, type Material } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { deskDir, slug } from "./config";
+import { ChunkInvisible } from "./decal";
 import { freeFolder, type AssetRecord } from "./make";
 import type { PreparedPart, PreparedSubmesh, PrepareResult } from "./prepare";
 import { quiet } from "./quiet";
@@ -43,15 +44,21 @@ function entriesOf(root: Json): { name: string; base: string; values: Record<str
   const external: Json[] = root.externalMaterials ?? [];
   return (root.materialEntries ?? []).map((e: Json) => {
     const isLocal = Number(e.isLocalInstance) === 1 || e.isLocalInstance === true;
-    const m = isLocal ? local[e.index] : undefined;
-    const base = isLocal ? (depot(m?.baseMaterial) ?? "") : (depot(external[e.index]) ?? "");
-    const values: Record<string, unknown> = {};
-    for (const v of (m?.values ?? []) as Json[]) {
-      const k = Object.keys(v).find((x) => x !== "$type");
-      if (k) values[k] = depot(v[k]) ?? v[k];
-    }
-    return { name: String(value(e.name)), base, values };
+    // Some meshes keep their materials in the older preload lists only (cargo_crate_a_destroyed), as EDGEmat reads them.
+    const m: Json | undefined = isLocal ? (local[e.index] ?? root.preloadLocalMaterialInstances?.[e.index]?.Data) : undefined;
+    const base = isLocal ? (depot(m?.baseMaterial) ?? "") : (depot(external[e.index]) ?? depot(root.preloadExternalMaterials?.[e.index]) ?? "");
+    return { name: String(value(e.name)), base, values: valuesOf(m) };
   });
+}
+
+/** The settings a material instance gives, by name; a file it names as its game path. */
+function valuesOf(m: Json | undefined): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const v of (m?.values ?? []) as Json[]) {
+    const k = Object.keys(v).find((x) => x !== "$type");
+    if (k) values[k] = depot(v[k]) ?? v[k];
+  }
+  return values;
 }
 
 const DecalBase = /decal/i;
@@ -168,18 +175,41 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
     const parts: GamePart[] = [];
     const names = new Set<string>();
     let decals = 0;
+    // An entry may sit on a game .mi, itself on another, down to the shader: the cargo crate's paint is ml_cargo_crates.mi
+    // over multilayered.mt (EDGEweb's run, 2026-12-15: read one step deep, it wasn't offered its own layers).
+    const chainOf = async (e: { base: string; values: Record<string, unknown> }) => {
+      const chain = [e.base];
+      let values = e.values;
+      for (let at = e.base; /\.mi$/i.test(at) && chain.length < 8; ) {
+        const own = projectArchive && path.join(projectArchive, ...at.split("\\"));
+        const r = (await (own && fs.existsSync(own) ? req.call("cr2w.fileToJson", { file: own }) : req.call("cr2w.toJson", { path: at })).catch(() => ({}))) as { json?: string | null };
+        if (!r.json) break;
+        const m = JSON.parse(r.json).Data.RootChunk as Json;
+        values = { ...valuesOf(m), ...values };
+        at = depot(m.baseMaterial) ?? "";
+        if (!at || chain.includes(at)) break;
+        chain.push(at);
+      }
+      return { chain, values };
+    };
     for (const e of entries) {
       if (!used.has(e.name.toLowerCase())) continue;
-      const layered = /multilayered\.mt$/i.test(e.base);
-      const kind: GamePart["kind"] = layered ? "layered" : DecalBase.test(e.base) ? "decal" : "material";
+      const { chain, values } = await chainOf(e);
+      // The game's "off": a submesh that wears it isn't drawn in this look, so it is no part to work on.
+      if (chain.some((c) => c.toLowerCase() === ChunkInvisible)) continue;
+      // The shader says what it is; when a .mi on the way couldn't be read, the entry's own base is all there is.
+      const shader = chain[chain.length - 1];
+      const layered = /multilayered\.mt$/i.test(shader);
+      const decal = DecalBase.test(/\.mt$/i.test(shader) ? path.win32.basename(shader) : e.base);
+      const kind: GamePart["kind"] = layered ? "layered" : decal ? "decal" : "material";
       if (kind === "decal") decals++;
       let plain = plainName(e.name, mesh, kind);
       for (let n = 2; names.has(plain); n++) plain = `${plainName(e.name, mesh, kind)}_${n}`;
       names.add(plain);
       const part: GamePart = { material: e.name, name: plain, kind, base: e.base };
       if (layered) {
-        part.setup = typeof e.values.MultilayerSetup === "string" ? e.values.MultilayerSetup : undefined;
-        part.mask = typeof e.values.MultilayerMask === "string" ? e.values.MultilayerMask : undefined;
+        part.setup = typeof values.MultilayerSetup === "string" ? values.MultilayerSetup : undefined;
+        part.mask = typeof values.MultilayerMask === "string" ? values.MultilayerMask : undefined;
       }
       parts.push(part);
     }

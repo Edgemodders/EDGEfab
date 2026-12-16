@@ -276,6 +276,31 @@ try {
     check("the Project view lists it", listed.some((p) => JSON.stringify(p).includes("rooftop_ac")), listed.map((p) => p.name ?? p.title).join(", "));
   }
 
+  // ---- a part on a game .mi over the layered shader (EDGEweb's run, 2026-12-15: the cargo crate wasn't offered its own layers)
+  if (isAc) {
+    for (const [file, layeredPart] of [["ep1\\vehicles\\common\\meshes\\cargo_crate_a.mesh", "crates"], ["base\\environment\\decoration\\containers\\cargo\\cargo_crate\\cargo_crate_a_destroyed.mesh", "crates_green_device"]]) {
+      const c = await core.openGameMesh({ mesh: file, call: bridge.call, version: "check" });
+      const stem = path.win32.basename(file, ".mesh");
+      console.log(`     ${stem}: ${c.game.parts.map((p) => `${p.name} (${p.kind}${p.layers ? `, ${p.layers} layers, ${p.masks?.length} masks` : ""})`).join("; ")}`);
+      const p = c.game.parts.find((x) => x.name === layeredPart);
+      check(`${stem}: its paint is layered, through the game's own .mi`, p?.kind === "layered" && p.layers > 1 && p.masks?.length === p.layers && /\.mi$/i.test(p.base), `${p?.kind}, ${p?.layers} layers, ${p?.masks?.length} masks, on ${path.win32.basename(p?.base ?? "")}`);
+      check(`${stem}: only what shows in its first look is a part, its decals apart`, c.prepared.parts.map((x) => x.name).join(",") === layeredPart, c.prepared.parts.map((x) => x.name).join(", "));
+      const w = await core.weatherPart({ item: c.folder, part: layeredPart, recipes: ["rusty-edges"], look: "rusty", version: "check" });
+      check(`${stem}: weathered on top of its own layers`, w.look.parts[p.material].own === p.layers, `own ${w.look.parts[p.material].own}`);
+      const bundle = opt("--edgemat");
+      if (!bundle) continue;
+      const edgemat = require(path.resolve(bundle));
+      const proj = path.join(data, `proj_${stem}`);
+      for (const d of ["archive", "raw"]) fs.mkdirSync(path.join(proj, "source", d), { recursive: true });
+      const folders = core.projectFolders(proj);
+      const ownCache = edgemat.defaultCacheDir?.();
+      const libDir = ownCache && fs.existsSync(path.join(ownCache, "library.json")) && edgemat.loadLibrary(ownCache) ? ownCache : path.join(data, "edgemat-cache");
+      const layerPart = core.layerPartFrom(edgemat, bridge.client, folders.archive, libDir);
+      const added = await core.addToProject({ item: c.folder, project: folders, call: bridge.call, layerPart });
+      check(`${stem}: its look goes into a project with its own layers kept`, added.looks[0]?.parts.includes(p.material) && !added.looks[0].skipped.length, JSON.stringify(added.looks[0]?.skipped));
+    }
+  }
+
   // ---- a mesh that isn't there ----------------------------------------------------------------------------
   let said = "";
   const onDesk = fs.readdirSync(core.deskDir()).length;

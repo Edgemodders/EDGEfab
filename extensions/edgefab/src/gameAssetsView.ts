@@ -4,7 +4,7 @@
 
 import * as vscode from "vscode";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
-import { filterMeshes, gameMeshes, MeshTree, type MeshNode } from "./core";
+import { filterMeshes, gameMeshes, keptGameMeshes, MeshTree, type MeshNode } from "./core";
 
 type Note = { kind: "note"; text: string };
 export type GameAssetNode = MeshNode | Note;
@@ -28,6 +28,8 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
 
   constructor(
     private readonly withBridge: WithBridge,
+    /** REDcode's REDbridge, when it has one. */
+    private readonly redcodeCall: () => Promise<BridgeCall | undefined>,
     private readonly log: (line: string) => void,
   ) {}
 
@@ -36,14 +38,39 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
     return vscode.Disposable.from(this.tree, this.changed);
   }
 
-  /** The game's meshes, read on the view's first look; a failed read is tried again at the next. */
+  /**
+   * The game's meshes: the kept list at once, with no REDbridge, checked against the game once REDcode's is up; read
+   * on the view's first look when there is none. A failed read is tried again at the next.
+   */
   private meshes(rebuild = false): Promise<string[]> {
     if (rebuild) this.reading = undefined;
-    this.reading ??= this.withBridge("EDGEfab: reading the game's meshes", (call, step) => gameMeshes(call, { rebuild, log: step })).catch((e) => {
+    if (!this.reading && !rebuild) {
+      const kept = keptGameMeshes();
+      if (kept) {
+        this.reading = Promise.resolve(kept);
+        void this.checkKept(kept);
+      }
+    }
+    this.reading ??= this.withBridge("EDGEfab: the game's meshes", (call, step) => gameMeshes(call, { rebuild, log: step })).catch((e) => {
       this.reading = undefined;
       throw e;
     });
     return this.reading;
+  }
+
+  /** Reads the list again when the game's files changed since it was kept, such as after a game update. */
+  private async checkKept(kept: string[]): Promise<void> {
+    try {
+      const call = await this.redcodeCall();
+      if (!call) return;
+      const now = await gameMeshes(call, { log: this.log });
+      if (now.length === kept.length && now.every((m, i) => m === kept[i])) return;
+      this.reading = Promise.resolve(now);
+      this.whole = undefined;
+      await this.setFilter(this.filtered?.pattern);
+    } catch (e) {
+      this.log(`Game Assets: the kept list couldn't be checked: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   async refresh(): Promise<void> {

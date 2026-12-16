@@ -758,7 +758,7 @@ async function openGameProp(view: DeskView, target?: MeshTarget): Promise<void> 
     view.refresh();
     const parts = opened.prepared.parts?.map((p) => p.name) ?? [];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab put ${opened.name} on the Desk, from the game: ${parts.length} part${parts.length === 1 ? "" : "s"} to weather (${parts.join(", ")}), ${opened.prepared.size.height.toFixed(2)} m tall. The game's file stays as it is.`,
+      `EDGEfab put ${opened.name} on the Desk, from ${file ? "your project's copy" : "the game"}: ${parts.length} part${parts.length === 1 ? "" : "s"} to weather (${parts.join(", ")}), ${opened.prepared.size.height.toFixed(2)} m tall. The game's file stays as it is.`,
       "Weather a Part...",
       "Open in 3D",
     );
@@ -1138,13 +1138,10 @@ async function openGameMeshInRedcode(from: MeshTarget, view?: string): Promise<v
   const why = await (async () => {
     const ext = vscode.extensions.getExtension<REDcodeApi>(RedcodeId);
     if (!ext) return "REDcode isn't installed";
-    if (!ext.isActive) await ext.activate();
-    // REDcode reads the game's files through its REDbridge, which it starts as it activates: up to 15 s for that.
-    const until = Date.now() + 15000;
-    while (!redcode()?.bridge() && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
+    // REDcode reads the game's files through its REDbridge.
+    if (!(await redcodeBridge())) return "REDcode's REDbridge isn't running";
     const api = redcode();
-    if (!api?.bridge()) return "REDcode's REDbridge isn't running";
-    if (typeof api.openFile !== "function") return "this REDcode can't open a mesh for another tool: update it";
+    if (typeof api?.openFile !== "function") return "this REDcode can't open a mesh for another tool: update it";
     await api.openFile(from.file && fs.existsSync(from.file) ? from.file : from.mesh!);
     return undefined;
   })().catch(message);
@@ -1400,9 +1397,32 @@ async function pickProject(): Promise<ProjectFolders | undefined> {
   return p;
 }
 
-/** Runs `run` with REDbridge's call function and a progress line: REDcode's REDbridge when REDcode runs, else one of our own for this run. */
+/** REDcode was waited for once this session and had no REDbridge: it isn't waited for again. */
+let redcodeHasNoBridge = false;
+
+/**
+ * REDcode's running REDbridge, waiting up to 15 s for it once: REDcode starts it as it activates, so just after a
+ * window opens it isn't there yet (EDGEweb's run, 2026-12-15: Game Assets failed on every reload).
+ */
+async function redcodeBridge(): Promise<unknown> {
+  const now = redcode()?.bridge();
+  const ext = vscode.extensions.getExtension<REDcodeApi>(RedcodeId);
+  if (now || !ext || redcodeHasNoBridge) return now;
+  try {
+    if (!ext.isActive) await ext.activate();
+    const until = Date.now() + 15000;
+    while (!redcode()?.bridge() && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
+  } catch (e) {
+    log(`REDcode: ${message(e)}`);
+  }
+  const bridge = redcode()?.bridge();
+  redcodeHasNoBridge = !bridge;
+  return bridge;
+}
+
+/** Runs `run` with REDbridge's call function and a progress line: REDcode's REDbridge when REDcode has one, else one of our own for this run. */
 async function withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string) => void) => Promise<T>): Promise<T> {
-  const shared = redcode()?.bridge();
+  const shared = await redcodeBridge();
   let own: Awaited<ReturnType<typeof startBridge>> | undefined;
   try {
     return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, async (progress) => {
@@ -1798,7 +1818,10 @@ export function activate(context: vscode.ExtensionContext): void {
   libraryView.refresh();
 
   const projectView = new ProjectView(context);
-  const gameAssets = new GameAssetsView(withBridge, log);
+  const gameAssets = new GameAssetsView(withBridge, async () => {
+    const b = await redcodeBridge();
+    return b ? callOf(b) : undefined;
+  }, log);
 
   installServer(context.extensionPath, log);
   context.subscriptions.push(

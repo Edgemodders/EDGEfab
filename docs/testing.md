@@ -32,7 +32,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [FMc: Weathering recipes](#fmc-weathering-recipes) | Offline by Claude (two props made here, a scratch Library, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (29 checks). Part B **pass** (EDGEweb by script: steps 1, 3, 4, 5 on `43d8924`; step 2's button fixed and steps 1 to 3 again on `84c116a`). Part C **not run** (the game, with FMa's, EF8) |
 | [FMb: Decals on a part](#fmb-decals-on-a-part) | Offline by Claude (a crate made here, REDbridge, EDGEmat's core from its checkout, the MCP server); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-09 | Part A **pass** (35 checks since 2026-12-09, with the warnings for a spot hidden or in a recess). Part B **pass** (EDGEweb by script on `eb931a1`: steps 1, 3, 4, 5 as expected; step 2's Look a yes from the owner 2026-12-09; one finding fixed 2026-12-09). The logo in the recess, seen 2026-12-10: the owner, 2026-12-11, sees it on the back but cut by the seams between the rear panels. The cause was a shelf, built 2026-12-11: a warning when the part's own surface hides some of the decal, and a decal bridging real seams (`decal-seam-check.mjs` 10 of 10, `decal-check` 35 again); step 4's new warning to see in VS Code by script. Part C **not run** (the game, the owner) |
 | [FMa: a weathered look into the project](#fma-a-weathered-look-into-the-project) | Offline by Claude (REDbridge, EDGEmat's core from its checkout); VS Code steps by script or the owner; the game by the owner | FM | 2026-12-12 | Part A **pass** (28 checks since 2026-12-09, with Add to Library). Part B **pass** (EDGEweb by script: steps 1, 2, 4 and 5 as expected, again on `eb931a1`; two findings fixed 2026-12-09; step 3's Look "Yes" from the owner, 2026-12-12). Part C **not run** (the game, the owner, EF8) |
-| [The Project view, and Game Assets](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-15 | Part A **pass** (23 checks since 2026-12-15); part B by EDGEweb's script, all 7 steps, step 6 again after its fix (`9ac30c5`). The project's other meshes, Game Assets and a game prop's click seen in VS Code by Claude (run 4); **part C (7 steps, the right-click menus and the rest) not run** |
+| [The Project view, and Game Assets](#the-project-view) | Offline by Claude (a scratch project, package.json); VS Code steps by script or the owner | Tools' convention | 2026-12-15 | Part A **pass** (23 checks since 2026-12-15); part B by EDGEweb's script, all 7 steps, step 6 again after its fix (`9ac30c5`). The project's other meshes, Game Assets and a game prop's click seen in VS Code by Claude (run 4); **part C partly run** (EDGEweb's script, 2026-12-15: 5 of 7 as expected; steps 1 and 6 fixed 2026-12-16, to run again) |
 | [FMa: Weathering on a part](#fma-weathering-on-a-part) | Offline by Claude (a crate made here, a Tripo prop's copy, REDbridge, the MCP server); VS Code steps by script or the owner | FM | 2026-12-12 | **Pass**: part A (36 checks since 2026-12-07, after two fixes: the surface's bend instead of mesh edges, occlusion per texel) and part B (6 VS Code steps, EDGEweb by script, 2026-12-06; two findings fixed 2026-12-07; the Looks of steps 2 and 4 "Yes" and "Seems so yes" from the owner, 2026-12-12). The game is "FMa: a weathered look into the project", part C (EF8) |
 | [Check: FM's checks](#fm-checks) | Offline by Claude, through REDbridge and the sibling repos; one round's time in the game | FM | 2026-12-06 | **Done** for decals on props (the game's way read), masks (a new `.mlmask` round trip, within 1/255) and the 3D view (EDGEmat draws layers). One round's time **not run** (needs the game; with FMe) |
 | [F3d: Assistants in Blender](#f3d-assistants-in-blender) | Offline by Claude, in Blender's window with a stand-in assistant, and the MCP server; with a real assistant and Blender MCP server by the owner | F3 | 2026-12-12 | Part A **pass** (24 checks, after a fix: a part too fine for the game refused in plain words). Part B **pass** (the owner, all 6 steps: step 1, the setup, 2026-12-12; steps 2 to 6 as expected 2026-12-15) |
@@ -852,6 +852,28 @@ No game running, no key, no Look step. Needs REDcode 0.10.18 or later, REDbridge
 5. Add a second game mesh to the project from REDcode's Game Assets. **Expected:** EDGEfab's Project shows **Meshes (2)** within a few seconds, without Refresh. Delete it in REDcode's Project view: **Meshes (1)**.
 6. On the Desk, **Weather a Part...** on the crate from step 3 (its `crates` part, Keep its own game surfaces, Rusty edges), then click the look under it. **Expected:** its preview opens in 3D in the crate's own paint and stickers, not plain grey, with the rust's tint over it. Click the crate itself: REDcode's editor, not `view.glb`.
 7. **Read the Game's Meshes Again** in Game Assets with a filter on. **Expected:** the notification again, then the same filter's matches.
+
+### Run 5, 2026-12-15: part C by script (EDGEweb), two findings, fixed
+
+On `edgefab-0.2.1-4a1e00e.vsix`, REDcode main `cd3ccb2` (0.10.19), EDGEmat main `a7c9ee2`, REDbridge 0.24.0, scratch data, no key.
+
+| Step | Result |
+|---|---|
+| 1 | First half as expected (base 41,744, dlc 9, engine 31, ep1 6,582). **Second half differed:** after a reload, one row, "Can't read the game's files: REDbridge.exe not found ...", until Read the Game's Meshes Again |
+| 2 | As expected: 8 meshes for `cargo crate 3`; "No mesh matches: try fewer words"; Clear the Filter |
+| 3 | As expected, every entry in both menus |
+| 4 | As expected; not offered on an `.xbm` (Game Assets; the project had none) |
+| 5 | As expected: Meshes (2) about 4 s after REDcode's Add to Project. The delete done from a shell (REDcode's goes to the Recycle Bin): Meshes (1) in 0.5 s |
+| 6 | **Differed:** Keep its own game surfaces wasn't offered on either cargo crate. The rest as expected: the look's preview in the crate's own paint and stickers with the rust over it; a click on the crate opens REDcode's editor |
+| 7 | As expected |
+
+**Fixed 2026-12-16:**
+
+- **Step 1:** just after a window opens REDcode's REDbridge isn't up yet, so EDGEfab tried to start its own, though it had the list kept. The kept list now shows at once with no REDbridge, checked against the game once REDcode's is up; and whatever needs REDbridge waits up to 15 s for REDcode's, once a session.
+- **Step 6:** EDGEfab read a part's material one step deep. The cargo crates' paint sits on a game `.mi` over the layered shader, and the destroyed one keeps its materials in the mesh's older preload lists. The whole chain is read now, so both have 9 layers of their own to keep. The same reading leaves out parts the look hides (`chunk_invisible.mi`: the crate's `device_stickers` and `device_caution`) and knows decals placed through a `.mi`. A prop opened with an older build keeps its old record: add it to the Desk again.
+- The notification said its phrase twice; "from your project's copy" is said for a project's mesh.
+
+`gameprop-check.mjs --edgemat` (EDGEmat's core from `630958f`): **78 checks passed**, the two crates weathered on their own 9 layers and into a project with them kept. Steps 1 and 6 to run again.
 
 ### Run 3, 2026-12-08: step 6 again, passed (EDGEweb, by script): part B passed
 

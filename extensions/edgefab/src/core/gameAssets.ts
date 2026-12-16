@@ -47,7 +47,7 @@ export async function gameMeshes(call: BridgeCall, opts: { rebuild?: boolean; lo
     for (const { name } of r.items) if (/\.mesh$/i.test(name) && !NotAProp.test(name)) names.set(name.toLowerCase(), name);
     offset += r.items.length;
     if (!r.items.length || offset >= r.total) break;
-    opts.log?.(`Reading the game's meshes: ${Math.round((offset / r.total) * 100)}%`);
+    opts.log?.(`reading them, ${Math.round((offset / r.total) * 100)}%`);
   }
   const meshes = [...names.keys()].sort().map((k) => names.get(k)!);
   if (meshes.length) {
