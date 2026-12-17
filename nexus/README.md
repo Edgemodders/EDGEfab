@@ -17,7 +17,7 @@ From the first release on, the Release workflow's **Update Nexus Mods** box uplo
 
 ## Nothing about a paid service
 
-The owner's rule for every EDGE page on Nexus Mods (2026-12-17, through EDGEweb, whose CLAUDE.md has it): no page, file description, changelog summary or image on Nexus names a paid service, a price, a key or credits. A feature that needs one is left off whole, since naming it without what it needs would mislead. For EDGEfab that is making props from words. The wiki, the docs site, the stores and the README still say plainly what a feature needs and what it may cost.
+The owner's rule for every EDGE page on Nexus Mods (2026-12-17, through EDGEweb, whose CLAUDE.md has it): no page, file description, changelog summary or image on Nexus names a paid service, a price, a key or credits. A feature that needs one is left off whole, since naming it without what it needs would mislead. It is a precaution: CD PROJEKT RED doesn't want paywalled mods, and Nexus's moderators don't always tell a tool in the game's category from a mod of the game. For EDGEfab that is making props from words. The wiki, the docs site, the stores and the README still say plainly what a feature needs and what it may cost.
 
 **Pictures are read by eye:** a screenshot can show REDcode's Keys view or a paid service's name. Claude's name alone may stay in a screenshot on an extension's or tool's page, such as this one, but not on a game mod's (the owner, 2026-12-17, through EDGEweb); page text and changelogs still leave it out. The primary image was drawn again on 2026-12-17: it said "or your words" and "From words" (the header the owner added was kept). It is changed on Nexus by hand.
 
