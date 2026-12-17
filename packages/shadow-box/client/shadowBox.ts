@@ -81,7 +81,10 @@ function channel(): { port: number; token: string } | undefined {
   }
 }
 
-const NoGame = "Start the game with REDnode and load a save to use the Shadow Box.";
+/** Whether a game with REDnode is there to ask at all: quick, and it asks the player nothing. */
+export const gameIsThere = (): boolean => channel() !== undefined;
+
+export const NoGame ="Start the game with REDnode and load a save to use the Shadow Box.";
 
 /** Calls one of the box's functions (its service.mjs lists them). `tool` is your tool's name, as the player sees it. */
 export async function callShadowBox<T = BoxState>(tool: string, fn: string, ...args: unknown[]): Promise<BoxAnswer<T>> {

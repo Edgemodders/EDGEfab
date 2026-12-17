@@ -1914,7 +1914,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const target = meshTargetOf(item);
       if (target) return openGameMeshInRedcode(target);
     }),
-    vscode.commands.registerCommand("edgefab.shadowBox", (item: unknown) => viewInShadowBox(item, log, packAndPlay)),
+    vscode.commands.registerCommand("edgefab.shadowBox", (item: unknown) => viewInShadowBox(item, { log, packAndPlay, withBridge, layerPartFor: edgematLayers })),
     vscode.commands.registerCommand("edgefab.copyMeshPath", async (item: unknown) => {
       const mesh = meshTargetOf(item)?.mesh;
       if (!mesh) return;

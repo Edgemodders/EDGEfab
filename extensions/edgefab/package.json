@@ -672,7 +672,7 @@
         },
         {
           "command": "edgefab.shadowBox",
-          "when": "view == edgefab.desk && viewItem =~ /^(vehicle$|desk.*\\.game)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(vehicle$|desk)/",
           "group": "1@3"
         },
         {

@@ -25,11 +25,12 @@ import {
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
-  findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps,
+  findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps, packPreview,
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
 } from "../../../extensions/edgefab/src/core";
+import { addToShadowBox, callShadowBox, closeShadowBox, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
 
@@ -953,6 +954,73 @@ server.registerTool(
         ...r,
         next: `Pack the project (REDcode: Pack and Play), then place ${r.entity} with EDGEbuilder, or spawn it with REDnode. The entity is the one to place; the mesh alone has no collision.`,
       });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "fab_shadowbox",
+  {
+    annotations: OnThisPc,
+    description:
+      "The Shadow Box: a black room in the RUNNING GAME with one lamp and time stopped, where an object stands by itself, drawn by the game (the extension's View in the Shadow Box). The player turns it with the mouse; V stays where V is. " +
+      "Needs the game running with REDnode, a save loaded and the Shadow Box installed; the first call waits for the player's Allow in the game (F10): tell the user. " +
+      "action 'show' puts one thing in it: `prop`, a Desk prop by name or folder (packed as a preview with no project needed: a few minutes the first time, seconds after, only changed materials made again), with `look` for one of its weathered looks; " +
+      "or something the game already has: `mesh`, `entity` (an .ent) or `record` (a TweakDB record, such as Vehicle.v_sport2_quadra_type66_player), with `appearance`. Showing the same thing again keeps the view, so a change can be compared. " +
+      "`beside` puts it next to what is there, that many metres to the side, to compare two. " +
+      "action 'view' moves what you give: `turn` (the object's angle), `around`, `above`, `distance` (0.05 m for a close-up), `brightness` (lumen, 4000 at first), `lamp_around`, `lamp_above` (5 to 15 shows bumps and scratches). " +
+      "action 'state' says what is in it; 'close' gives the game back. To see it yourself, use REDnode's game_image after 'show'.",
+    inputSchema: {
+      action: z.enum(["show", "view", "state", "close"]).default("show"),
+      prop: z.string().optional().describe("For 'show': a Desk prop, its name (fab_desk lists them) or its folder."),
+      look: z.string().optional().describe("For 'show' with prop: one of its looks, such as 'rusty'."),
+      mesh: z.string().optional().describe("For 'show': a .mesh's game path."),
+      entity: z.string().optional().describe("For 'show': an .ent's game path."),
+      record: z.string().optional().describe("For 'show': a TweakDB record."),
+      appearance: z.string().optional().describe("For 'show' with mesh, entity or record: its look."),
+      beside: z.number().optional().describe("For 'show': metres to the side of what is there, which then stays."),
+      turn: z.number().optional().describe("For 'view': the objects' angle, degrees."),
+      around: z.number().optional().describe("For 'view': the camera's angle round the object, degrees."),
+      above: z.number().optional().describe("For 'view': the camera's angle over it, -60 to 85."),
+      distance: z.number().optional().describe("For 'view': metres from it."),
+      brightness: z.number().optional().describe("For 'view': the lamp, lumen; 0 is off."),
+      lamp_around: z.number().optional(),
+      lamp_above: z.number().optional(),
+    },
+  },
+  async (a) => {
+    try {
+      const use = <T>(r: { ok: true; result: T } | { ok: false; say: string }): T => {
+        if (!r.ok) throw new Error(r.say);
+        return r.result;
+      };
+      const Tool = "EDGEfab MCP";
+      if (a.action === "state") return text(use(await shadowBoxState(Tool)));
+      if (a.action === "close") return text(use(await closeShadowBox(Tool)));
+      if (a.action === "view") {
+        const some = (o: Record<string, number | undefined>) => Object.values(o).some((x) => x !== undefined);
+        const view = { around: a.around, above: a.above, distance: a.distance };
+        const lamp = { around: a.lamp_around, above: a.lamp_above, brightness: a.brightness };
+        if (a.turn !== undefined) use(await callShadowBox(Tool, "turn", { to: a.turn }));
+        if (some(view)) use(await callShadowBox(Tool, "look", view));
+        if (some(lamp)) use(await callShadowBox(Tool, "light", lamp));
+        return text(use(await shadowBoxState(Tool)));
+      }
+      const given = [a.prop, a.mesh, a.entity, a.record].filter(Boolean).length;
+      if (given !== 1) throw new Error("Pass one of prop, mesh, entity and record.");
+      // Before packing anything: is there a game, with the box in it, and may EDGEfab use it.
+      use(await shadowBoxState(Tool));
+      const at = a.beside !== undefined ? { x: a.beside } : undefined;
+      const put = a.beside !== undefined ? addToShadowBox : showInShadowBox;
+      if (!a.prop) {
+        return text(use(await put(Tool, { ...(a.mesh ? { mesh: a.mesh } : a.entity ? { entity: a.entity } : { record: a.record }), ...(a.appearance ? { appearance: a.appearance } : {}), at })));
+      }
+      const { call, client } = await getBridge();
+      const p = await packPreview({ item: deskItem(a.prop), look: a.look, call, layerPartFor: (f) => layerPartFrom(edgematCore, client, f.archive), log });
+      const state = use(await put(Tool, { entity: p.entity, title: p.title, size: p.size, at }, { files: [p.archive] }));
+      return text({ ...state, notes: p.notes });
     } catch (e) {
       return failure(e);
     }

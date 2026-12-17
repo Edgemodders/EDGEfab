@@ -1,0 +1,113 @@
+// A Desk prop made ready for the Shadow Box (SB2, docs/shadow-box.md), with no project of the modder's needed: its game
+// files built as Add to Project builds them, into a preview project of EDGEfab's own, and packed as one archive the box
+// swaps into the running game. One archive name for every preview (edgefab_preview.archive), packed over each time, so
+// previews don't pile up in the game. Each prop keeps its preview project between times, so the second look is quick:
+// only a changed material is made again.
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { BridgeCall } from "@edgemodders/edgemat-core";
+import { addToProject, type LayerPartCall, type ProjectFolders } from "./addToProject";
+import { dataDir } from "./config";
+import type { AssetRecord } from "./make";
+import { readPrepared } from "./prepare";
+import { readWeather } from "./weather";
+
+const Mod = "edgefab_preview";
+/** Preview projects kept: each holds a prop's game textures, up to about 100 MB. */
+const Keep = 6;
+
+export const previewDir = () => path.join(dataDir(), "preview");
+
+export interface PreviewRequest {
+  /** The Desk item's folder. */
+  item: string;
+  /** One of its looks, by its name after the prop's ("rusty"), or its whole appearance; left out, the prop as it is. */
+  look?: string;
+  call: BridgeCall;
+  /** EDGEmat's layerPart for the preview project, for weathered looks; undefined without it. */
+  layerPartFor?: (project: ProjectFolders) => Promise<LayerPartCall | undefined> | LayerPartCall | undefined;
+  log?: (line: string) => void;
+}
+
+export interface Preview {
+  /** The archive to swap in, its full path. */
+  archive: string;
+  /** What to spawn. */
+  entity: string;
+  title: string;
+  /** Metres, for the box's view. */
+  size: { height: number; width: number };
+  notes: string[];
+}
+
+/** The looks a Desk item can show: each one's name, after the prop's. */
+export function previewLooks(item: string): string[] {
+  const name = path.basename(item).replace(/\.prop\.asset$/, "");
+  return readWeather(path.join(item, "source", "raw", name)).looks.map((l) => l.appearance.slice(name.length + 1));
+}
+
+function projectFor(id: string): ProjectFolders {
+  const dir = path.join(previewDir(), id);
+  const folders = { dir, name: Mod, archive: path.join(dir, "source", "archive"), raw: path.join(dir, "source", "raw") };
+  fs.mkdirSync(folders.archive, { recursive: true });
+  fs.mkdirSync(folders.raw, { recursive: true });
+  // EDGEmat knows a project by this file.
+  const file = path.join(dir, `${Mod}.cpmodproj`);
+  if (!fs.existsSync(file)) fs.writeFileSync(file, `<?xml version="1.0" encoding="utf-8"?>\n<CP77Mod xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">\n  <Name>${Mod}</Name>\n  <ModName>${Mod}</ModName>\n  <Version>1.0.0</Version>\n</CP77Mod>\n`);
+  return folders;
+}
+
+/** Drops the preview projects used longest ago. */
+function prune(keep: string): void {
+  const dirs = fs
+    .readdirSync(previewDir(), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => path.join(previewDir(), d.name))
+    .map((dir) => ({ dir, at: fs.statSync(dir).mtimeMs }))
+    .sort((a, b) => b.at - a.at);
+  for (const { dir } of dirs.slice(Keep)) if (dir !== keep) fs.rmSync(dir, { recursive: true, force: true });
+}
+
+export async function packPreview(req: PreviewRequest): Promise<Preview> {
+  const log = req.log ?? (() => undefined);
+  const itemName = path.basename(req.item).replace(/\.prop\.asset$/, "");
+  const prepared = readPrepared(path.join(req.item, "source", "raw", itemName));
+  if (!prepared) throw new Error(`${itemName} has no model yet: make one first.`);
+  const asset = JSON.parse(fs.readFileSync(path.join(req.item, "asset.json"), "utf8")) as AssetRecord;
+  const looks = previewLooks(req.item);
+  const look = req.look?.startsWith(`${itemName}_`) ? req.look.slice(itemName.length + 1) : req.look;
+  if (look && !looks.includes(look)) throw new Error(`${asset.name} has no look called ${look}. ${looks.length ? `Its looks: ${looks.join(", ")}.` : "It has none yet."}`);
+
+  const project = projectFor(asset.id);
+  // Its name in the game files comes from its id, so a rename on the Desk leaves nothing of the old name behind.
+  const name = `p_${asset.id.replace(/[^a-z0-9]/gi, "").slice(0, 12).toLowerCase()}`;
+  const added = await addToProject({
+    item: req.item, project, name, mod: Mod, call: req.call, log,
+    // Nothing to bump into in the box, and no physics to fall with.
+    collision: "none",
+    layerPart: look ? await req.layerPartFor?.(project) : undefined,
+  });
+  let entity = added.entity;
+  const notes: string[] = [];
+  if (look) {
+    const l = added.looks.find((x) => x.appearance === `${name}_${look}`);
+    if (!l || (!l.parts.length && !l.decals.length)) throw new Error(`The look ${look} can't be shown: ${l?.skipped[0]?.why ?? "nothing of it could be made for the game"}.`);
+    entity = l.entity;
+    const part = (m: string) => prepared.parts?.find((x) => x.material === m)?.name ?? m;
+    for (const s of l.skipped) notes.push(`${part(s.part)} is left as it is: ${s.why}`);
+  }
+  log("Packing the preview");
+  const out = path.join(previewDir(), "packed");
+  fs.mkdirSync(out, { recursive: true });
+  const packed = (await req.call("project.pack", { dir: project.archive, outDir: out, modName: Mod })) as { archive?: string };
+  const archive = packed.archive && path.isAbsolute(packed.archive) ? packed.archive : path.join(out, `${Mod}.archive`);
+  if (!fs.existsSync(archive)) throw new Error("REDbridge didn't pack the preview.");
+  fs.utimesSync(project.dir, new Date(), new Date());
+  prune(project.dir);
+  return {
+    archive, entity, notes,
+    title: look ? `${asset.name}, ${look}` : asset.name,
+    size: { height: prepared.size.height, width: Math.max(prepared.size.width, prepared.size.depth) },
+  };
+}

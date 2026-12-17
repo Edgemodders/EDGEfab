@@ -1,24 +1,36 @@
 // View in the Shadow Box: an object in the running game's black room, drawn by the game (docs/shadow-box.md). What the
 // game can already load goes in as it is: a game mesh, a prop or mesh in the project once it is packed, a game prop or a
-// game car's look on the Desk. A made prop on the Desk isn't in the game's files yet: that is SB2's, with a pack of its
-// own. The box is shared by every EDGE tool, through packages/shadow-box/client.
+// game car's look on the Desk. A made prop, or a weathered look of any prop, is packed first as a preview of EDGEfab's
+// own (core/boxPreview.ts), with no project needed. The box is shared by every EDGE tool, through
+// packages/shadow-box/client.
 
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { showInShadowBox, type BoxObject } from "../../../packages/shadow-box/client/shadowBox";
-import { findLook, plainLook } from "./core";
+import type { BridgeCall } from "@edgemodders/edgemat-core";
+import { gameIsThere, NoGame, shadowBoxState, showInShadowBox, type BoxObject } from "../../../packages/shadow-box/client/shadowBox";
+import { findLook, packPreview, plainLook, previewLooks, type LayerPartCall } from "./core";
 import { entryOf } from "./deskView";
 import { gameMeshOf } from "./gameAssetsView";
 import { projectMeshOf, projectPropOf } from "./projectView";
 
 interface Pick {
-  object: BoxObject;
+  /** What the game can load already. */
+  object?: BoxObject;
   /** From the project: in the game only once it is packed. */
   packed?: boolean;
+  /** A Desk item EDGEfab can pack as a preview, and the looks it has. */
+  item?: { folder: string; title: string; looks: string[] };
+}
+
+export interface BoxHooks {
+  log: (line: string) => void;
+  packAndPlay: () => (() => Promise<unknown>) | undefined;
+  withBridge: <T>(title: string, run: (call: BridgeCall, step: (m: string) => void) => Promise<T>) => Promise<T>;
+  layerPartFor: (projectDir: string) => Promise<LayerPartCall | undefined>;
 }
 
 /** What a row of EDGEfab's views is in the game, or why it can't go in the box yet. */
-export function boxObjectOf(item: unknown): Pick | string | undefined {
+function pickOf(item: unknown): Pick | string | undefined {
   const base = (m: string) => path.win32.basename(m).replace(/\.\w+$/, "");
   const game = gameMeshOf(item);
   if (game) return { object: { mesh: game, title: base(game) } };
@@ -34,29 +46,67 @@ export function boxObjectOf(item: unknown): Pick | string | undefined {
     if (look?.made) return `${look.made.title} is a look of your own: add it to a project (Change Look...) and pack it, then spawn its car. Pick one of the game's looks to see it in the Shadow Box now.`;
     return { object: { ...(car.record ? { record: car.record } : { entity: car.ent }), appearance: car.shown, title: look ? `${car.title}, ${plainLook(look)}` : car.title, key: car.ent } };
   }
-  const from = (entry.from as { game?: { mesh?: string } } | undefined)?.game?.mesh;
-  if (from) {
-    const s = entry.prepared?.size;
-    return { object: { mesh: from, title: entry.title, ...(s ? { size: { height: s.height, width: Math.max(s.width, s.depth) } } : {}) } };
-  }
-  return `${entry.title} isn't in the game's files yet. Add it to a project and pack it, then use View in the Shadow Box on its row in the Project view.`;
+  if (!entry.prepared) return `${entry.title} has no model yet: make one first.`;
+  const from = (entry.from as { game?: { mesh?: string; file?: string } } | undefined)?.game;
+  const s = entry.prepared.size;
+  return {
+    // The game's own prop needs no preview to be seen as the game has it; a project's copy of it does.
+    ...(from?.mesh && !from.file ? { object: { mesh: from.mesh, title: entry.title, size: { height: s.height, width: Math.max(s.width, s.depth) } } } : {}),
+    item: { folder: entry.folder, title: entry.title, looks: previewLooks(entry.folder) },
+  };
 }
 
-export async function viewInShadowBox(item: unknown, log: (line: string) => void, packAndPlay: () => (() => Promise<unknown>) | undefined): Promise<void> {
-  const pick = boxObjectOf(item);
+export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<void> {
+  const pick = pickOf(item);
   if (!pick) return;
   if (typeof pick === "string") return void vscode.window.showInformationMessage(`EDGEfab: ${pick}`);
-  const r = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: `EDGEfab: ${pick.object.title} into the Shadow Box. The first time, the game asks you to allow EDGEfab (F10)` },
-    () => showInShadowBox("EDGEfab", pick.object),
-  );
-  if (r.ok) {
-    vscode.window.setStatusBarMessage("EDGEfab: in the Shadow Box. In the game, press F10 and drag to turn it; Esc leaves.", 10000);
-    return;
+  const refuse = (say: string) => void vscode.window.showWarningMessage(`EDGEfab: ${say}`);
+  // Asked before anything else: packing a preview can take minutes, for nothing without a game.
+  if (!gameIsThere()) return refuse(NoGame);
+
+  let look: string | undefined;
+  if (pick.item?.looks.length) {
+    const how = await vscode.window.showQuickPick(
+      [{ label: "As it is", look: undefined as string | undefined }, ...pick.item.looks.map((l) => ({ label: l, description: "a look of yours", look: l as string | undefined }))],
+      { title: `EDGEfab: ${pick.item.title} in the Shadow Box`, placeHolder: "Which look?" },
+    );
+    if (!how) return;
+    look = how.look;
   }
-  log(`Shadow Box: ${r.why}: ${r.say}`);
-  // A project's file the game doesn't know yet: it was never packed, or the pack isn't in the game.
-  const pack = pick.packed && r.why === "failed" ? packAndPlay() : undefined;
-  const go = await vscode.window.showWarningMessage(`EDGEfab: ${r.say}`, ...(pack ? ["Pack and Play"] : []));
-  if (go && pack) await pack();
+  try {
+    const ready = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: "EDGEfab: asking the game. The first time, allow EDGEfab there (F10)" },
+      () => shadowBoxState("EDGEfab"),
+    );
+    if (!ready.ok) {
+      hooks.log(`Shadow Box: ${ready.why}: ${ready.say}`);
+      return refuse(ready.say);
+    }
+    let object = look ? undefined : pick.object;
+    let files: string[] | undefined;
+    const notes: string[] = [];
+    if (!object) {
+      const preview = await hooks.withBridge(`EDGEfab: ${pick.item!.title} for the Shadow Box (the first time takes a few minutes)`, (call, step) =>
+        packPreview({ item: pick.item!.folder, look, call, layerPartFor: (p) => hooks.layerPartFor(p.dir), log: step }),
+      );
+      object = { entity: preview.entity, title: preview.title, size: preview.size };
+      files = [preview.archive];
+      notes.push(...preview.notes);
+    }
+    const r = await showInShadowBox("EDGEfab", object, { files });
+    if (r.ok) {
+      if (notes.length) void vscode.window.showInformationMessage(`EDGEfab: ${object.title} is in the Shadow Box. ${notes.join(" ")}`);
+      vscode.window.setStatusBarMessage("EDGEfab: in the Shadow Box. In the game, press F10 and drag to turn it; Esc leaves.", 10000);
+      return;
+    }
+    hooks.log(`Shadow Box: ${r.why}: ${r.say}`);
+    // A project's file the game doesn't know yet: it was never packed, or the pack isn't in the game.
+    const pack = pick.packed && r.why === "failed" ? hooks.packAndPlay() : undefined;
+    const go = await vscode.window.showWarningMessage(`EDGEfab: ${r.say}`, ...(pack ? ["Pack and Play"] : []));
+    if (go && pack) await pack();
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    hooks.log(`Shadow Box: ${why}`);
+    refuse(why);
+  }
 }
