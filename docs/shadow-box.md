@@ -93,7 +93,7 @@ The package and the client live in EDGEfab (`packages/shadow-box`), and a need g
 
 | Question | State |
 |---|---|
-| Is the room dark by day, and is the exposure the same at noon and at night | The first game test says. If not, REDnode #71 (an environment of our own) is asked for |
+| Is the room dark by day, and is the exposure the same at noon and at night | The first game test says. If not, REDnode #71 (an environment of our own) is needed: the owner's answer there (2026-12-16, through EDGEweb) is after REDnode's RN46, and only if the black shell is not dark enough without it |
 | Does everything spawned show while time is stopped | Same test. A person spawned into stopped time may stand in a bind pose: use `time: 'running'` |
 | How players get it | Today by hand, through EDGEdeck. It is one folder with its archive inside, so a tool could offer to install it, as REDcode does with its own package. The owner's to decide |
 | A picture from the box for a tool or a chat | Not yet: an assistant uses REDnode's `game_image` |

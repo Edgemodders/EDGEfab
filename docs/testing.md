@@ -20,7 +20,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 |---|---|---|---|---|
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
 | [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | 2026-12-15 | **Pass** (the owner, 2026-12-15, 3 runs: the patches, the look, the record, driving, the decal on its door and the call from the phone; blurry rust, white dust and the roof flag found, fixed and seen right in the first sitting, swapped in live) |
-| [SB1: The Shadow Box](#sb1-the-shadow-box) | Offline by Claude (a stand-in for REDnode, the PC client, REDnode's reader, REDbridge); in the game by the owner, with Claude | FM (the Shadow Box) | 2026-12-16 | Part A **pass** (50 checks). Part B **not run** (8 steps, waits for a deploy). In place of SB0, never run |
+| [SB1: The Shadow Box](#sb1-the-shadow-box) | Offline by Claude (a stand-in for REDnode, the PC client, REDnode's reader, REDbridge); in the game by the owner, with Claude | FM (the Shadow Box) | 2026-12-16 | Part A **pass** (50 checks). Part B **not run** (8 steps, waits for a deploy). Part C **not run** (5 VS Code steps, the game closed, for EDGEweb's script). In place of SB0, never run |
 | [FVa4: The unlock script](#fva4-the-unlock-script) | Offline by Claude (the game's script compiler in a scratch copy); in the game by the owner | FVa | 2026-12-15 | **Pass**: part A (5 checks: compiles alone, for two mods, beside the mods in the game; a broken one seen to fail) and part B (5 steps in the game, the owner) |
 | [FVa3: A car look into a project](#fva3-a-car-look-into-a-project) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk and project, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner; the game is FVa4 | FVa | 2026-12-14 | Part A **pass** (31 checks: the look's own `.app` with its parts as the look shows them and the decal bound to its door, compiledData rebuilt; the `.mlsetup`; the `.mlmask`, every layer at 1024², the dust as baked; 11 patch meshes on new materials; the decal's mesh in its door's space; the `.ent` patch, `.xl`, YAML and texts; a second look joins, again replaces, out leaves nothing; `fab_vehicle_look` `project` and `unproject` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 6 as expected, REDcode's Pack put the `.xl` beside the archive; step 3's Look is the owner's, EF11) |
 | [FVa2: Decals on a car](#fva2-decals-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (23 checks: the car's own left and right, the top for the hood, the body's opening naming the door there, a tire named in front, drawn in the look only, a part off hides its decal, a look from it, off by id and all, Start Over; `fab_vehicle_look` `decal` and `undecal` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 7 as expected; step 3's Look is the owner's, EF11) |
@@ -167,6 +167,16 @@ It takes the place of SB0, a test app with a button per question (built 2026-12-
 | 8 | Open it again, press Esc twice for the game's menu, or load a save with it open | It closes, and nothing is left changed |
 
 **What it decides:** whether REDnode's environment call ([REDnode #71](https://github.com/Edgemodders/REDnode/issues/71)) is needed (steps 4 and 6), and whether the box can stop time for every object (step 7).
+
+**Part C, in VS Code with the game closed (by script, or the owner):** where **View in the Shadow Box** is offered and what it says when it can't. No game, no key, no Look step. Needs REDcode and REDbridge; a scratch `EDGEFAB_DATA` and a scratch REDcode project with one game mesh under `source\archive`. If a game is running, skip it: a press would open the box in it.
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | **Game Assets**, filter `barrel_drum_a`, right-click the mesh | **View in the Shadow Box** in the menu, beside View in REDcode. Press it: a warning, "EDGEfab: Start the game with REDnode and load a save to use the Shadow Box." with no other button |
+| 2 | Right-click the mesh under **Meshes** in the Project view; press it there too | The same, and no **Pack and Play** button (that is for a file the game hasn't got) |
+| 3 | **Add to Desk** on the drum, then right-click it on the Desk | The same |
+| 4 | On the Desk, **Import a Model...** with any GLB, then right-click it | **View in the Shadow Box** isn't offered: a made prop isn't in the game's files yet |
+| 5 | **Open a Game Car...**, a Type-66, then right-click it; press it | Offered; the same warning |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
