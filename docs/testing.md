@@ -20,8 +20,8 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 |---|---|---|---|---|
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
 | [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | 2026-12-15 | **Pass** (the owner, 2026-12-15, 3 runs: the patches, the look, the record, driving, the decal on its door and the call from the phone; blurry rust, white dust and the roof flag found, fixed and seen right in the first sitting, swapped in live) |
-| [SB2: A Desk prop in the Shadow Box](#sb2-a-desk-prop-in-the-shadow-box) | Offline by Claude (REDbridge, EDGEmat's core from its checkout, the MCP server, a stand-in for REDnode); in the game by the owner | FM (the Shadow Box) | 2026-12-16 | Part A **pass** (18 checks). Part B **not run** (with SB1's) |
-| [SB1: The Shadow Box](#sb1-the-shadow-box) | Offline by Claude (a stand-in for REDnode, the PC client, REDnode's reader, REDbridge); in the game by the owner, with Claude | FM (the Shadow Box) | 2026-12-16 | Part A **pass** (50 checks). Part B **not run** (8 steps, waits for a deploy). Part C **pass** (5 VS Code steps with the game closed, EDGEweb's script). In place of SB0, never run |
+| [SB2: A Desk prop in the Shadow Box](#sb2-a-desk-prop-in-the-shadow-box) | Offline by Claude (REDbridge, EDGEmat's core from its checkout, the MCP server, a stand-in for REDnode); in the game by the owner | FM (the Shadow Box) | 2026-12-16 | Part A **pass** (18 checks). Part B **not run** (3 steps, after SB1's) |
+| [SB1: The Shadow Box](#sb1-the-shadow-box) | Offline by Claude (a stand-in for REDnode, the PC client, REDnode's reader, REDbridge); in the game by the owner, with Claude | FM (the Shadow Box) | 2026-12-16 | Part A **pass** (50 checks). Part B **not run** (14 steps, deployed 2026-12-17). Part C **pass** (5 VS Code steps with the game closed, EDGEweb's script). In place of SB0, never run |
 | [FVa4: The unlock script](#fva4-the-unlock-script) | Offline by Claude (the game's script compiler in a scratch copy); in the game by the owner | FVa | 2026-12-15 | **Pass**: part A (5 checks: compiles alone, for two mods, beside the mods in the game; a broken one seen to fail) and part B (5 steps in the game, the owner) |
 | [FVa3: A car look into a project](#fva3-a-car-look-into-a-project) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk and project, EDGEmat's core from npm, the MCP server); VS Code steps by script or the owner; the game is FVa4 | FVa | 2026-12-14 | Part A **pass** (31 checks: the look's own `.app` with its parts as the look shows them and the decal bound to its door, compiledData rebuilt; the `.mlsetup`; the `.mlmask`, every layer at 1024², the dust as baked; 11 patch meshes on new materials; the decal's mesh in its door's space; the `.ent` patch, `.xl`, YAML and texts; a second look joins, again replaces, out leaves nothing; `fab_vehicle_look` `project` and `unproject` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 6 as expected, REDcode's Pack put the `.xl` beside the archive; step 3's Look is the owner's, EF11) |
 | [FVa2: Decals on a car](#fva2-decals-on-a-car) | Offline by Claude (REDbridge, the game's Type-66, a scratch Desk, the MCP server, Blender renders); VS Code steps by script or the owner | FVa | 2026-12-14 | Part A **pass** (23 checks: the car's own left and right, the top for the hood, the body's opening naming the door there, a tire named in front, drawn in the look only, a part off hides its decal, a look from it, off by id and all, Start Over; `fab_vehicle_look` `decal` and `undecal` through the MCP server). Part B **partly run** (EDGEweb by script on `b2f7a54`, 2026-12-14: all 7 as expected; step 3's Look is the owner's, EF11) |
@@ -152,22 +152,28 @@ It takes the place of SB0, a test app with a button per question (built 2026-12-
 |---|---|---|---|
 | 1 | 2026-12-16 | main, after the change; REDnode's reader from `3644988` | **Pass, 50 of 50**, after a fix it found: the view was kept only when the same tool showed an object again; now by the object's file, whoever asks |
 
-**Part B, in the game (the owner, with Claude):**
+**Part B, in the game (the owner, with Claude for step 12):**
 
-**Before:** the game closed; in EDGEdeck, `edge-shadow-box` on, `edgefab-shadow-box-checks` off, deployed. EDGEfab's build with **View in the Shadow Box**. Start the game, load a save with V outside. F10, the Mod Manager, **Shadow Box**: allow **Archives** (its room) and **Solo** (other windows away while it is open).
+**Before:** EDGEdeck's `edge-shadow-box` deployed (done 2026-12-17). Open the EDGEfab folder in VS Code. In **Run and Debug**, pick **Run EDGEfab with EDGEmat's build** and press F5; use the window that opens. Start the game and load a save with V outside, standing somewhere safe.
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | Before opening it: F10, click another window, then click empty screen | As always. The Shadow Box shows nothing and takes no clicks while it is closed |
-| 2 | In VS Code, EDGEfab's **Game Assets**, filter `barrel_drum_a`, right-click the mesh, **View in the Shadow Box**. In the game, F10 and **Allow** EDGEfab | **Look:** a black room with the oil drum lit in it? |
-| 3 | F10 if the mouse isn't there. Drag, right drag, middle drag, Shift drag, the wheel in as far as it goes, double click | **Look:** does it turn smoothly, is the close-up sharp, does the lamp move over it, and does a double click go back? |
-| 4 | The **Lamp** slider to 0, then up | **Look:** pitch black at 0? Does the picture brighten or dim by itself a moment after a change? |
-| 5 | Listen, then Esc | The world is silent while it is open. After Esc: V's view, the HUD, the sound and the world moving, as before |
-| 6 | Claude sets the hour to noon, shows a car, then midnight, and shows it again | **Look:** the same picture at noon and at midnight? |
-| 7 | With the car in it: Claude adds the oil drum beside it, then a person | Both come in while time stands still. **Look:** does the person stand naturally? If not, **Let time run** on the panel: then? |
-| 8 | Open it again, press Esc twice for the game's menu, or load a save with it open | It closes, and nothing is left changed |
+| 1 | In the game, press F10 and open REDnode's **Mod Manager**. On **Shadow Box**, allow **Archives** and **Solo**. | Both are allowed, and Shadow Box says it is running. |
+| 2 | Still in F10, click another REDnode window, then click empty screen. | Everything works as always: the closed Shadow Box shows nothing and takes no clicks. |
+| 3 | In VS Code's F5 window, open EDGEfab's **Game Assets**, press **Filter...** and type `barrel_drum_a`. Right-click `barrel_drum_a.mesh` and choose **View in the Shadow Box**. Go to the game, press F10 and **Allow** EDGEfab. | **Look:** is there a black room with the oil drum lit in it? |
+| 4 | In the game (F10 if you have no cursor), drag the drum left and right. | **Look:** does it turn smoothly? |
+| 5 | Roll the wheel in as far as it goes. | **Look:** is the close-up sharp? |
+| 6 | Drag with the right button, then the middle button, then with Shift held. Then double-click. | Right looks around it, middle slides the view, Shift moves the lamp, and a double click goes back to the start. |
+| 7 | Drag the **Lamp** slider to 0. | **Look:** is it pitch black? |
+| 8 | Drag the **Lamp** slider back up to about 4,000 and wait a moment. | **Look:** does the brightness stay put, without drifting lighter or darker by itself? |
+| 9 | Listen for a few seconds. | The world is silent: no traffic, no voices. |
+| 10 | Press Esc. | V's view, the HUD and the sound come back as they were, and the world moves again. |
+| 11 | Skip time to **noon** in the game's menu. View any mesh in the box again, then type `Vehicle.v_sport2_quadra_type66_player` in **Show something else** and press Enter. Esc, skip time to **midnight**, and do it again. | **Look:** does the car look the same at noon and at midnight? |
+| 12 | Leave the car in the box and tell the EDGEfab session "add the drum and a person". **Allow** it in the game if it asks. | Both come in beside the car while time stands still. |
+| 13 | Look at the person. | **Look:** do they stand naturally? If not, switch on **Let time run** and say whether that fixes it. |
+| 14 | With the box open, press Esc, open it again from VS Code, and load a save while it is open. | The box closes, and after the load nothing is left changed: V's view, the HUD, time and sound. |
 
-**What it decides:** whether REDnode's environment call ([REDnode #71](https://github.com/Edgemodders/REDnode/issues/71)) is needed (steps 4 and 6), and whether the box can stop time for every object (step 7).
+**What it decides:** whether REDnode's environment call ([REDnode #71](https://github.com/Edgemodders/REDnode/issues/71)) is needed (steps 7, 8 and 11), and whether the box can stop time for every object (steps 12 and 13).
 
 **Part C, in VS Code with the game closed (by script, or the owner):** where **View in the Shadow Box** is offered and what it says when it can't. No game, no key, no Look step. Needs REDcode and REDbridge; a scratch `EDGEFAB_DATA` and a scratch REDcode project with one game mesh under `source\archive`. If a game is running, skip it: a press would open the box in it.
 
@@ -193,7 +199,16 @@ Built 2026-12-16. **View in the Shadow Box** on a prop made in EDGEfab, and on a
 |---|---|---|---|
 | 1 | 2026-12-16 | main, after the change; EDGEmat's core from `630958f` | **Pass, 18 of 18.** The crate (two plain colors) 1.1 s the first time, 0.1 s the second; a Tripo prop's textures take minutes the first time, as in Add to Project |
 
-**Part B, in the game (the owner), with SB1's:** right-click a Tripo prop on the Desk, **View in the Shadow Box**. **Look:** is it the prop, with its textures? Then weather a part, press it again and pick the look. **Look:** the same view, with the weathering on it?
+**Part B, in the game (the owner):**
+
+**Before:** straight after the box's test, with the same F5 window and the game still running.
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | On EDGEfab's Desk, right-click **crate** (the one with the handles) and choose **View in the Shadow Box**. | **Look:** is it your crate, with its wood, frame and handles? |
+| 2 | Now the same with **Neon vending Box2**. The first time takes a few minutes; VS Code shows how far it is. | **Look:** is it the vending machine, with its textures? |
+| 3 | Zoom in on it and leave the box open. In VS Code, **Weather a Part...** on its body: **Rusty edges**, **Painted metal**. Then **View in the Shadow Box** again and pick that look. | **Look:** is it the same view as before, now with rust on it? |
+
 
 ## FVa4: The unlock script
 
