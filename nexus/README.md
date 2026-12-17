@@ -19,7 +19,9 @@ From the first release on, the Release workflow's **Update Nexus Mods** box uplo
 
 The owner's rule for every EDGE page on Nexus Mods (2026-12-17, through EDGEweb, whose CLAUDE.md has it): no page, file description, changelog summary or image on Nexus names a paid service, a price, a key or credits. A feature that needs one is left off whole, since naming it without what it needs would mislead. It is a precaution: CD PROJEKT RED doesn't want paywalled mods, and Nexus's moderators don't always tell a tool in the game's category from a mod of the game. For EDGEfab that is making props from words. The wiki, the docs site, the stores and the README still say plainly what a feature needs and what it may cost.
 
-**Pictures are read by eye:** a screenshot can show REDcode's Keys view or a paid service's name. Claude's name alone may stay in a screenshot on an extension's or tool's page, such as this one, but not on a game mod's (the owner, 2026-12-17, through EDGEweb); page text and changelogs still leave it out. The primary image was drawn again on 2026-12-17: it said "or your words" and "From words" (the header the owner added was kept). It is changed on Nexus by hand.
+**Pictures are read by eye:** a screenshot can show REDcode's Keys view or a paid service's name. Claude's name alone may stay in a screenshot on an extension's or tool's page, such as this one, but not on a game mod's (the owner, 2026-12-17, through EDGEweb); page text and changelogs still leave it out. The primary image was drawn again on 2026-12-17: it said "or your words" and "From words" (the header the owner added was kept). It is changed on Nexus by hand: the API has no call for it.
+
+**The live page, 2026-12-17:** the description and the overview set through the API at the owner's word (`PATCH /mods/<id>` takes `description` and `summary`), read back, and the page looked at: its pictures name nothing but Claude Code in VS Code's status bar, its requirements are EDGEbuilder and EDGEkit, and it has no video.
 
 `tools/nexus-words.mjs` (REDcode's file, copied as it is: change it there first) checks the description, the file's description and a version's changelog summary; the release workflow runs it and stops on it. By hand: `npm run nexus:words`.
 
@@ -32,7 +34,7 @@ A changelog posted on Nexus can't be changed, through its API or on the site, so
 | Mod name | EDGEfab |
 | Version | EDGEfab's version, from `extensions/edgefab/package.json`; the release sets it |
 | Category | Modders Resources and Tutorials, as the other EDGE tools |
-| Brief overview | Turn a 3D model into a prop for Cyberpunk 2077, in VS Code: real size, levels of detail, materials and collision, into your mod project, ready to place. A preview, and a VS Code extension, not a game mod. (255 characters at most; this is 204) |
+| Brief overview | EDGEfab is a next-gen "fabricator" that creates, views and modifies a variety of 3D game assets. The current preview release turns a 3D model into a game prop and imports it into your project, or into the running live game via EDGEbuilder. (The owner's words, without making props from a description since 2026-12-17; Nexus takes 350 characters) |
 | Author | Edgemodders |
 | Language | English |
 | Primary image | `docs/assets/brand/nexus.png` (1280 x 640, the props layout with a Desk, and the EDGEmodders header the owner added by hand on 2026-11-15. `tools/brand/render.ps1` draws it without the header: rendering it again means adding the header again). The banner (`docs/assets/brand/banner.png`) is already at the top of the description |
