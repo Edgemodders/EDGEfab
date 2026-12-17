@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <title>Shadow Box</title>
 <script src="rednode://ui/rednode-ui.js"></script>
-<!-- Closed, the page is empty and clear, so every click falls through it. Open, a 4% tint (over REDnode's click-through
-     threshold of 8) makes the whole view take the mouse. -->
+<!-- Closed, the page is empty and clear, so every click falls through it. Open or opening, a 4% tint (over REDnode's
+     click-through threshold of 8) makes the whole view take the mouse. -->
 <style>
   html, body { margin: 0; width: 100vw; height: 1080px; overflow: hidden; background: transparent; }
   body.closed > * { display: none; }
+  body:not(.opening) #opening, body.opening rn-window { display: none; }
+  #opening { position: absolute; left: 0; right: 0; top: 45%; text-align: center; font: 600 18px var(--rn-sans, sans-serif); color: var(--rn-fg); text-shadow: 0 0 6px #000; pointer-events: none; }
   #view { position: absolute; inset: 0; background: rgba(0, 0, 0, .04); cursor: grab; }
   rn-window { position: absolute; right: 40px; top: 80px; width: 320px; }
   #title { font: 600 15px var(--rn-sans, sans-serif); color: var(--rn-fg); overflow-wrap: anywhere; }
@@ -24,6 +26,7 @@
 </head>
 <body class="closed">
   <div id="view"></div>
+  <div id="opening">Opening the Shadow Box...</div>
   <rn-window title="Shadow Box" draggable closable>
     <div id="title"></div>
     <div id="by" class="dim"></div>
@@ -48,7 +51,8 @@
   channel.on((m) => {
     if (m?.type !== 'state') return;
     state = m.state;
-    document.body.classList.toggle('closed', !state.open);
+    document.body.classList.toggle('closed', !state.open && !state.opening);
+    document.body.classList.toggle('opening', !!state.opening);
     if (!state.open) return end();
     $('title').textContent = state.title || 'Nothing in it yet';
     $('by').textContent = state.by ? `from ${state.by}` : '';

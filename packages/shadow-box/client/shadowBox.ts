@@ -46,6 +46,8 @@ export interface BoxOptions {
 
 export interface BoxState {
   open: boolean;
+  /** Whether the player has the mouse in the game (F10). Without it the game still has it: say F10 turns the object. */
+  mouse?: boolean;
   by: string;
   title: string;
   objects: { key: string; title: string; by: string; entityId: string }[];

@@ -160,8 +160,8 @@ It takes the place of SB0, a test app with a button per question (built 2026-12-
 |---|---|---|
 | 1 | In the game, press F10 and open REDnode's **Mod Manager**. On **Shadow Box**, allow **Archives** and **Solo**. | Both are allowed, and Shadow Box says it is running. |
 | 2 | Still in F10, click another REDnode window, then click empty screen. | Everything works as always: the closed Shadow Box shows nothing and takes no clicks. |
-| 3 | In VS Code's F5 window, open EDGEfab's **Game Assets**, press **Filter...** and type `barrel_drum_a`. Right-click `barrel_drum_a.mesh` and choose **View in the Shadow Box**. Go to the game, press F10 and **Allow** EDGEfab. | **Look:** is there a black room with the oil drum lit in it? |
-| 4 | In the game (F10 if you have no cursor), drag the drum left and right. | **Look:** does it turn smoothly? |
+| 3 | In VS Code's F5 window, open EDGEfab's **Game Assets**, press **Filter...** and type `barrel_drum_a`. Right-click `barrel_drum_a.mesh` and choose **View in the Shadow Box**. Go to the game, press F10 and **Allow** EDGEfab, then wait without clicking until the drum is there. | **Look:** is there a black room with the oil drum lit in it? |
+| 4 | If there is no cursor and no **Shadow Box** panel at the right, press F10 **once** (a second press closes the box). Drag the drum left and right. | **Look:** does it turn smoothly? |
 | 5 | Roll the wheel in as far as it goes. | **Look:** is the close-up sharp? |
 | 6 | Drag with the right button, then the middle button, then with Shift held. Then double-click. | Right looks around it, middle slides the view, Shift moves the lamp, and a double click goes back to the start. |
 | 7 | Drag the **Lamp** slider to 0. | **Look:** is it pitch black? |
@@ -172,6 +172,10 @@ It takes the place of SB0, a test app with a button per question (built 2026-12-
 | 12 | Leave the car in the box and tell the EDGEfab session "add the drum and a person". **Allow** it in the game if it asks. | Both come in beside the car while time stands still. |
 | 13 | Look at the person. | **Look:** do they stand naturally? If not, switch on **Let time run** and say whether that fixes it. |
 | 14 | With the box open, press Esc, open it again from VS Code, and load a save while it is open. | The box closes, and after the load nothing is left changed: V's view, the HUD, time and sound. |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-17 | Shadow Box 0.1.0, EDGEfab main through F5, REDnode 0.101.0 | **Under way** (the owner). Steps 1 to 3 as expected. Step 4: no turning or zooming, the mouse still controlled V. REDnode's log says why: a click 8 s after Allow, while the room was being made and the box's page was still clear, fell through to the game and ended the cursor; later F10 was pressed twice within half a second, which closes the box. **Changed in 0.1.1:** the page takes the mouse from the moment it starts opening and says so, Esc closes the box also when it opened with the cursor already there, a box opened for something the game hasn't got closes again, and EDGEfab's message says to press F10 once. A box that takes the mouse by itself needs REDnode ([REDnode #73](https://github.com/Edgemodders/REDnode/issues/73)) |
 
 **What it decides:** whether REDnode's environment call ([REDnode #71](https://github.com/Edgemodders/REDnode/issues/71)) is needed (steps 7, 8 and 11), and whether the box can stop time for every object (steps 12 and 13).
 

@@ -35,6 +35,8 @@ const recordFile = path.join(pkg.dataDir, 'open.json');
 
 const box = {
   open: false,
+  /** The room is being made, which takes some seconds: the page already takes the mouse, so a click doesn't end F10. */
+  opening: false,
   /** Who asked last, such as "EDGEfab", and the title they gave. */
   by: '',
   title: '',
@@ -53,12 +55,16 @@ let room = null;
 let lamp = null; // { id, ref }
 let camera = null; // { id, ref }
 let home = null; // the view a double click goes back to
+let was = {}; // the game's state as last heard
 let interactive = false; // the player has had the mouse in the box since it opened
 
 /** The box in plain values, for callers and the page. */
 export function state() {
   return {
     open: box.open,
+    opening: box.opening,
+    // Whether the player has the mouse in REDnode's windows (F10). Without it the game keeps it, and the panel is hidden.
+    mouse: was.overlay === 'interactive',
     by: box.by,
     title: box.title,
     objects: [...objects.values()].map((o) => ({ key: o.key, title: o.title, by: o.by, ...o.what, at: o.at, yaw: o.yaw, entityId: o.id?.hash ?? '' })),
@@ -298,6 +304,17 @@ async function mount() {
 
 async function open() {
   if (box.open) return;
+  box.opening = true;
+  changed();
+  try {
+    await makeRoom();
+  } finally {
+    box.opening = false;
+    if (!box.open) changed();
+  }
+}
+
+async function makeRoom() {
   const s = await game.state();
   if (!s.world) throw new Error('Load a save first: the Shadow Box stands above V.');
   if (s.menu) throw new Error("Close the game's menu first, then open the Shadow Box.");
@@ -306,7 +323,6 @@ async function open() {
   box.centre = { x: p.X, y: p.Y, z: p.Z + 40 };
   box.yaw = 0;
   box.note = '';
-  interactive = false;
   const at = { ground: false, alwaysSpawned: true, tags: [TAG] };
   try {
     try {
@@ -333,6 +349,7 @@ async function open() {
       .then((was) => remember({ tier: was === HUD_HIDDEN || was === 0 ? 1 : was }))
       .catch((err) => console.log(`The HUD stays: ${err.message}`));
     await ui.solo(true).catch(() => undefined); // until the player allows it, other windows stay
+    interactive = was.overlay === 'interactive'; // opened with the cursor already there: leaving it closes the box
   } catch (err) {
     box.open = true; // so giveBack takes out what came
     await giveBack();
@@ -406,7 +423,16 @@ export function show(list, { by = 'A package', title = '', files = [], time, kee
     const fresh = !box.open;
     await open();
     const before = new Set(objects.keys());
-    for (const o of wanted) await put(o);
+    try {
+      for (const o of wanted) await put(o);
+    } catch (err) {
+      // Opened for something the game can't show: not left standing in an empty black room.
+      if (fresh) {
+        await giveBack();
+        changed('closed');
+      }
+      throw err;
+    }
     if (!keep) for (const key of before) if (!wanted.some((o) => o.key === key)) await take(key);
     box.by = by;
     box.title = title || wanted.map((o) => o.title).join(', ');
@@ -539,7 +565,6 @@ world.onRespawn((before, after) => {
   move('objects');
 });
 
-let was = {};
 game.onState((s) => {
   const before = was;
   was = s;
@@ -555,7 +580,10 @@ game.onState((s) => {
   // Left over from a crash, a hot reload or a load: given back once V is in the world.
   if (!box.open && s.world && !before.world && Object.keys(readRecord()).length) void inTurn(giveBack).catch(say);
   if (!box.open) return;
-  if (s.overlay === 'interactive') interactive = true;
+  if (s.overlay === 'interactive') {
+    interactive = true;
+    if (before.overlay !== s.overlay) changed();
+  }
   // Esc, F10 or a click outside: the player is done with the box. One opened from the desktop stays until then.
   else if (interactive) void close();
   if (s.menu && !before.menu) void close("The game's menu was opened, so the box closed.");

@@ -148,6 +148,8 @@ try {
   check("add() puts one beside it and steps back", b.objects.length === 2 && post.o.appearance === "rusty" && Math.abs(post.at.x - 101.5) < 0.01 && b.view.distance > a.view.distance);
   s.turn({ to: 90 });
   await settle();
+  check("the game still has the mouse: show() says so", a.mouse === false && b.mouse === false);
+  check("the page took the mouse while the room was made, and not after", g.posts.some((p) => p.state.opening && !p.state.open) && !g.posts.at(-1).state.opening);
   check("turned together, round the middle of the floor", Math.abs(post.at.x - 100) < 0.01 && Math.abs(post.at.y - 201.5) < 0.01 && Math.abs(2 * Math.atan2(post.q.k, post.q.r) - Math.PI / 2) < 1e-6);
   await s.remove("post");
   check("remove() takes one out", s.state().objects.length === 1 && !thing(/lamp_post/));
@@ -173,6 +175,7 @@ try {
   // ---- the player's mouse ------------------------------------------------------------------------------------------
   await s.show([{ record: "Vehicle.v_sport2_quadra_type66_player", title: "Type-66" }]);
   await gameState({ overlay: "interactive" });
+  check("F10 pressed: the box knows it has the mouse", s.state().mouse === true && g.posts.at(-1).state.mouse === true);
   const yaw = s.state().yaw;
   const before = g.moves;
   for (let i = 0; i < 50; i++) for (const h of on.channel) h({ type: "drag", what: "turn", x: 4, y: 0 });
@@ -204,6 +207,16 @@ try {
   check("open() for a package's own: where the floor is, time running", stage.open && stage.centre.z === 60.02 && stage.half === 7 && !g.paused);
   await s.close();
   check("close() gives it all back", given());
+
+  // Opened with F10 already on, as right after Allow: a click outside or Esc still closes it.
+  await gameState({ overlay: "interactive" });
+  const on10 = await s.show([{ mesh: Drum }]);
+  await gameState({ overlay: "passive" });
+  check("opened with the cursor already there: Esc closes it too", on10.mouse === true && given() && !s.state().open);
+
+  g.refuseSpawn = (o) => /nothere/.test(o.mesh ?? "");
+  check("opened for something the game hasn't got: it closes again", /Is its file in the game/.test(await refused(() => s.show([{ mesh: "mod\\nothere.mesh" }]))) && given() && !s.state().open && !g.posts.at(-1).state.opening);
+  g.refuseSpawn = null;
 
   // ---- what ends it otherwise --------------------------------------------------------------------------------------
   await s.show([{ mesh: Drum }]);

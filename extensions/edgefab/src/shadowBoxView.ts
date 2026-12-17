@@ -95,8 +95,9 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
     }
     const r = await showInShadowBox("EDGEfab", object, { files });
     if (r.ok) {
-      if (notes.length) void vscode.window.showInformationMessage(`EDGEfab: ${object.title} is in the Shadow Box. ${notes.join(" ")}`);
-      vscode.window.setStatusBarMessage("EDGEfab: in the Shadow Box. In the game, press F10 and drag to turn it; Esc leaves.", 10000);
+      // The box can't take the mouse from the game by itself: the player presses F10, once (a second press closes it).
+      const how = r.result.mouse ? "Drag to turn it; Esc leaves." : "In the game, press F10 once for the mouse, then drag to turn it. Esc leaves.";
+      void vscode.window.showInformationMessage([`EDGEfab: ${object.title} is in the Shadow Box. ${how}`, ...notes].join(" "));
       return;
     }
     hooks.log(`Shadow Box: ${r.why}: ${r.say}`);
