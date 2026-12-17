@@ -23,7 +23,7 @@ The owner's rule for every EDGE page on Nexus Mods (2026-12-17, through EDGEweb,
 
 `tools/nexus-words.mjs` (REDcode's file, copied as it is: change it there first) checks the description, the file's description and a version's changelog summary; the release workflow runs it and stops on it. By hand: `npm run nexus:words`.
 
-A changelog posted on Nexus can't be changed through its API.
+A changelog posted on Nexus can't be changed, through its API or on the site, so old lines stay as they are (the owner, 2026-12-17, through EDGEweb). A version's summary has to be right before it is posted.
 
 ## The Nexus form
 
