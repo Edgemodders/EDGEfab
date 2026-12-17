@@ -17,6 +17,11 @@ const EMPTY = 'base\\quest\\minor_quests\\mq061\\entities\\mq061_empty_entity.en
 const CAMERA = 'edge_shadowbox_camera';
 const PAUSE = 'EDGEShadowBox';
 const TAG = 'edge-shadow-box';
+/**
+ * The game's own volume settings turned down while the box is open: stopping time doesn't stop the world's sound (the
+ * owner, SB1 step 9). Music stays. Set as the Settings menu sets them; opening the game's menu closes the box first.
+ */
+const QUIET = ['SfxVolume', 'DialogueVolume', 'CarRadioVolume', 'RadioportVolume'];
 /** The scene tier that hides the game's HUD, as its cutscenes do. */
 const HUD_HIDDEN = 4;
 
@@ -117,6 +122,20 @@ async function player() {
   return v;
 }
 const timeSystem = () => api.GameInstance.GetTimeSystem(game.instance);
+
+/** The game's volume settings: read them, or set the ones given. Answers what they were. */
+async function volumes(set) {
+  const settings = await api.GameInstance.GetSettingsSystem(game.instance);
+  if (!settings) throw new Error('the game has no settings system');
+  const was = {};
+  for (const name of set ? Object.keys(set) : QUIET) {
+    const v = await settings.GetVar('/audio/volume', name);
+    if (!v) continue;
+    was[name] = await v.GetValue();
+    if (set && was[name] !== set[name]) await v.SetValue(set[name]);
+  }
+  return was;
+}
 
 /** Sets the scene tier (4 hides the game's HUD) and answers the one before. */
 async function sceneTier(value) {
@@ -349,6 +368,10 @@ async function makeRoom() {
       .then((was) => remember({ tier: was === HUD_HIDDEN || was === 0 ? 1 : was }))
       .catch((err) => console.log(`The HUD stays: ${err.message}`));
     await ui.solo(true).catch(() => undefined); // until the player allows it, other windows stay
+    // Written down before it is changed, so a crash gives it back too.
+    await volumes()
+      .then((was) => (remember({ volumes: was }), volumes(Object.fromEntries(Object.keys(was).map((k) => [k, 0])))))
+      .catch((err) => console.log(`The world's sound stays: ${err.message}`));
     interactive = was.overlay === 'interactive'; // opened with the cursor already there: leaving it closes the box
   } catch (err) {
     box.open = true; // so giveBack takes out what came
@@ -375,6 +398,7 @@ async function giveBack() {
   }
   if (was.paused) await tries('Time', async () => (await timeSystem()).SetPausedState(false, PAUSE));
   if (was.tier !== undefined) await tries('The HUD', () => sceneTier(was.tier));
+  if (was.volumes) await tries('The sound', () => volumes(was.volumes));
   for (const s of world.spawned()) await world.remove(s.id).catch(() => false);
   await ui.solo(false).catch(() => undefined);
   objects.clear();

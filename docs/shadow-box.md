@@ -84,7 +84,7 @@ Showing the same object again keeps the view where the player left it. That make
 
 ## What ends it
 
-Esc, F10, Close on the panel, the game's menu, a save loading, or any tool's `close()`. The view, the time and the HUD come back as they were. If the game or REDnode stops while it is open, the next start gives them back.
+Esc, F10, Close on the panel, the game's menu, a save loading, or any tool's `close()`. The view, the time, the HUD and the sound come back as they were. While it is open the world is quiet: the game's effects, dialogue and radio volumes are set to 0 (music stays) and given back on close. If the game or REDnode stops while it is open, the next start gives them back.
 
 ## Changing it
 

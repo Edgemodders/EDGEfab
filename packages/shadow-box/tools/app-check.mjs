@@ -39,6 +39,7 @@ const component = (name) => ({
   SetIntensity: async (x) => void (g.lumen = x),
   SetColor: async (c) => void (g.color = c),
 });
+const sound = { SfxVolume: 80, DialogueVolume: 90, CarRadioVolume: 70, RadioportVolume: 60, MusicVolume: 50 };
 const board = { GetInt: async () => g.tier, SetInt: async (_id, x) => void (g.tier = x) };
 const v = { GetWorldPosition: async () => ({ X: 100, Y: 200, Z: 20, W: 1 }), GetFPPCameraComponent: async () => component("V"), GetEntityID: async () => ({ hash: "1" }) };
 globalThis.__rednode = {
@@ -51,6 +52,7 @@ globalThis.__rednode = {
     GameInstance: {
       GetTimeSystem: async () => ({ SetPausedState: async (x, source) => (g.calls.push(`pause ${x} ${source}`), void (g.paused = x)) }),
       GetBlackboardSystem: async () => ({ GetLocalInstanced: async () => board }),
+      GetSettingsSystem: async () => ({ GetVar: async (group, name) => (group === "/audio/volume" && name in sound ? { GetValue: async () => sound[name], SetValue: async (x) => void (sound[name] = x) } : null) }),
     },
   },
   archives: {
@@ -138,6 +140,7 @@ try {
   check("near enough to fill the view, for a drum", a.view.distance > 0.8 && a.view.distance < 3, `${a.view.distance.toFixed(2)} m`);
   check("the view is the box's, the HUD hidden, time stopped under its own name", g.active === "edge_shadowbox_camera" && g.tier === 4 && g.paused && g.calls.at(-1) === "pause true EDGEShadowBox");
   check("everything came before time was stopped", [...g.spawned.values()].every((e) => !e.paused));
+  check("the world's sound is down while it is open, the music left", sound.SfxVolume === 0 && sound.DialogueVolume === 0 && sound.CarRadioVolume === 0 && sound.RadioportVolume === 0 && sound.MusicVolume === 50);
   check("it says who asked, and sends opened", a.by === "EDGEbuilder" && g.events.at(-1).name === "opened" && g.posts.at(-1).state.open);
 
   // ---- beside it, from an assistant ----------------------------------------------------------------------------------
@@ -198,8 +201,8 @@ try {
   await page({ type: "show", object: { mesh: "nothing" } });
   check("a mistake on the panel is said on the panel", /not a \.mesh/.test(g.posts.at(-1).state.note));
   await gameState({ overlay: "passive" });
-  const given = () => g.active === "V" && !g.paused && g.tier === 1 && !g.solo && !g.spawned.size && !fs.existsSync(path.join(dataDir, "open.json"));
-  check("Esc closes it: the view, time and the HUD as they were, nothing left", given() && !s.state().open && g.events.at(-1).name === "closed", `${g.active}, tier ${g.tier}, ${g.spawned.size} left`);
+  const given = () => g.active === "V" && !g.paused && g.tier === 1 && !g.solo && !g.spawned.size && !fs.existsSync(path.join(dataDir, "open.json")) && sound.SfxVolume === 80 && sound.DialogueVolume === 90 && sound.CarRadioVolume === 70 && sound.RadioportVolume === 60;
+  check("Esc closes it: the view, time, the HUD and the sound as they were, nothing left", given() && !s.state().open && g.events.at(-1).name === "closed", `${g.active}, tier ${g.tier}, ${g.spawned.size} left`);
 
   // ---- opened for a package's own objects ----------------------------------------------------------------------------
   g.caller = { id: "edgefx", name: "EDGEfx" };
