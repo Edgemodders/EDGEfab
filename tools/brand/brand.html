@@ -109,10 +109,10 @@ h1 span { color: var(--yellow); }
   </div>
   <div class="desk">
     <div class="head">Desk<span class="chip">4 props</span></div>
-    <div class="prop on"><b>Rusty oil drum</b><small><span class="c">From words</span> &middot; 0.90 m &middot; 8 parts &middot; 3 LODs</small></div>
+    <div class="prop on"><b>Rusty oil drum</b><small><span class="c">From a GLB</span> &middot; 0.90 m &middot; 8 parts &middot; 3 LODs</small></div>
     <div class="prop"><b>Vending machine</b><small><span class="c">From a GLB</span> &middot; 1.80 m &middot; <span class="y">Glows</span> &middot; 6 parts</small></div>
-    <div class="prop"><b>Street bench</b><small><span class="c">From words</span> &middot; 1.60 m &middot; In the Library v2</small></div>
-    <div class="prop"><b>Neon street lamp</b><small><span class="c">From words</span> &middot; 3.20 m &middot; <span class="y">Glows</span> &middot; <span class="g">In a project</span></small></div>
+    <div class="prop"><b>Street bench</b><small><span class="c">From a GLB</span> &middot; 1.60 m &middot; In the Library v2</small></div>
+    <div class="prop"><b>Neon street lamp</b><small><span class="c">From a GLB</span> &middot; 3.20 m &middot; <span class="y">Glows</span> &middot; <span class="g">In a project</span></small></div>
   </div>
 </div>
 <script>
@@ -120,7 +120,8 @@ h1 span { color: var(--yellow); }
   if (location.search.includes("nexus")) {
     document.body.classList.add("nexus");
     // What the first release makes: props. The banner keeps the whole tool's line.
-    document.querySelector(".tag").textContent = "Turn a 3D model, or your words, into a prop for the game.";
+    // Nothing on Nexus about a feature that needs a paid service (nexus/README.md).
+    document.querySelector(".tag").textContent = "Turn a 3D model into a prop for the game.";
   }
 </script>
 </body>
