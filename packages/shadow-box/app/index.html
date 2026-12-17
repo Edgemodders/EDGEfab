@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <title>Shadow Box</title>
 <script src="rednode://ui/rednode-ui.js"></script>
+<!-- A page has to say where 'rednode' is; a Node mod doesn't. -->
+<script type="importmap">{ "imports": { "rednode": "rednode://sdk/index.js" } }</script>
 <!-- Closed, the page is empty and clear, so every click falls through it. Open or opening, a 4% tint (over REDnode's
      click-through threshold of 8) makes the whole view take the mouse. -->
 <style>
-  html, body { margin: 0; width: 100vw; height: 1080px; overflow: hidden; background: transparent; }
+  html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; }
   body.closed > * { display: none; }
   body:not(.opening) #opening, body.opening rn-window { display: none; }
   #opening { position: absolute; left: 0; right: 0; top: 45%; text-align: center; font: 600 18px var(--rn-sans, sans-serif); color: var(--rn-fg); text-shadow: 0 0 6px #000; pointer-events: none; }
@@ -79,6 +81,7 @@
   // The mouse. Movements are added up and sent once a frame.
   let drag = null;
   let moved = { x: 0, y: 0 };
+  let last = { x: 0, y: 0 };
   let sending = 0;
   function send() {
     sending = 0;
@@ -89,18 +92,21 @@
     if (sending) cancelAnimationFrame(sending);
     if (drag) send();
     drag = null;
-    if (document.pointerLockElement) document.exitPointerLock();
+    document.exitPointerLock(); // also one asked for and not given yet: a click can be quicker than the lock
   }
   view.addEventListener('contextmenu', (e) => e.preventDefault());
   view.addEventListener('pointerdown', (e) => {
     drag = e.shiftKey && e.button === 0 ? 'lamp' : ['turn', 'pan', 'view'][e.button] ?? null;
+    last = { x: e.clientX, y: e.clientY };
     // Held in place, so a long drag doesn't run out of screen.
     if (drag) view.requestPointerLock?.()?.catch?.(() => undefined);
   });
   addEventListener('pointermove', (e) => {
     if (!drag) return;
-    moved.x += e.movementX;
-    moved.y += e.movementY;
+    // Held, the pointer stays where it is and only its movement comes; free, REDnode's moves carry no movement.
+    moved.x += e.movementX || e.clientX - last.x;
+    moved.y += e.movementY || e.clientY - last.y;
+    last = { x: e.clientX, y: e.clientY };
     sending ||= requestAnimationFrame(send);
   });
   addEventListener('pointerup', end);
