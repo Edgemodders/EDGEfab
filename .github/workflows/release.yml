@@ -108,6 +108,8 @@ jobs:
         run: |
           node tools/release/notes.mjs "${VERSION}" --out "${RUNNER_TEMP}/notes.md"
           node tools/release/notes.mjs "${VERSION}" --nexus --out "${RUNNER_TEMP}/nexus-notes.txt"
+          # Nothing about a paid service on Nexus (the owner, 2026-12-17; nexus/README.md).
+          node tools/nexus-words.mjs nexus/description.bbcode nexus/nexus.json "${RUNNER_TEMP}/nexus-notes.txt"
 
       # The Nexus tool, shared by the Edgemodders repos at this tag (REDnode's docs/edgerepo.md). Outside
       # the workspace, so nothing packs it.

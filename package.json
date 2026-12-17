@@ -15,6 +15,7 @@
     "mcp:start": "node packages/edgefab-mcp/dist/server.cjs",
     "release:notes": "node tools/release/notes.mjs",
     "release:nexus": "node tools/release/nexus-zip.mjs",
+    "nexus:words": "node tools/nexus-words.mjs nexus/description.bbcode nexus/nexus.json",
     "nexus:pull": "node ../EDGErepo/tools/nexus/nexus.mjs pull",
     "nexus:status": "node ../EDGErepo/tools/nexus/nexus.mjs status",
     "release": "gh workflow run release.yml --ref main -f release=true"

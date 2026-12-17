@@ -15,6 +15,14 @@ The page is [38605](https://www.nexusmods.com/cyberpunk2077/mods/38605), made by
 
 From the first release on, the Release workflow's **Update Nexus Mods** box uploads each release: the zip as the main file (the first one on a new page, then a new version with the old one archived), the version's changelog, and `description.bbcode`. It stops first if the description was edited on Nexus since the last pull: then `npm run nexus:pull`, merge with `git diff nexus/`, commit, and run it again.
 
+## Nothing about a paid service
+
+The owner's rule for every EDGE page on Nexus Mods (2026-12-17, through EDGEweb, whose CLAUDE.md has it): no page, file description, changelog summary or image on Nexus names a paid service, a price, a key or credits. A feature that needs one is left off whole, since naming it without what it needs would mislead. For EDGEfab that is making props from words. The wiki, the docs site, the stores and the README still say plainly what a feature needs and what it may cost.
+
+`tools/nexus-words.mjs` (REDcode's file, copied as it is: change it there first) checks the description, the file's description and a version's changelog summary; the release workflow runs it and stops on it. By hand: `npm run nexus:words`.
+
+A changelog posted on Nexus can't be changed through its API.
+
 ## The Nexus form
 
 | Field | Value |
@@ -22,11 +30,11 @@ From the first release on, the Release workflow's **Update Nexus Mods** box uplo
 | Mod name | EDGEfab |
 | Version | EDGEfab's version, from `extensions/edgefab/package.json`; the release sets it |
 | Category | Modders Resources and Tutorials, as the other EDGE tools |
-| Brief overview | Turn a 3D model, or your words, into a prop for Cyberpunk 2077, in VS Code: real size, levels of detail, materials and collision, into your mod project, ready to place. Or ask Claude. A preview, and a VS Code extension, not a game mod. (255 characters at most; this is 235) |
+| Brief overview | Turn a 3D model into a prop for Cyberpunk 2077, in VS Code: real size, levels of detail, materials and collision, into your mod project, ready to place. A preview, and a VS Code extension, not a game mod. (255 characters at most; this is 204) |
 | Author | Edgemodders |
 | Language | English |
 | Primary image | `docs/assets/brand/nexus.png` (1280 x 640, the props layout with a Desk, and the EDGEmodders header the owner added by hand on 2026-11-15. `tools/brand/render.ps1` draws it without the header: rendering it again means adding the header again). The banner (`docs/assets/brand/banner.png`) is already at the top of the description |
-| Requirements | On Nexus: REDcode (35421); EDGEbuilder (36627) to place props, optional. Off-site: VS Code 1.70 or later (or VSCodium, or EDGEkit); optional Tripo and OpenAI API keys, for props from words |
+| Requirements | On Nexus: REDcode (35421); EDGEbuilder (36627) to place props, optional. Off-site: VS Code 1.70 or later (or VSCodium, or EDGEkit) |
 | Permissions | MIT: open source, free to modify and redistribute with the license notice. Bundled packages keep their licenses (`THIRD-PARTY-NOTICES.txt`). REDbridge, which comes with REDcode, is GPL-3.0 |
 | Tags | Modders resource, utility, tools |
 
