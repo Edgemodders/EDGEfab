@@ -94,8 +94,8 @@ The package and the client live in EDGEfab (`packages/shadow-box`), and a need g
 
 | Question | State |
 |---|---|
-| Is the room dark by day, and is the exposure the same at noon and at night | The first game test says. If not, REDnode #71 (an environment of our own) is needed: the owner's answer there (2026-12-16, through EDGEweb) is after REDnode's RN46, and only if the black shell is not dark enough without it |
-| Does everything spawned show while time is stopped | Same test. A person spawned into stopped time may stand in a bind pose: use `time: 'running'` |
+| Is the room dark by day, and is the exposure the same at noon and at night | **Settled 2026-12-17** (SB1 in the game): pitch black with the lamp at 0, the brightness steady, a car the same at noon and at midnight. REDnode #71 isn't needed for the box. If that ever changes, EDGEspace's darkness spike (2026-12-18) found a sector-free fallback worth trying first: the game's own `24h_cyberspace_v002.envparam`, whose 600 m far plane leaves no sky, through an environment area (notifier priority in the game's range, about 6 or 7) |
+| Does everything spawned show while time is stopped | **Settled 2026-12-17:** a car, the drum and a person added beside them with time stopped, all shown |
 | Taking the mouse by itself when opened from a desktop tool | Asked as [REDnode #73](https://github.com/Edgemodders/REDnode/issues/73). Until then the player presses F10 once |
 | How players get it | Today by hand, through EDGEdeck. It is one folder with its archive inside, so a tool could offer to install it, as REDcode does with its own package. The owner's to decide |
 | A picture from the box for a tool or a chat | Not yet: an assistant uses REDnode's `game_image` |
