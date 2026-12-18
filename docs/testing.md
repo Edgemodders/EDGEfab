@@ -191,7 +191,7 @@ It takes the place of SB0, a test app with a button per question (built 2026-12-
 | 1 | **Game Assets**, filter `barrel_drum_a`, right-click the mesh | **View in the Shadow Box** in the menu, beside View in REDcode. Press it: a warning, "EDGEfab: Start the game with REDnode and load a save to use the Shadow Box." with no other button |
 | 2 | Right-click the mesh under **Meshes** in the Project view; press it there too | The same, and no **Pack and Play** button (that is for a file the game hasn't got) |
 | 3 | **Add to Desk** on the drum, then right-click it on the Desk | The same |
-| 4 | On the Desk, **Import a Model...** with any GLB, then right-click it | **View in the Shadow Box** isn't offered: a made prop isn't in the game's files yet |
+| 4 | On the Desk, **Import a Model...** with any GLB, then right-click it; press **View in the Shadow Box** | Offered (SB2 packs a made prop as a preview). Pressed: the same warning at once, and nothing packed (no progress notification, no `%LOCALAPPDATA%\EDGEfab\preview` folder made) |
 | 5 | **Open a Game Car...**, a Type-66, then right-click it; press it | Offered; the same warning |
 
 | Run | Date | Part | Build | Result |
