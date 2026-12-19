@@ -571,6 +571,32 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 
 **In the order (the owner, 2026-12-16: "yes, build the Shadow Box next"):** SB1 and SB2 next, before FW: FW's clothes and FS's walls will both be judged in it. SB3 and SB4 after, as FMe.
 
+### Game materials for a made prop (the owner, 2026-12-18)
+
+**The owner's use case, the one EDGEfab is aimed at:** Tripo sends a model, its named parts and their textures. Its textures are flat pictures, not the game's layered materials, and the game's own materials look better in the game where a similar one exists: a polished steel part should wear the game's polished steel. EDGEmat does the material work (a game surface or material on a part, a layer changed, a new color added to a surface, decals, a material composed of layers; EDGEmat 0.3.3 to 0.4.0). **EDGEfab orchestrates it:** the prop in the Shadow Box, the parts that need a game material found and picked (by clicking the part, most likely), then either the modder picks each material by eye, or **an agent assesses the whole model, its parts and textures, and swaps materials across all of it** as well as it can. Later the same automated pass runs inside a bigger workflow that **makes sets of objects from a prompt**.
+
+**What is there already** (2026-12-18):
+
+| Piece | Where | State |
+|---|---|---|
+| Named parts, one material and one texture atlas each | EDGEfab F1 (Tripo in parts, `parts.ts`) | Built, in the game |
+| A game surface or `.mi` on a part, Back to the Model's Texture | EDGEmat #12, `mat_apply`, `mat_parts`, `mat_materials` | Released (0.3.3), in the game |
+| New colors on a surface, a composed material, a click on a part opening a menu of what can go on it | EDGEmat 0.4.0 (`mat_edit` `newColor`, `mat_compose`; its View in 3D) | Released 2026-12-18 |
+| A swapped part kept on Add to Project again | EDGEfab `keep.ts` (EDGEfab #6) | Built |
+| The prop in the game's light | Shadow Box, SB2 (`fab_shadowbox`) | SB1 passed 13 of 14 in the game; SB2 to run |
+
+**The gaps, proposed as stages** (Claude, 2026-12-18; to agree):
+
+| Stage | Builds | Why |
+|---|---|---|
+| **GM1 Swaps on the Desk** | A part's game material recorded on the Desk item (and so in the Library), not only in a project: the surface or `.mi`, a new color, a composed recipe. Add to Project and the Shadow Box preview build from it | Today a swap lives only in a project's mesh, so the box's preview of a Desk prop still shows Tripo's textures |
+| **GM2 Before and after in the box** | The prop with its swaps beside (or swapped with) the Tripo look, from the same view | How the modder judges a swap |
+| **GM3 Pick a part** | First in VS Code (the prop's 3D view, as EDGEmat's click on a part); then in the box itself, a click on the object naming the part under it (needs a pick from REDnode: which submesh a ray hits, unverified) | "Select them in the 3D viewer" |
+| **GM4 An agent's pass** | For an assistant, per part: its name, size, average color, how metallic and rough, and crops of its texture as pictures (`fab_parts`, so Claude can see them); then EDGEmat's tools to find and put on a game material, a new color or decals; the box to look; the swaps recorded (GM1). A written recipe for the assistant (MCP instructions), and the same as one command when EDGEfab has its own agent (FA) | The whole model done at once, to the best of the agent's ability |
+| **GM5 Sets** | A prompt for several objects, each made, matched (GM4) and added | Part of F2 and FA; noted here so GM4's pieces fit it |
+
+**Open with the owner:** where a swap lives (proposed: on the Desk item, carried into projects and the Library); whether picking starts in VS Code or in the box; whether GM comes before FW (proposed: GM1 to GM4 straight after SB, as part of FM).
+
 ### FM in the order
 
 **Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): wearables (FW) then buildings (FS) come right after FM: **F0, F1, F3, FM, FW, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**. **Agreed 2026-12-10** (the owner): vehicle appearances (FVa) right after FM and in 1.0, whole vehicles (FVb) after F7a: **F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9** ([below](#fv-in-the-order)).
