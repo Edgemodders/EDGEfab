@@ -581,7 +581,8 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 |---|---|---|
 | Named parts, one material and one texture atlas each | EDGEfab F1 (Tripo in parts, `parts.ts`) | Built, in the game |
 | A game surface or `.mi` on a part, Back to the Model's Texture | EDGEmat #12, `mat_apply`, `mat_parts`, `mat_materials` | Released (0.3.3), in the game |
-| New colors on a surface, a composed material, a click on a part opening a menu of what can go on it | EDGEmat 0.4.0 (`mat_edit` `newColor`, `mat_compose`; its View in 3D) | Released 2026-12-18 |
+| A click on a part's row on EDGEmat's Desk opening a menu of what can go on it | EDGEmat 0.4.0 | Released 2026-12-18 |
+| New colors on a surface, a composed material (a base and wear layers by coverage words), both on a part's own entry | EDGEmat main `d079454` (`useSurface` with `newColor`, `composeMaterial` with `onPart`; EDGEmat's message of 2026-12-19) | Not released: in edgemat-core's next release (0.5.0 as planned); each seen in the owner's game on 2026-12-18; composed dirt lighter in the game than in EDGEmat's bake |
 | A swapped part kept on Add to Project again | EDGEfab `keep.ts` (EDGEfab #6) | Built |
 | The prop in the game's light | Shadow Box, SB2 (`fab_shadowbox`) | SB1 passed 13 of 14 in the game; SB2 to run |
 
