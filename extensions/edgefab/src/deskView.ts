@@ -7,7 +7,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
-  type EditRecord, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
+  partMaterialsView, plainChoice, readPartMaterials,
+  type EditRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 
 const GroupWords: Record<string, string> = { body: "Body", glass: "Glass", wheels: "Wheels", lights: "Lights", interior: "Interior", extras: "Stickers and extras" };
@@ -33,6 +34,8 @@ export interface DeskEntry {
   edited?: { record?: EditRecord; undo: boolean; blend?: string };
   /** Weathered looks (FMa), the original look kept. */
   looks?: WeatherLook[];
+  /** Game materials on its parts (GM1), by part material. */
+  gameMaterials?: Record<string, PartChoice>;
   /** A game car (FVa), a <name>.vehicle.asset item: its looks and parts. */
   vehicle?: VehicleRecord;
 }
@@ -68,7 +71,8 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const state = prepared ? editState(folder) : undefined;
       const edited = state && (state.edited || state.record?.saves) ? { record: state.record, undo: state.edited, blend: state.blend } : undefined;
       const looks = prepared ? readWeather(raw).looks : [];
-      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, library: asset.library, fixed, edited, looks, at: fs.statSync(folder).mtimeMs });
+      const gameMaterials = prepared ? readPartMaterials(raw).parts : undefined;
+      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, library: asset.library, fixed, edited, looks, gameMaterials, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -133,6 +137,22 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       if (saves) {
         const when = entry.edited?.record?.date ? new Date(entry.edited.record.date).toLocaleString() : "";
         lines.push({ kind: "line", label: `Edited in Blender, ${saves} save${saves === 1 ? "" : "s"}`, detail: when ? `last ${when}` : undefined, icon: "edit", tooltip: [entry.edited?.blend ? `Its Blender file: ${entry.edited.blend}` : "", entry.edited?.undo ? "Undo Blender Edits puts it back as it was before." : ""].filter(Boolean).join("\n") || undefined });
+      }
+      const game = Object.entries(entry.gameMaterials ?? {});
+      if (game.length) {
+        const raw = path.join(entry.folder, "source", "raw", entry.name);
+        const partName = (m: string) => p.parts?.find((x) => x.material === m)?.name ?? (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
+        const each = game.map(([m, c]) => `${partName(m)}: ${plainChoice(c)}`);
+        const view = partMaterialsView(raw);
+        const drawn = fs.existsSync(view);
+        lines.push({
+          kind: "line",
+          label: `Game materials on ${game.length} part${game.length === 1 ? "" : "s"}`,
+          detail: each.join("; "),
+          icon: "symbol-color",
+          tooltip: `${game.map(([m, c]) => `${partName(m)}: ${plainChoice(c)}${c.by !== "You" ? ` (chosen by ${c.by}${c.why ? `: ${c.why}` : ""})` : ""}`).join("\n")}\n\n${drawn ? "Click to see it in 3D in them (close to the game, not exact)." : "Use a Game Material... draws its 3D view again."} The model's own textures stay: Back to its own texture puts a part on them again. Add to Project, Add to Library and the Shadow Box carry them into the game.`,
+          open: drawn ? view : undefined,
+        });
       }
       for (const look of entry.looks ?? []) {
         const raw = path.join(entry.folder, "source", "raw", entry.name);

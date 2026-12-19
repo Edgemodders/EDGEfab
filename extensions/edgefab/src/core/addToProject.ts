@@ -21,6 +21,7 @@ import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
 import { readWeather } from "./weather";
+import { applyPartMaterials, type AppliedPart } from "./partMaterials";
 
 /**
  * How the prop is solid. "physical": one entPhysicalMeshComponent, its box in the mesh's physics data
@@ -134,6 +135,8 @@ export interface AddResult {
   kept: string[];
   /** The parts that keep a material given to them since the last add. */
   swapped: SwappedPart[];
+  /** The game materials chosen on the Desk (GM1), by part material: what each part's entry takes now. */
+  gameMaterials?: Record<string, AppliedPart>;
   /** The weathered looks carried in (FMa), each with its own entity; empty when the prop has none. */
   looks: AddedLook[];
   notes: string[];
@@ -480,11 +483,14 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const keptNames: string[] = [];
   const carried = new Map<string, EntryLook>();
   let beforeFiles: string[] = [];
+  // The game materials the last add put on from the Desk (GM1): not a change made in the project, so not kept as one.
+  let lastGame: Record<string, AppliedPart> = {};
   if (replaced && fs.existsSync(record)) {
     try {
-      const last = JSON.parse(fs.readFileSync(record, "utf8")) as { files?: string[]; materials?: RecordedMaterial[] };
+      const last = JSON.parse(fs.readFileSync(record, "utf8")) as { files?: string[]; materials?: RecordedMaterial[]; gameMaterials?: Record<string, AppliedPart> };
       beforeFiles = last.files ?? [];
       for (const m of last.materials ?? []) before.set(m.name, m);
+      lastGame = last.gameMaterials ?? {};
     } catch {
       notes.push("Couldn't read the last Add's record, so its old files stay in the project.");
     }
@@ -501,7 +507,8 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
         const looks = old?.json ? entryLooks(JSON.parse(old.json)) : new Map<string, EntryLook>();
         for (const name of prepared.materials) {
           const look = looks.get(name), was = before.get(name);
-          if (look && was && isSwapped(look, was.mi)) carried.set(name, look);
+          const fromDesk = lastGame[name] && look?.base?.toLowerCase() === lastGame[name].mi.toLowerCase();
+          if (look && was && isSwapped(look, was.mi) && !fromDesk) carried.set(name, look);
         }
       } catch {
         notes.push("Couldn't read the mesh from the last add, so any part given another material is back on the model's textures.");
@@ -614,7 +621,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const kept = keptNames.map((name) => before.get(name)!);
   for (const m of kept) {
     for (const f of [m.mi, ...(m.textures ?? [])]) written.add(rel(onDisk(req.project.archive, f)));
-    result.push({ name: m.name, mi: m.mi, textures: m.textures ?? [], applied: true, glow: m.glow, approximated: [] });
+    result.push({ name: m.name, mi: m.mi, textures: m.textures ?? [], written: [], kept: m.textures ?? [], applied: true, glow: m.glow, approximated: [] });
   }
   result.sort((a, b) => prepared.materials.indexOf(a.name) - prepared.materials.indexOf(b.name));
   const swapped: SwappedPart[] = [];
@@ -627,6 +634,21 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     await req.call("cr2w.fromJson", { outFile: meshFile, json: JSON.stringify(meshJson) });
     for (const [material, look] of carried) swapped.push({ material, base: look.base! });
   }
+  // 4c. The game materials chosen on the Desk (GM1), over the model's textures; over a material given in the project too.
+  const partName = (m: string) => prepared.parts?.find((p) => p.material === m)?.name ?? (m.startsWith(`${itemName}_`) ? m.slice(itemName.length + 1) : m);
+  const game = await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log });
+  for (const a of Object.values(game.applied)) for (const f of a.files) written.add(rel(onDisk(req.project.archive, f)));
+  for (const m of Object.keys(game.applied)) {
+    const at = swapped.findIndex((x) => x.material === m);
+    if (at >= 0) {
+      swapped.splice(at, 1);
+      notes.push(`${partName(m)}: the game material chosen on the Desk replaces the one given in the project.`);
+    }
+  }
+  notes.push(...game.notes);
+  const gameParts = Object.keys(game.applied).map(partName);
+  if (gameParts.length) notes.push(`${gameParts.join(", ")} ${gameParts.length > 1 ? "wear the game materials" : "wears the game material"} chosen on the Desk.`);
+
   if (kept.length) notes.push(kept.length === prepared.materials.length ? `All ${kept.length} materials are unchanged: kept, not made again.` : `${kept.length} of ${prepared.materials.length} materials are unchanged: kept, not made again.`);
   if (swapped.length) notes.push(`${swapped.map((x) => x.material).join(", ")} ${swapped.length > 1 ? "keep the materials" : "keeps the material"} given since the last add.`);
 
@@ -716,6 +738,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     // Each material's textures and what it was made from, so the next add keeps the unchanged ones.
     materials: result.map((m): RecordedMaterial => ({ name: m.name, mi: m.mi, glow: m.glow, textures: m.textures, source: withPixels(sources[m.name], sourceFiles[m.name]) })),
     swapped,
+    gameMaterials: game.applied,
     looks: looks.filter((l) => l.parts.length || l.decals.length).map((l) => ({ appearance: l.appearance, entity: l.entity, parts: l.parts, decals: l.decals })),
     added: new Date().toISOString(),
     files: [...written],
@@ -723,5 +746,5 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   fs.writeFileSync(record, JSON.stringify(out, null, 2));
   if (asset.license?.source === "tripo" && asset.license.plan === "free") notes.push("Made on Tripo's free plan: the model is Tripo's, so it can't go in a released mod.");
 
-  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, looks, notes };
+  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, gameMaterials: game.applied, looks, notes };
 }

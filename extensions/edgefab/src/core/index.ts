@@ -36,7 +36,11 @@ export { layerPartFrom } from "./layers";
 export { projectCarLooks, projectMeshes, projectProps, propRecords, ProjectPropsWhere, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./projectProps";
 export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, type MeshNode } from "./gameAssets";
 export { compileFilter } from "./treeFilter";
-export { packPreview, previewDir, previewLooks, type Preview, type PreviewRequest } from "./boxPreview";
+export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
+export {
+  choosePartMaterial, describeParts, drawModel, findPartMaterials, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,
+  type ChooseResult, type MaterialFound, type PartChoice, type PartLook, type SurfaceFound,
+} from "./partMaterials";
 export {
   bakeMask, loadWeatherModel, partOf, readWeather, removeWeather, weatherBase, weatherPart, weatherRecipe, DefaultMaskSize, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherError, WeatherPresets,
   type BakedMask, type LookDecal, type MaskOptions, type WeatherLayer, type WeatherLook, type WeatherModel, type WeatherRecipe, type WeatherRecord, type WeatherRequest, type WeatherResult, type WeatherWhere,

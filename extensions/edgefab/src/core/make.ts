@@ -14,6 +14,7 @@ import { drawViews, readPictures, takeWhat, type PictureCall, type PictureTake }
 import { generateModel, type TextToModel, type TripoCall, type TripoTask } from "./tripo";
 import { blenderToGlb, ModelExtensions, needsBlender, type BlenderReport } from "./blender";
 import { readWeather, renameWeather, weatherFile } from "./weather";
+import { renamePartMaterials } from "./partMaterials";
 import { isGameItem, notForGameProps } from "./gameRecord";
 
 /** Tripo's settings for a model from an item's pictures (the words and views come from the item). */
@@ -354,8 +355,9 @@ export async function renameInside(raw: string, name: string): Promise<void> {
   };
   const preparedFile = path.join(raw, "prepared.json");
   fs.writeFileSync(preparedFile, JSON.stringify(fix(JSON.parse(fs.readFileSync(preparedFile, "utf8"))), null, 2));
-  // Weathered looks name their appearance and parts by the prop too.
+  // Weathered looks name their appearance and parts by the prop too, and so do the parts' game materials.
   await renameWeather(raw, was, name);
+  renamePartMaterials(raw, renamed);
 }
 
 /**

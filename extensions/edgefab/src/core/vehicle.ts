@@ -20,7 +20,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { copyToDocument, unpartition, prune } from "@gltf-transform/functions";
 import {
   bridgeOver, buildLibrary, defaultCacheDir, isCurrent, loadLibrary, MaskSize, openSetup, parseSetup, renderMaterials, withSetup,
-  type BridgeCall, type Library, type MaskSet,
+  type BridgeCall, type Library, type MaskSet, type OpenedSetup,
 } from "@edgemodders/edgemat-core";
 import { deskDir, slug } from "./config";
 import { quiet } from "./quiet";
@@ -806,7 +806,7 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
   // A look of the modder's own with its paint changed: each edited setup's color map, drawn once here and handed
   // to EDGEmat's renderer in place of the game's (its `live` hook, as EDGEmat's own editor does). The kept renders
   // name the paint they were drawn with, so a changed paint draws again and the game's looks keep theirs.
-  const painted = new Map<string, string>(); // setup game path, lowercase -> color map
+  const painted = new Map<string, OpenedSetup>(); // setup game path, lowercase -> the setup as edited, opened
   const paints = render && lib ? (look.paints ?? []) : [];
   let paintKey = "";
   if (paints.length) {
@@ -826,8 +826,8 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
         let opened = await openSetup(bridge!, lib, work, { gamePath: p.setup }, p.mask);
         const weathered = look.weathering?.find((w) => p.mask && w.mask.toLowerCase() === p.mask.toLowerCase());
         if (weathered && opened.masks) opened = { ...opened, masks: weatheredMasks(opened.masks, weathered, raw, work) };
-        const drawn = withSetup(opened, parseSetup(JSON.parse(text)), lib, work).composite?.file;
-        if (drawn) painted.set(p.setup.toLowerCase(), drawn);
+        const drawn = withSetup(opened, parseSetup(JSON.parse(text)), lib, work);
+        if (drawn.composite?.file) painted.set(p.setup.toLowerCase(), drawn);
         else notes.push(`The paint changed on ${path.basename(p.setup)} couldn't be drawn (no mask set): drawn as the game has it.`);
       } catch (e) {
         notes.push(`The paint changed on ${path.basename(p.setup)} couldn't be drawn (${e instanceof Error ? e.message : String(e)}): drawn as the game has it.`);

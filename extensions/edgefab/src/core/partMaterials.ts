@@ -1,0 +1,716 @@
+// Game materials on a Desk prop's parts (GM1, docs/plan.md "Game materials for a made prop"): a part made by Tripo
+// wears a flat painted texture; the game's own materials look better in the game where one fits, such as its polished
+// steel on a steel part. The choice is made on the Desk (the owner, 2026-12-18: the Desk is where changes are tried
+// before they go anywhere) and kept in the item:
+//
+//   source\raw\<name>\game_materials\game_materials.json   { format, parts: { <material>: choice } }
+//   source\raw\<name>\game_materials\view.glb             the model with the chosen parts drawn in them
+//
+// A choice is one of EDGEmat's (EDGEmat #12, edgemat-core 0.4): a game surface (an .mltemplate in a one-layer setup,
+// with a color, tiling, roughness, metal and bumps as its presets name them) or a game material (.mi) as it is. Add to
+// Project puts them on through EDGEmat's core (useSurface, useGameMaterial), and so do Add to Library and the Shadow
+// Box's preview, which build through Add to Project. The model's own textures stay in the item untouched: taking a
+// choice off puts the part back on them.
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import {
+  bridgeOver, defaultCacheDir, describeSurface, findSurface, nearestColors, parseColor, gameMaterials, materialFit, renderMaterials, searchGameMaterials, searchTemplates,
+  useGameMaterial, useSurface, type BridgeCall, type Library, type RenderedMaterial, type Template,
+} from "@edgemodders/edgemat-core";
+import { isGameItem } from "./gameRecord";
+import { crop, decode, encodePng, resize, type Pixels } from "./pixels";
+import { quiet } from "./quiet";
+import { ensureLibrary } from "./vehicle";
+import { itemOf, partOf } from "./weather";
+
+export class PartMaterialError extends Error {}
+
+/** A game surface on a part, in a one-layer setup. Its presets by name, as EDGEmat's setup editor shows them. */
+export interface SurfaceChoice {
+  kind: "surface";
+  /** The .mltemplate's game path. */
+  surface: string;
+  /** In plain words, for lists. */
+  title: string;
+  /** A color preset's name, or words or #rrggbb (the surface's closest); left out, the surface's own. */
+  color?: string;
+  /** The color in plain words, when it is one of the surface's presets. */
+  colorTitle?: string;
+  /** How many times the surface repeats across the part's UV square; left out, from the part's size. */
+  tile?: number;
+  roughness?: string;
+  metal?: string;
+  bumps?: string;
+}
+
+/** A game material (.mi) as it is. */
+export interface GameMiChoice {
+  kind: "game";
+  mi: string;
+  title: string;
+  /** Put on although it doesn't suit any shape (materialFit's why). */
+  force?: boolean;
+}
+
+export type PartChoice = (SurfaceChoice | GameMiChoice) & {
+  /** When, and who chose: "You", or an assistant's name. */
+  set: string;
+  by: string;
+  /** Why it was chosen, in plain words, when an assistant chose it. */
+  why?: string;
+};
+
+export interface PartMaterials {
+  format: 1;
+  /** By the part's material name (the prop's name, then the part's). */
+  parts: Record<string, PartChoice>;
+}
+
+export const partMaterialsDir = (raw: string) => path.join(raw, "game_materials");
+export const partMaterialsFile = (raw: string) => path.join(partMaterialsDir(raw), "game_materials.json");
+export const partMaterialsView = (raw: string) => path.join(partMaterialsDir(raw), "view.glb");
+
+export function readPartMaterials(raw: string): PartMaterials {
+  try {
+    const r = JSON.parse(fs.readFileSync(partMaterialsFile(raw), "utf8")) as PartMaterials;
+    if (r && typeof r.parts === "object") return { format: 1, parts: r.parts };
+  } catch {
+    // none yet
+  }
+  return { format: 1, parts: {} };
+}
+
+function writePartMaterials(raw: string, r: PartMaterials): void {
+  if (!Object.keys(r.parts).length) {
+    fs.rmSync(partMaterialsDir(raw), { recursive: true, force: true });
+    return;
+  }
+  fs.mkdirSync(partMaterialsDir(raw), { recursive: true });
+  fs.writeFileSync(partMaterialsFile(raw), JSON.stringify(r, null, 2));
+}
+
+/** Rename on the Desk: the parts' material names take the new name too (make.ts renameInside). */
+export function renamePartMaterials(raw: string, renamed: (s: string) => string): void {
+  const r = readPartMaterials(raw);
+  if (!Object.keys(r.parts).length) return;
+  writePartMaterials(raw, { format: 1, parts: Object.fromEntries(Object.entries(r.parts).map(([m, c]) => [renamed(m), c])) });
+  // The view names its materials by the parts: drawn again by the next change, or Show Game Materials.
+  fs.rmSync(partMaterialsView(raw), { force: true });
+}
+
+/** A choice in plain words: "polished steel, dark grey". */
+export function plainChoice(c: PartChoice | SurfaceChoice | GameMiChoice): string {
+  if (c.kind === "game") return `${c.title} (a game material)`;
+  return [c.title, c.colorTitle ?? c.color, c.tile ? `${c.tile} repeats` : undefined].filter(Boolean).join(", ");
+}
+
+function deskProp(item: string): { name: string; raw: string; prepared: ReturnType<typeof itemOf>["prepared"] } {
+  const it = itemOf(item);
+  if (isGameItem(it.raw)) throw new PartMaterialError(`${it.name} is a game prop: its parts wear the game's materials already. Weather a Part changes their look.`);
+  return it;
+}
+
+// ---- what can go on a part ------------------------------------------------------------------------------------------
+
+export interface SurfaceFound {
+  surface: string;
+  title: string;
+  category: string;
+  group: string;
+  /**
+   * Its color presets, its own first: the game's name, in plain words, and a swatch. Many surfaces share the game's
+   * palette of about 900 presets, so only the first 12 are listed, and `nearest` answers the closest to a color asked.
+   */
+  colors: { name: string; plain: string; hex: string }[];
+  /** How many presets it has in all. */
+  colorCount: number;
+  /** With `near`: its presets closest to that color, closest first, with how far each is (0 the same). */
+  nearest?: { name: string; plain: string; hex: string; distance: number }[];
+}
+
+export interface MaterialFound {
+  mi: string;
+  title: string;
+  base: string;
+  glow: boolean;
+  glass: boolean;
+}
+
+function surfaceFound(t: Template, near?: string): SurfaceFound {
+  const info = describeSurface(t);
+  const all = info.colors.map((c) => ({ name: c.name, plain: c.plain, hex: c.hex }));
+  const first = info.defaultColor?.name;
+  const target = near ? parseColor(near) : undefined;
+  return {
+    surface: t.path, title: t.title, category: t.category, group: t.group,
+    colors: [...all.filter((c) => c.name === first), ...all.filter((c) => c.name !== first)].slice(0, 12),
+    colorCount: all.length,
+    ...(target ? { nearest: nearestColors(info, target, 6).map((c) => ({ name: c.name, plain: c.plain, hex: c.hex, distance: +c.distance.toFixed(3) })) } : {}),
+  };
+}
+
+async function library(call: BridgeCall, log: (line: string) => void): Promise<Library> {
+  const { lib, error } = await ensureLibrary(bridgeOver(call), log);
+  if (!lib) throw new PartMaterialError(`EDGEmat's library of the game's surfaces couldn't be read: ${error ?? "it isn't built"}. Opening EDGEmat once builds it.`);
+  return lib;
+}
+
+/**
+ * The game's surfaces and materials that fit some words ("polished steel", "rubber", "brushed aluminium"), for a
+ * person picking or an assistant matching. Surfaces come from EDGEmat's library; materials (.mi) from EDGEmat's list
+ * of those that suit any shape, read from the game once per version (about a minute the first time).
+ */
+export async function findPartMaterials(req: { words: string; call: BridgeCall; materials?: boolean; near?: string; limit?: number; log?: (line: string) => void }): Promise<{ surfaces: SurfaceFound[]; materials: MaterialFound[] }> {
+  const log = req.log ?? (() => undefined);
+  const limit = req.limit ?? 12;
+  const lib = await library(req.call, log);
+  const surfaces = searchTemplates(lib, req.words).slice(0, limit).map((t) => surfaceFound(t, req.near));
+  let materials: MaterialFound[] = [];
+  if (req.materials !== false) {
+    const list = await gameMaterials(bridgeOver(req.call), defaultCacheDir(), (done, of) => done % 500 === 0 && log(`  reading the game's materials ${done}/${of}`));
+    materials = searchGameMaterials(list, req.words, limit).map((m) => ({ mi: m.path, title: m.name, base: m.base, glow: m.glow, glass: m.glass }));
+  }
+  return { surfaces, materials };
+}
+
+// ---- choosing ------------------------------------------------------------------------------------------------------
+
+export interface ChooseRequest {
+  /** The Desk item's folder. */
+  item: string;
+  /** The part, by its plain name or its material's. */
+  part: string;
+  /** A game surface (its path, name or words) or a game .mi; undefined takes the part's choice off. */
+  surface?: string;
+  color?: string;
+  tile?: number;
+  roughness?: string;
+  metal?: string;
+  bumps?: string;
+  mi?: string;
+  force?: boolean;
+  call?: BridgeCall;
+  by?: string;
+  why?: string;
+  log?: (line: string) => void;
+}
+
+export interface ChooseResult {
+  part: string;
+  material: string;
+  /** What it wears now; undefined: the model's own texture. */
+  chosen?: PartChoice;
+  /** When the words fit several surfaces: nothing is chosen, these are the ones to pick from. */
+  candidates?: SurfaceFound[];
+  notes: string[];
+}
+
+/** Gives a part a game surface or material, or takes it off. Checked against the game first; nothing is drawn here. */
+export async function choosePartMaterial(req: ChooseRequest): Promise<ChooseResult> {
+  const log = req.log ?? (() => undefined);
+  const { raw, prepared } = deskProp(req.item);
+  const { name: part, material } = partOf(prepared, req.part);
+  const record = readPartMaterials(raw);
+  const notes: string[] = [];
+  if (!req.surface && !req.mi) {
+    const had = record.parts[material];
+    delete record.parts[material];
+    writePartMaterials(raw, record);
+    if (had) fs.rmSync(partMaterialsView(raw), { force: true });
+    return { part, material, notes: had ? [`${part} is back on the model's own texture.`] : [`${part} had no game material.`] };
+  }
+  if (req.surface && req.mi) throw new PartMaterialError("Give a surface or a material (.mi), not both.");
+  if (!req.call) throw new PartMaterialError("REDbridge is needed to check the game's surfaces and materials.");
+  const stamp = { set: new Date().toISOString(), by: req.by ?? "You", ...(req.why ? { why: req.why } : {}) };
+  let chosen: PartChoice;
+  if (req.surface) {
+    const lib = await library(req.call, log);
+    const found = findSurface(lib, req.surface);
+    if (!found.template) {
+      if (!found.candidates.length) throw new PartMaterialError(`No game surface fits "${req.surface}". Try other words, such as "steel", "rubber", "plastic" or "leather".`);
+      return { part, material, candidates: found.candidates.slice(0, 12).map((c) => surfaceFound(c, req.color)), notes: [`"${req.surface}" fits ${found.candidates.length} surfaces: pick one by its name or path.`] };
+    }
+    const t = found.template;
+    const info = surfaceFound(t);
+    // A preset by its name or its plain words is kept as the surface names it; other words go to EDGEmat, which takes
+    // the closest of the surface's own.
+    const want = req.color?.trim().toLowerCase();
+    const every = describeSurface(t).colors;
+    let preset: { name: string; plain: string } | undefined = want ? every.find((c) => c.name.toLowerCase() === want || c.plain.toLowerCase() === want) : undefined;
+    // Words or #rrggbb: the surface's closest preset, kept by name so the game gets exactly that one.
+    const target = want && !preset ? parseColor(req.color!) : undefined;
+    if (target) {
+      const close = nearestColors(describeSurface(t), target, 1)[0];
+      if (close) {
+        preset = close;
+        notes.push(`${t.title}'s closest color to ${req.color} is ${close.plain} (${close.hex}).`);
+      }
+    }
+    if (want && !preset) notes.push(`${t.title} has no color called "${req.color}": the closest of its own is used.`);
+    chosen = {
+      kind: "surface", surface: t.path, title: t.title,
+      ...(preset ? { color: preset.name, colorTitle: preset.plain } : req.color ? { color: req.color } : {}), ...(req.tile ? { tile: req.tile } : {}),
+      ...(req.roughness ? { roughness: req.roughness } : {}), ...(req.metal ? { metal: req.metal } : {}), ...(req.bumps ? { bumps: req.bumps } : {}),
+      ...stamp,
+    };
+  } else {
+    const mi = req.mi!.replace(/\//g, "\\");
+    if (!/\.mi$/i.test(mi)) throw new PartMaterialError(`${req.mi} is not a game material: give an .mi's game path.`);
+    const fit = await materialFit(bridgeOver(req.call), mi);
+    if (!fit.fits && !req.force) throw new PartMaterialError(`${path.win32.basename(mi)} doesn't suit a made part: ${fit.why}`);
+    if (!fit.fits) notes.push(`Put on although ${fit.why}`);
+    chosen = { kind: "game", mi, title: path.win32.basename(mi, ".mi").replace(/_/g, " "), ...(req.force ? { force: true } : {}), ...stamp };
+  }
+  record.parts[material] = chosen;
+  writePartMaterials(raw, record);
+  return { part, material, chosen, notes };
+}
+
+// ---- into a project (Add to Project's step) --------------------------------------------------------------------------
+
+/** What Add to Project put on each part, in its record, so the next add knows a part it gave a material. */
+export interface AppliedPart {
+  mi: string;
+  title: string;
+  files: string[];
+}
+
+/**
+ * The Desk's choices on a project's copy of the prop's mesh: each part's entry pointed at its game material, the
+ * files EDGEmat writes for a surface beside the mesh (`<mesh folder>\materials`). A part that can't take its choice
+ * stays on the model's texture, said in a note.
+ */
+export async function applyPartMaterials(req: {
+  raw: string;
+  archive: string;
+  mesh: string;
+  materials: string[];
+  partName: (material: string) => string;
+  call: BridgeCall;
+  log?: (line: string) => void;
+}): Promise<{ applied: Record<string, AppliedPart>; notes: string[] }> {
+  const log = req.log ?? (() => undefined);
+  const choices = readPartMaterials(req.raw).parts;
+  const applied: Record<string, AppliedPart> = {};
+  const notes: string[] = [];
+  for (const m of Object.keys(choices)) if (!req.materials.includes(m)) notes.push(`A game material was chosen for ${req.partName(m)}, which the model no longer has: left out.`);
+  const todo = Object.entries(choices).filter(([m]) => req.materials.includes(m));
+  if (!todo.length) return { applied, notes };
+  const bridge = bridgeOver(req.call);
+  let lib: Library | undefined;
+  let libError: string | undefined;
+  if (todo.some(([, c]) => c.kind === "surface")) {
+    const got = await ensureLibrary(bridge, log);
+    lib = got.lib;
+    libError = got.error;
+  }
+  for (const [material, c] of todo) {
+    const part = req.partName(material);
+    log(`Putting ${plainChoice(c)} on ${part}`);
+    try {
+      let r: { written: string[]; mi: string; notes: string[] };
+      if (c.kind === "surface") {
+        if (!lib) throw new Error(`EDGEmat's library of the game's surfaces couldn't be read (${libError ?? "not built"})`);
+        r = await useSurface(bridge, lib, req.archive, req.mesh, material, { surface: c.surface, color: c.color, tile: c.tile, roughness: c.roughness, metal: c.metal, bumps: c.bumps });
+      } else {
+        r = await useGameMaterial(bridge, req.archive, req.mesh, material, c.mi, { force: c.force });
+      }
+      applied[material] = { mi: r.mi, title: plainChoice(c), files: r.written };
+      for (const n of r.notes) notes.push(`${part}: ${n}`);
+    } catch (e) {
+      notes.push(`${part} stays on the model's texture: its game material (${plainChoice(c)}) couldn't go on: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { applied, notes };
+}
+
+// ---- seeing it on the Desk -------------------------------------------------------------------------------------------
+
+/** glTF's one picture for shine: roughness in green, metal in blue (as gameView.ts draws a game prop). */
+function shineMap(r: RenderedMaterial): Buffer | undefined {
+  const rough = r.roughness ? decode(r.roughness, "image/png") : undefined;
+  const metal = r.metalness ? decode(r.metalness, "image/png") : undefined;
+  const size = rough ?? metal;
+  if (!size) return undefined;
+  const fit = (p: typeof rough) => (p && (p.width !== size.width || p.height !== size.height) ? resize(p, size.width, size.height) : p);
+  const a = fit(rough), b = fit(metal);
+  const data = new Uint8Array(size.width * size.height * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 255;
+    data[i + 1] = a ? a.data[i] : 178;
+    data[i + 2] = b ? b.data[i] : 0;
+    data[i + 3] = 255;
+  }
+  return encodePng({ width: size.width, height: size.height, data });
+}
+
+/**
+ * The model with its chosen parts drawn in their game materials, as EDGEmat renders them from the files Add to
+ * Project wrote (`mesh`, on disk in a project, such as the Shadow Box's preview project). The other parts keep the
+ * model's own textures. Written to the item's game_materials\view.glb.
+ */
+export async function drawPartMaterials(req: { raw: string; view: string; mesh: string; call: BridgeCall; work: string; log?: (line: string) => void }): Promise<{ view: string; drawn: string[]; plain: string[]; notes: string[] }> {
+  const log = req.log ?? (() => undefined);
+  const choices = readPartMaterials(req.raw).parts;
+  const names = Object.keys(choices);
+  const notes: string[] = [];
+  let made: Record<string, RenderedMaterial> = {};
+  if (names.length) {
+    try {
+      const bridge = bridgeOver(req.call);
+      const { lib } = await ensureLibrary(bridge, log);
+      log("Drawing the game materials");
+      made = await renderMaterials(bridge, lib, req.work, { mesh: req.mesh, materials: names }, (l) => log(`  ${l}`));
+    } catch (e) {
+      notes.push(`The game materials couldn't be drawn: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      fs.rmSync(req.work, { recursive: true, force: true });
+    }
+  }
+  const byName = new Map(Object.entries(made).map(([k, r]) => [k.toLowerCase(), r]));
+  const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
+  const doc = await io.read(req.view);
+  const drawn: string[] = [], plain: string[] = [];
+  const texture = (name: string, png: Uint8Array) => doc.createTexture(name).setImage(new Uint8Array(png)).setMimeType("image/png");
+  for (const mat of doc.getRoot().listMaterials()) {
+    const name = mat.getName();
+    if (!names.includes(name)) continue;
+    const r = byName.get(name.toLowerCase());
+    if (!r?.baseColor) {
+      plain.push(name);
+      continue;
+    }
+    // The part's own pictures go; the game material's take their place.
+    mat.setBaseColorTexture(texture(`${name}_game_color`, r.baseColor)).setBaseColorFactor([1, 1, 1, 1]);
+    mat.setNormalTexture(r.normal ? texture(`${name}_game_normal`, r.normal) : null);
+    const shine = shineMap(r);
+    if (shine) mat.setMetallicRoughnessTexture(texture(`${name}_game_shine`, shine)).setRoughnessFactor(1).setMetallicFactor(1);
+    else mat.setMetallicRoughnessTexture(null).setRoughnessFactor(0.6).setMetallicFactor(0);
+    mat.setOcclusionTexture(null);
+    drawn.push(name);
+  }
+  for (const t of doc.getRoot().listTextures()) if (!t.listParents().some((p) => p.propertyType === "Material")) t.dispose();
+  const out = partMaterialsView(req.raw);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  await io.write(out, doc);
+  if (plain.length) notes.push(`${plain.length === 1 ? "One part" : `${plain.length} parts`} couldn't be drawn and show the model's texture in the view; in the game they wear their game material.`);
+  return { view: out, drawn, plain, notes };
+}
+
+// ---- the parts as an assistant needs them to match (GM4) -------------------------------------------------------------
+
+/** One part of a Desk prop, read from its model and textures, for a person or an assistant choosing its game material. */
+export interface PartLook {
+  name: string;
+  material: string;
+  /** Its share of the model's surface, 0 to 1, and its triangles at full detail. */
+  share?: number;
+  triangles: number;
+  /** Its own size in metres. */
+  size: { width: number; height: number; depth: number };
+  /** The average color of its painted texture where the part uses it, #rrggbb, and how much it varies (0 even to 1 wild). */
+  color: string;
+  variation: number;
+  /** Tripo's metal and roughness maps averaged over the part (0 to 1); undefined when the model has none. */
+  metal?: number;
+  roughness?: number;
+  /** The part by itself, drawn with its painted texture from the front and from three quarters, as a PNG (only when asked). */
+  picture?: Buffer;
+  /** Its painted texture, cropped to where the part uses it, the rest blacked out, as a PNG (only when asked). */
+  texture?: Buffer;
+  /** What it wears now; undefined: the model's own texture. */
+  chosen?: PartChoice;
+}
+
+interface Tri {
+  /** Three corners, x y z each, in the model's space (glTF: Y up, the prop's front towards -Z). */
+  p: number[];
+  uv?: number[];
+  /** Its material's painted texture and color factor (linear, glTF's). */
+  look?: { tex?: Pixels; factor: number[] };
+}
+
+/**
+ * A part drawn by itself, a plain software drawing (no GPU): two views side by side, `size` square each, from the front
+ * (the prop's -Z) and from three quarters to its right and above. Its painted texture (nearest texel) under a light from
+ * the upper left; the background dark grey. Good enough to tell what a part is and how it's painted, not a look render.
+ */
+function drawPart(geo: Tri[], size: number): Buffer {
+  const img = new Uint8Array(size * 2 * size * 4);
+  for (let i = 0; i < img.length; i += 4) img.set([38, 40, 43, 255], i);
+  const light = (() => {
+    const l = [-0.45, 0.6, -0.65];
+    const n = Math.hypot(...l);
+    return l.map((x) => x / n);
+  })();
+  [[0, 0], [35, 22]].forEach(([yawDeg, pitchDeg], view) => {
+    const yaw = (yawDeg * Math.PI) / 180, pitch = (pitchDeg * Math.PI) / 180;
+    // Turned about Y (its right side towards the viewer), then tipped so the top shows; seen along +Z from -Z, so the
+    // screen's right is the model's -X.
+    const turn = (x: number, y: number, z: number): number[] => {
+      const x1 = x * Math.cos(yaw) - z * Math.sin(yaw), z1 = x * Math.sin(yaw) + z * Math.cos(yaw);
+      const y2 = y * Math.cos(pitch) - z1 * Math.sin(pitch), z2 = y * Math.sin(pitch) + z1 * Math.cos(pitch);
+      return [-x1, y2, z2];
+    };
+    const pts = geo.map((t) => [turn(t.p[0], t.p[1], t.p[2]), turn(t.p[3], t.p[4], t.p[5]), turn(t.p[6], t.p[7], t.p[8])]);
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const tri of pts) for (const [x, y] of tri) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    if (x0 === Infinity) return;
+    const scale = (size * 0.9) / Math.max(x1 - x0, y1 - y0, 1e-6);
+    const ox = view * size + size / 2 - ((x0 + x1) / 2) * scale, oy = size / 2 + ((y0 + y1) / 2) * scale;
+    const depth = new Float32Array(size * size).fill(Infinity);
+    pts.forEach((tri, ti) => {
+      const s = tri.map(([x, y, z]) => [ox + x * scale, oy - y * scale, z]);
+      // The face's light, on either side (Tripo's parts are often open sheets).
+      const u = [tri[1][0] - tri[0][0], tri[1][1] - tri[0][1], tri[1][2] - tri[0][2]];
+      const v = [tri[2][0] - tri[0][0], tri[2][1] - tri[0][1], tri[2][2] - tri[0][2]];
+      const nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const len = Math.hypot(...nrm) || 1;
+      const shade = 0.35 + 0.65 * Math.abs((nrm[0] * light[0] + nrm[1] * light[1] + nrm[2] * light[2]) / len);
+      const d = (s[1][1] - s[2][1]) * (s[0][0] - s[2][0]) + (s[2][0] - s[1][0]) * (s[0][1] - s[2][1]);
+      if (Math.abs(d) < 1e-9) return;
+      const bx0 = Math.max(view * size, Math.floor(Math.min(s[0][0], s[1][0], s[2][0]))), bx1 = Math.min(view * size + size - 1, Math.ceil(Math.max(s[0][0], s[1][0], s[2][0])));
+      const by0 = Math.max(0, Math.floor(Math.min(s[0][1], s[1][1], s[2][1]))), by1 = Math.min(size - 1, Math.ceil(Math.max(s[0][1], s[1][1], s[2][1])));
+      const uv = geo[ti].uv;
+      for (let y = by0; y <= by1; y++) {
+        for (let x = bx0; x <= bx1; x++) {
+          const px = x + 0.5, py = y + 0.5;
+          const a = ((s[1][1] - s[2][1]) * (px - s[2][0]) + (s[2][0] - s[1][0]) * (py - s[2][1])) / d;
+          const b = ((s[2][1] - s[0][1]) * (px - s[2][0]) + (s[0][0] - s[2][0]) * (py - s[2][1])) / d;
+          const c = 1 - a - b;
+          if (a < 0 || b < 0 || c < 0) continue;
+          const z = a * s[0][2] + b * s[1][2] + c * s[2][2];
+          const at = y * size + (x - view * size);
+          if (z >= depth[at]) continue;
+          depth[at] = z;
+          const factor = geo[ti].look?.factor ?? [0.7, 0.7, 0.7, 1];
+          const tex = geo[ti].look?.tex;
+          let rgb = factor.slice(0, 3).map((f) => 255 * Math.pow(f, 1 / 2.2));
+          if (tex && uv) {
+            const tu = a * uv[0] + b * uv[2] + c * uv[4], tv = a * uv[1] + b * uv[3] + c * uv[5];
+            const tx = Math.min(tex.width - 1, Math.max(0, Math.floor((tu - Math.floor(tu)) * tex.width)));
+            const ty = Math.min(tex.height - 1, Math.max(0, Math.floor((tv - Math.floor(tv)) * tex.height)));
+            const k = (ty * tex.width + tx) * 4;
+            rgb = [tex.data[k] * factor[0], tex.data[k + 1] * factor[1], tex.data[k + 2] * factor[2]];
+          }
+          img.set([Math.min(255, rgb[0] * shade), Math.min(255, rgb[1] * shade), Math.min(255, rgb[2] * shade), 255], (y * size * 2 + x) * 4);
+        }
+      }
+    });
+  });
+  return encodePng({ width: size * 2, height: size, data: img });
+}
+
+/** The triangles a material's primitives cover in UV space, as a mask `size` square (1 where the part uses the texture). */
+function uvMask(tris: number[][], size: number): Uint8Array {
+  const mask = new Uint8Array(size * size);
+  for (const [ax, ay, bx, by, cx, cy] of tris) {
+    const p = [ax, ay, bx, by, cx, cy].map((v) => v * size);
+    const [x0, x1] = [Math.max(0, Math.floor(Math.min(p[0], p[2], p[4]))), Math.min(size - 1, Math.ceil(Math.max(p[0], p[2], p[4])))];
+    const [y0, y1] = [Math.max(0, Math.floor(Math.min(p[1], p[3], p[5]))), Math.min(size - 1, Math.ceil(Math.max(p[1], p[3], p[5])))];
+    const d = (p[3] - p[5]) * (p[0] - p[4]) + (p[4] - p[2]) * (p[1] - p[5]);
+    if (Math.abs(d) < 1e-12) continue;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        const a = ((p[3] - p[5]) * (px - p[4]) + (p[4] - p[2]) * (py - p[5])) / d;
+        const b = ((p[5] - p[1]) * (px - p[4]) + (p[0] - p[4]) * (py - p[5])) / d;
+        // A little slack, so thin islands still count.
+        if (a >= -0.02 && b >= -0.02 && a + b <= 1.04) mask[y * size + x] = 1;
+      }
+    }
+  }
+  return mask;
+}
+
+const hex = (rgb: number[]) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("")}`;
+
+/**
+ * Each part of a Desk prop as its model and textures show it (GM4): size, triangles, the painted color it averages and
+ * how much it varies, Tripo's metal and roughness, and with `pictures` the part's own texture as a PNG, `pictureSize`
+ * square (default 384), blacked out where the part doesn't use it, so an assistant sees what the part is painted as.
+ * Read offline from the item; nothing is changed.
+ */
+export async function describeParts(item: string, opts: { pictures?: boolean; pictureSize?: number } = {}): Promise<PartLook[]> {
+  const { raw, prepared } = deskProp(item);
+  const file = prepared.view && fs.existsSync(prepared.view) ? prepared.view : prepared.glb;
+  const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(file);
+  const choices = readPartMaterials(raw).parts;
+  const size = opts.pictureSize ?? 384;
+  const out: PartLook[] = [];
+  for (const material of prepared.materials) {
+    const info = prepared.parts?.find((p) => p.material === material);
+    const name = info?.name ?? (material.startsWith(`${path.basename(raw)}_`) ? material.slice(path.basename(raw).length + 1) : material);
+    const mat = doc.getRoot().listMaterials().find((m) => m.getName() === material);
+    // Its full-detail geometry (LOD 1, or all of it in a GLB without levels): the box and the UV triangles.
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    const tris: number[][] = [];
+    const geo: Tri[] = [];
+    let triangles = 0;
+    for (const node of doc.getRoot().listNodes()) {
+      const mesh = node.getMesh();
+      if (!mesh || /_LOD_[248]$/i.test(mesh.getName() || node.getName())) continue;
+      const world = node.getWorldMatrix();
+      for (const prim of mesh.listPrimitives()) {
+        if (prim.getMaterial() !== mat) continue;
+        const pos = prim.getAttribute("POSITION");
+        const uv = prim.getAttribute("TEXCOORD_0");
+        const idx = prim.getIndices();
+        if (!pos) continue;
+        const v = [0, 0, 0];
+        const wp: number[][] = [];
+        for (let i = 0; i < pos.getCount(); i++) {
+          pos.getElement(i, v);
+          const w = [0, 1, 2].map((r) => world[r] * v[0] + world[4 + r] * v[1] + world[8 + r] * v[2] + world[12 + r]);
+          wp.push(w);
+          for (let k = 0; k < 3; k++) {
+            lo[k] = Math.min(lo[k], w[k]);
+            hi[k] = Math.max(hi[k], w[k]);
+          }
+        }
+        const n = idx ? idx.getCount() : pos.getCount();
+        triangles += n / 3;
+        const a = [0, 0], b = [0, 0], c = [0, 0];
+        for (let t = 0; t + 2 < n; t += 3) {
+          const [i0, i1, i2] = idx ? [idx.getScalar(t), idx.getScalar(t + 1), idx.getScalar(t + 2)] : [t, t + 1, t + 2];
+          if (uv) {
+            uv.getElement(i0, a);
+            uv.getElement(i1, b);
+            uv.getElement(i2, c);
+            tris.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+          }
+          geo.push({ p: [...wp[i0], ...wp[i1], ...wp[i2]], uv: uv ? [a[0], a[1], b[0], b[1], c[0], c[1]] : undefined });
+        }
+      }
+    }
+    const box = lo[0] === Infinity ? { width: 0, height: 0, depth: 0 } : { width: +(hi[0] - lo[0]).toFixed(3), height: +(hi[1] - lo[1]).toFixed(3), depth: +(hi[2] - lo[2]).toFixed(3) };
+
+    // The painted color, averaged where the part uses its texture (its factor alone without one).
+    const factor = mat?.getBaseColorFactor() ?? [1, 1, 1, 1];
+    const colorTex = mat?.getBaseColorTexture();
+    let color = hex(factor.slice(0, 3).map((f) => 255 * Math.pow(f, 1 / 2.2)));
+    let variation = 0;
+    let picture: Buffer | undefined, texture: Buffer | undefined;
+    let pix: Pixels | undefined;
+    if (colorTex?.getImage()) {
+      pix = decode(colorTex.getImage()!, colorTex.getMimeType());
+      // Where the part is on its texture (glTF's UVs run top to bottom like the picture's rows): the picture is cropped
+      // to that, so a part using a corner of a shared texture still fills it.
+      const M = 512;
+      const full = tris.length ? uvMask(tris, M) : new Uint8Array(M * M).fill(1);
+      let [bx0, by0, bx1, by1] = [M, M, -1, -1];
+      for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) if (full[y * M + x]) [bx0, by0, bx1, by1] = [Math.min(bx0, x), Math.min(by0, y), Math.max(bx1, x), Math.max(by1, y)];
+      if (bx1 < 0) [bx0, by0, bx1, by1] = [0, 0, M - 1, M - 1];
+      const cx = Math.floor((bx0 / M) * pix.width), cy = Math.floor((by0 / M) * pix.height);
+      const cw = Math.max(1, Math.ceil(((bx1 + 1) / M) * pix.width) - cx), ch = Math.max(1, Math.ceil(((by1 + 1) / M) * pix.height) - cy);
+      const scale = size / Math.max(cw, ch);
+      const w = Math.max(1, Math.round(cw * scale)), h = Math.max(1, Math.round(ch * scale));
+      const small = resize(crop(pix, cx, cy, cw, ch), w, h);
+      // The mask at the crop's pixels, read from the whole texture's.
+      const mask = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const mx = Math.min(M - 1, Math.floor(((cx + ((x + 0.5) / w) * cw) / pix.width) * M));
+          const my = Math.min(M - 1, Math.floor(((cy + ((y + 0.5) / h) * ch) / pix.height) * M));
+          mask[y * w + x] = full[my * M + mx];
+        }
+      }
+      const sum = [0, 0, 0], sq = [0, 0, 0];
+      let count = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (!mask[i]) {
+          small.data.set([0, 0, 0, 255], i * 4);
+          continue;
+        }
+        for (let k = 0; k < 3; k++) {
+          const c = small.data[i * 4 + k] * factor[k];
+          sum[k] += c;
+          sq[k] += c * c;
+        }
+        count++;
+      }
+      if (count) {
+        const mean = sum.map((s) => s / count);
+        color = hex(mean);
+        variation = +Math.min(1, Math.sqrt(sq.reduce((n, s, k) => n + s / count - mean[k] * mean[k], 0) / 3) / 64).toFixed(2);
+      }
+      if (opts.pictures) texture = encodePng(small);
+    }
+    for (const t of geo) t.look = { tex: pix, factor };
+    if (opts.pictures) picture = drawPart(geo, size);
+    // Tripo's ORM: roughness in green, metal in blue, times the factors.
+    let metal: number | undefined, roughness: number | undefined;
+    const orm = mat?.getMetallicRoughnessTexture();
+    if (orm?.getImage()) {
+      const o = resize(decode(orm.getImage()!, orm.getMimeType()), 128, 128);
+      const mask = tris.length ? uvMask(tris, 128) : new Uint8Array(128 * 128).fill(1);
+      let r = 0, m = 0, count = 0;
+      for (let i = 0; i < 128 * 128; i++) {
+        if (!mask[i]) continue;
+        r += o.data[i * 4 + 1] / 255;
+        m += o.data[i * 4 + 2] / 255;
+        count++;
+      }
+      if (count) {
+        roughness = +((r / count) * (mat?.getRoughnessFactor() ?? 1)).toFixed(2);
+        metal = +((m / count) * (mat?.getMetallicFactor() ?? 1)).toFixed(2);
+      }
+    } else if (mat) {
+      roughness = +mat.getRoughnessFactor().toFixed(2);
+      metal = +mat.getMetallicFactor().toFixed(2);
+    }
+    out.push({ name, material, share: info?.share, triangles, size: box, color, variation, metal, roughness, ...(picture ? { picture } : {}), ...(texture ? { texture } : {}), ...(choices[material] ? { chosen: choices[material] } : {}) });
+  }
+  return out;
+}
+
+/**
+ * A whole model drawn as drawPart draws one part (front and three quarters), every material with its own texture: to
+ * look at a Desk prop, or its game materials' view, without the game or REDcode. Full detail only.
+ */
+export async function drawModel(file: string, size = 384): Promise<Buffer> {
+  const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(file);
+  const looks = new Map<unknown, Tri["look"]>();
+  const lookOf = (mat: ReturnType<NonNullable<ReturnType<typeof doc.getRoot>>["listMaterials"]>[number] | null): Tri["look"] => {
+    if (!mat) return undefined;
+    if (!looks.has(mat)) {
+      const t = mat.getBaseColorTexture();
+      looks.set(mat, { tex: t?.getImage() ? decode(t.getImage()!, t.getMimeType()) : undefined, factor: mat.getBaseColorFactor() });
+    }
+    return looks.get(mat);
+  };
+  const geo: Tri[] = [];
+  for (const node of doc.getRoot().listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh || /_LOD_[248]$/i.test(mesh.getName() || node.getName())) continue;
+    const world = node.getWorldMatrix();
+    for (const prim of mesh.listPrimitives()) {
+      const pos = prim.getAttribute("POSITION");
+      if (!pos) continue;
+      const uv = prim.getAttribute("TEXCOORD_0");
+      const idx = prim.getIndices();
+      const look = lookOf(prim.getMaterial());
+      const v = [0, 0, 0];
+      const wp: number[][] = [];
+      for (let i = 0; i < pos.getCount(); i++) {
+        pos.getElement(i, v);
+        wp.push([0, 1, 2].map((r) => world[r] * v[0] + world[4 + r] * v[1] + world[8 + r] * v[2] + world[12 + r]));
+      }
+      const n = idx ? idx.getCount() : pos.getCount();
+      const a = [0, 0], b = [0, 0], c = [0, 0];
+      for (let t = 0; t + 2 < n; t += 3) {
+        const [i0, i1, i2] = idx ? [idx.getScalar(t), idx.getScalar(t + 1), idx.getScalar(t + 2)] : [t, t + 1, t + 2];
+        if (uv) {
+          uv.getElement(i0, a);
+          uv.getElement(i1, b);
+          uv.getElement(i2, c);
+        }
+        geo.push({ p: [...wp[i0], ...wp[i1], ...wp[i2]], uv: uv ? [a[0], a[1], b[0], b[1], c[0], c[1]] : undefined, look });
+      }
+    }
+  }
+  return drawPart(geo, size);
+}

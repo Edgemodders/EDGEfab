@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [GM1 and GM4: Game materials on a Desk prop](#gm1-and-gm4-game-materials-on-a-desk-prop) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core 0.4.0 from npm, the MCP server); VS Code steps by script or the owner; the game by the owner | FM (game materials) | 2026-12-18 | Part A **pass** (33 checks), and an assistant's pass on a copy of the owner's vending machine. Part B (6 VS Code steps) and part C (the game, 3 steps) not run |
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
 | [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | 2026-12-15 | **Pass** (the owner, 2026-12-15, 3 runs: the patches, the look, the record, driving, the decal on its door and the call from the phone; blurry rust, white dust and the roof flag found, fixed and seen right in the first sitting, swapped in live) |
 | [SB2: A Desk prop in the Shadow Box](#sb2-a-desk-prop-in-the-shadow-box) | Offline by Claude (REDbridge, EDGEmat's core from its checkout, the MCP server, a stand-in for REDnode); in the game by the owner | FM (the Shadow Box) | 2026-12-16 | Part A **pass** (18 checks). Part B **not run** (3 steps, after SB1's) |
@@ -84,6 +85,37 @@ Checked 2026-12-12, after the REDnode session asked (it had moved REDcode's left
 None of them changed the game's own files; the archives only added paths of their own, and the apps ran only inside REDnode. **Moved out 2026-12-12 at the owner's word** (the game closed), to `E:\Modding\Cyberpunk 2077\Projects\Removed from game\2026-12-12\`, under the same folders as in the game (`archive\pc\mod\`, `red4ext\plugins\REDnode\apps\`). Nothing of EDGEfab's is left in the game folder. To put one back, move it to the same folder in the game.
 
 **From now on:** an in-game test that installs an archive or an app into the game ends with a step that removes it (REDcode's rule, the same here).
+
+## GM1 and GM4: Game materials on a Desk prop
+
+Built 2026-12-18 (the owner: "You can work on that stuff now while I'm away"; docs/plan.md, "Game materials for a made prop"). **GM1:** **Use a Game Material...** on a made Desk prop gives a part one of the game's own surfaces (an `.mltemplate` in a one-layer setup, in a color of its own, the closest to the part's paint offered first) or one of the game's materials (`.mi`) as it is, or puts it back on its own texture. The choice is kept on the Desk (`source\raw\<name>\game_materials\game_materials.json`); the Desk shows it as a line, and its 3D view is drawn in the game's materials (`game_materials\view.glb`) from the prop's preview project, as EDGEmat renders them. Add to Project puts it on through EDGEmat's core (`useSurface`, `useGameMaterial`) and records it; a part given a material in the project keeps it unless the Desk chooses one for it; taken off on the Desk, the part goes back on the model's texture. Add to Library and the Shadow Box build through Add to Project, so they carry it; Rename carries it. Not for game props (their parts wear game materials already). **GM4, the assistant's side:** MCP `fab_material` (`parts` with a picture of each part drawn from its model and texture, its size, its painted color and how busy it is, Tripo's metal and roughness; `find` surfaces and materials by words, each surface with its closest colors to the part's (`near`); `set` with `why`; `clear`; `draw`, with a picture of the whole prop in them) and a procedure in the tool's description. EDGEfab moved to `@edgemodders/edgemat-core` 0.4.0 the same day (its live preview hook takes an opened setup now; car paint previews checked).
+
+**Part A, offline (Claude):** in `extensions/edgefab`, after `npm run build` and `npm run mcp:build`: `node scripts/partmaterials-check.mjs`. A crate made here: surfaces and materials found, a surface and a material chosen, refusals, Add to Project and again, one taken off, one given in the project kept and then replaced from the Desk, the Desk's view drawn, Rename, the Shadow Box's preview, the parts described and drawn, closest colors, a #rrggbb kept as a preset, then `fab_material` through the MCP server. Reads (and builds once if missing) EDGEmat's library and its list of game materials in EDGEmat's own cache.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-18 | main, after the change; edgemat-core 0.4.0 | **Pass, 33 of 33.** Also the older checks on 0.4.0: carlook (car paint previews through the changed hook), vehicle, gameprop, look-add, shadowbox, weather, decal, project-view, annotations, wiki, all passed |
+
+**An assistant's pass (Claude, 2026-12-18), on a copy of the owner's Neon vending Box2 in a scratch Desk** (the owner's own Desk untouched), through the built MCP server: `parts` drew its six parts (front: glass and cans on shelves; body and back: dark painted metal panels with vents; middle: the frame with a lit blue screen; details: keypad and coin slot; base: lit panels). Body and back took the game's `iron_cast_painted_01_300` in its closest dark greys (cool dark grey #30323d, dark grey #30342e, to the parts' #2e3337 and #32383c); the others kept their textures, being pictures (products, a screen, lights). `draw` built its game files in 648 s the first time (its 4096² Tripo textures), then drew it: the sides came out a lighter grey than asked in EDGEmat's preview; to judge in the game.
+
+**Part B, in VS Code (the owner, or EDGEweb by script):** the F5 window (**Run EDGEfab with EDGEmat's build**), REDcode and REDbridge, any made prop on the Desk (the crate is quick; the vending machine takes about 10 minutes the first time).
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | Right-click a made prop on the Desk, **Use a Game Material...** | Each part listed with what it wears ("its own texture") and its painted color |
+| 2 | Pick a part, **A game surface...**, type `painted metal`, pick a surface | Each surface says its closest color to the part's paint; then the colors list, closest first, then its own color and "Other words or #rrggbb..." |
+| 3 | Pick the closest color | A progress note while it is drawn (minutes the first time for a big Tripo prop), then "… wears … on the Desk", with **Open in 3D** and **View in the Shadow Box**. **Look:** in 3D, does that part wear the game's surface and the rest their own textures? |
+| 4 | Look under the prop on the Desk | A line **Game materials on 1 part**, the part and its surface beside it; a click opens the 3D view |
+| 5 | **Use a Game Material...** again, the same part, **One of the game's materials...**, type `concrete`, pick one | The part takes it; the Desk line names it |
+| 6 | **Use a Game Material...**, the same part, **Back to its own texture** | The line goes; the part wears its own texture again. On a game prop (Open a Game Prop...), **Use a Game Material...** isn't in its menu |
+
+**Part C, in the game (the owner):** with the Shadow Box (SB1) installed, a prop with a game surface on a part from part B.
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | From step 3's message (or right-click the prop), **View in the Shadow Box** | **Look:** does the part wear the game's surface under the lamp, the rest their own textures? |
+| 2 | **Add to Project** with a REDcode project open, then **Pack and Play**, and spawn the prop | **Look:** the same as in the box? |
+| 3 | Ask the EDGEfab session to match all of the vending machine's parts (GM4) | Claude says what it chose for each part and why, and shows it in the box. **Look:** does it look better in the game than Tripo's textures did? |
 
 ## Wiki buttons (EDGEfab #13)
 

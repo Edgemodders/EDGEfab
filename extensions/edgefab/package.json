@@ -301,6 +301,12 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.gameMaterial",
+        "title": "Use a Game Material...",
+        "category": "EDGEfab",
+        "icon": "$(symbol-color)"
+      },
+      {
         "command": "edgefab.removeWeather",
         "title": "Remove Weathering...",
         "category": "EDGEfab"
@@ -796,6 +802,11 @@
           "group": "1@10"
         },
         {
+          "command": "edgefab.gameMaterial",
+          "when": "view == edgefab.desk && viewItem =~ /^desk(?!.*\\.game)/",
+          "group": "1@9"
+        },
+        {
           "command": "edgefab.removeWeather",
           "when": "view == edgefab.desk && viewItem =~ /\\.weathered/",
           "group": "1@11"
@@ -937,6 +948,10 @@
         },
         {
           "command": "edgefab.decal",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.gameMaterial",
           "when": "false"
         },
         {
@@ -1143,7 +1158,7 @@
     "check:wiki": "node scripts/wiki-check.mjs"
   },
   "devDependencies": {
-    "@edgemodders/edgemat-core": "~0.3.2",
+    "@edgemodders/edgemat-core": "~0.4.0",
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
     "@gltf-transform/functions": "4.5.1",

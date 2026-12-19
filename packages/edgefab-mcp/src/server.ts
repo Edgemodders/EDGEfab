@@ -29,6 +29,7 @@ import {
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
+  choosePartMaterial, describeParts, drawModel, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials,
 } from "../../../extensions/edgefab/src/core";
 import { addToShadowBox, callShadowBox, closeShadowBox, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
@@ -560,6 +561,106 @@ const getBridge = () => {
   });
   return bridge;
 };
+
+const png = (data: Buffer) => ({ type: "image" as const, data: data.toString("base64"), mimeType: "image/png" });
+
+server.registerTool(
+  "fab_material",
+  {
+    annotations: OnThisPc,
+    description:
+      "The game's own materials on a Desk prop's parts, in place of the flat textures Tripo painted (the extension's Use a Game Material...). " +
+      "The game's materials look better in the game where one fits, such as its polished steel on a steel part. The choice is kept on the Desk; " +
+      "fab_add, fab_library_add and fab_shadowbox carry it into the game through EDGEmat's core, and the model's own textures stay, so 'clear' puts a part back on them. " +
+      "action 'parts' (default): each part's name, size in metres, triangles, its share of the surface, the painted color it averages (#rrggbb) and how much it varies (0 even, 1 busy), " +
+      "Tripo's metal and roughness (0 to 1), what it wears now, and one picture per part: the part by itself with its texture, from the front and from three quarters. " +
+      "`textures: true` adds each part's texture cropped to where the part uses it. " +
+      "action 'find': game surfaces (EDGEmat's library of .mltemplate files) and game materials (.mi files that suit any shape, read once per game version, about a minute the first time) for `words`; " +
+      "each surface with its first 12 color presets (the game's name, plain words, a swatch; its own first) and colorCount; many surfaces share the game's palette of about 900, so pass `near` (the part's color) to get each surface's closest as `nearest`. " +
+      "action 'set': `part` and either `surface` (a path from 'find', or words; words that fit several answer `candidates` and choose nothing) with an optional `color` (a preset's name from `nearest`, or #rrggbb or words, kept as the surface's closest preset), " +
+      "`tile` (repeats across the part's UV square; default from its size), `roughness`, `metal`, `bumps` (preset names), or `mi` (a game .mi as it is; one that doesn't suit a made part is refused with why unless `force`). " +
+      "Give `why` in plain words when you chose it. action 'clear': the part back on its own texture. " +
+      "action 'draw': builds the prop's game files in EDGEfab's preview project (minutes the first time for a big Tripo prop, seconds after) and draws the chosen parts in their game materials, as EDGEmat renders them: " +
+      "`view`, a GLB for REDcode's 3D view, and a picture of the whole prop in it (close to the game, not exact: see it in the game with fab_shadowbox). " +
+      "To match a whole Tripo prop: (1) 'parts', look at each picture; (2) a part that is one real material all over (painted metal, bare, brushed or polished steel, chrome, aluminium, rubber, plastic, wood, concrete, fabric, leather) gets one; " +
+      "a part that is a picture (labels, screens, signs, packaging, products, printed patterns, glowing lights) keeps its own texture; (3) 'find' with words for its material, " +
+      "pick the surface whose look fits and, from its colors, the one closest to the part's own color; (4) 'set' with `why`; (5) 'draw' and look; (6) fab_shadowbox to see it in the game's light, and tell the user what you chose and why, part by part.",
+    inputSchema: {
+      prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
+      action: z.enum(["parts", "find", "set", "clear", "draw"]).default("parts"),
+      part: z.string().optional().describe("For 'set' and 'clear': the part, by its name (action 'parts' lists them) or its material."),
+      words: z.string().optional().describe("For 'find': the material in words, such as 'painted metal', 'brushed aluminium', 'rubber', 'concrete'."),
+      materials: z.boolean().optional().describe("For 'find': false for surfaces only (quicker). Default true."),
+      near: z.string().optional().describe("For 'find': the part's color (#rrggbb from 'parts', or words): each surface answers its closest presets as `nearest`."),
+      textures: z.boolean().optional().describe("For 'parts': also each part's texture, cropped to where the part uses it."),
+      surface: z.string().optional(),
+      color: z.string().optional(),
+      tile: z.number().positive().optional(),
+      roughness: z.string().optional(),
+      metal: z.string().optional(),
+      bumps: z.string().optional(),
+      mi: z.string().optional(),
+      force: z.boolean().optional(),
+      why: z.string().optional().describe("For 'set': why this material, in plain words, kept with the choice."),
+    },
+  },
+  async ({ prop, action, part, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why }) => {
+    try {
+      const item = deskItem(prop);
+      const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
+      if (action === "parts") {
+        const parts = await describeParts(item, { pictures: true });
+        const content: CallToolResult["content"] = [
+          text({
+            prop: path.basename(item, ".prop.asset"),
+            parts: parts.map((p) => ({
+              name: p.name, material: p.material, sizeMetres: p.size, triangles: p.triangles, share: p.share === undefined ? undefined : +p.share.toFixed(3),
+              color: p.color, variation: p.variation, metal: p.metal, roughness: p.roughness,
+              wears: p.chosen ? { ...p.chosen, plain: plainChoice(p.chosen) } : "its own painted texture",
+            })),
+            note: "Each picture below is one part, in this order, from the front and from three quarters.",
+          }).content[0],
+        ];
+        for (const p of parts) {
+          content.push({ type: "text", text: `${p.name}:` });
+          if (p.picture) content.push(png(p.picture));
+          if (textures && p.texture) content.push(png(p.texture));
+        }
+        return { content };
+      }
+      if (action === "find") {
+        if (!words) throw new Error("Pass words: the material to look for, such as 'painted metal' or 'rubber'.");
+        const { call } = await getBridge();
+        return text(await findPartMaterials({ words, call, materials, near, log }));
+      }
+      if (action === "clear") {
+        if (!part) throw new Error("Pass part: the part to put back on its own texture.");
+        return text(await choosePartMaterial({ item, part }));
+      }
+      if (action === "set") {
+        if (!part) throw new Error("Pass part (action 'parts' lists them).");
+        if (!surface && !mi) throw new Error("Pass surface (a path or words; action 'find' lists them) or mi (a game material's path).");
+        const { call } = await getBridge();
+        const r = await choosePartMaterial({ item, part, surface, color, tile, roughness, metal, bumps, mi, force, call, by: "an assistant", why, log });
+        return text({ ...r, ...(r.chosen ? { plain: plainChoice(r.chosen), next: "action 'draw' to see it; fab_shadowbox to see it in the game" } : {}) });
+      }
+      // draw
+      const chosen = readPartMaterials(raw).parts;
+      if (!Object.keys(chosen).length) throw new Error("No part has a game material yet: 'set' one first.");
+      const { call } = await getBridge();
+      const r = await showPartMaterials({ item, call, log });
+      if (!r) throw new Error("No part has a game material yet.");
+      return {
+        content: [
+          text({ view: r.view, drawn: r.drawn, plain: r.plain, notes: r.notes, parts: Object.fromEntries(Object.entries(chosen).map(([m, c]) => [m, plainChoice(c)])) }).content[0],
+          png(await drawModel(r.view)),
+        ],
+      };
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
 
 server.registerTool(
   "fab_decal",

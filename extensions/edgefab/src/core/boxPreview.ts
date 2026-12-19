@@ -7,11 +7,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
-import { addToProject, type LayerPartCall, type ProjectFolders } from "./addToProject";
+import { addToProject, onDisk, type AddResult, type LayerPartCall, type ProjectFolders } from "./addToProject";
 import { dataDir } from "./config";
 import type { AssetRecord } from "./make";
 import { readPrepared } from "./prepare";
 import { readWeather } from "./weather";
+import { drawPartMaterials, partMaterialsView, readPartMaterials } from "./partMaterials";
 
 const Mod = "edgefab_preview";
 /** Preview projects kept: each holds a prop's game textures, up to about 100 MB. */
@@ -69,7 +70,8 @@ function prune(keep: string): void {
   for (const { dir } of dirs.slice(Keep)) if (dir !== keep) fs.rmSync(dir, { recursive: true, force: true });
 }
 
-export async function packPreview(req: PreviewRequest): Promise<Preview> {
+/** The prop's game files built into its preview project, as Add to Project builds them, not packed. */
+async function buildPreview(req: PreviewRequest): Promise<{ project: ProjectFolders; added: AddResult; name: string; itemName: string; look?: string; asset: AssetRecord; prepared: NonNullable<ReturnType<typeof readPrepared>> }> {
   const log = req.log ?? (() => undefined);
   const itemName = path.basename(req.item).replace(/\.prop\.asset$/, "");
   const prepared = readPrepared(path.join(req.item, "source", "raw", itemName));
@@ -88,6 +90,12 @@ export async function packPreview(req: PreviewRequest): Promise<Preview> {
     collision: "none",
     layerPart: look ? await req.layerPartFor?.(project) : undefined,
   });
+  return { project, added, name, itemName, look, asset, prepared };
+}
+
+export async function packPreview(req: PreviewRequest): Promise<Preview> {
+  const log = req.log ?? (() => undefined);
+  const { project, added, name, look, asset, prepared } = await buildPreview(req);
   let entity = added.entity;
   const notes: string[] = [];
   if (look) {
@@ -110,4 +118,24 @@ export async function packPreview(req: PreviewRequest): Promise<Preview> {
     title: look ? `${asset.name}, ${look}` : asset.name,
     size: { height: prepared.size.height, width: Math.max(prepared.size.width, prepared.size.depth) },
   };
+}
+
+/**
+ * The Desk's view of a prop's game materials (GM1): its game files built into its preview project (the same one the
+ * Shadow Box packs, so the second time is quick), then the chosen parts drawn from them into the item's
+ * game_materials\view.glb. Answers undefined when no part has one.
+ */
+export async function showPartMaterials(req: { item: string; call: BridgeCall; log?: (line: string) => void }): Promise<{ view: string; drawn: string[]; plain: string[]; notes: string[] } | undefined> {
+  const log = req.log ?? (() => undefined);
+  const itemName = path.basename(req.item).replace(/\.prop\.asset$/, "");
+  const raw = path.join(req.item, "source", "raw", itemName);
+  if (!Object.keys(readPartMaterials(raw).parts).length) {
+    fs.rmSync(partMaterialsView(raw), { force: true });
+    return undefined;
+  }
+  const { project, added, prepared } = await buildPreview({ item: req.item, call: req.call, log });
+  if (!prepared.view || !fs.existsSync(prepared.view)) throw new Error(`${itemName} has no 3D view to draw on: make it again.`);
+  const drawn = await drawPartMaterials({ raw, view: prepared.view, mesh: onDisk(project.archive, added.mesh), call: req.call, work: path.join(project.dir, "_render"), log });
+  const failed = added.notes.filter((n) => /stays on the model's texture/.test(n));
+  return { ...drawn, notes: [...failed, ...drawn.notes] };
 }

@@ -16,6 +16,7 @@ import {
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
+  choosePartMaterial, findPartMaterials, plainChoice, readPartMaterials, partMaterialsView, showPartMaterials, describeParts,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
@@ -1005,6 +1006,120 @@ const DecalSpots: { label: string; at: [number, number] }[] = [
   { label: "Lower left", at: [0.25, 0.25] },
   { label: "Lower right", at: [0.75, 0.25] },
 ];
+
+/**
+ * Use a Game Material (GM1): a part, then a game surface in a color of its own (the closest to the part's paint first),
+ * or one of the game's materials as it is, or back to its own texture; then the Desk's view drawn in it. The choice
+ * stays on the Desk; Add to Project, Add to Library and the Shadow Box carry it.
+ */
+async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView): Promise<void> {
+  if (!entry.prepared) return;
+  const raw = path.join(entry.folder, "source", "raw", entry.name);
+  if (isGameItem(raw)) {
+    void vscode.window.showInformationMessage(`EDGEfab: ${entry.title} is a game prop: its parts wear the game's materials already. Weather a Part changes their look.`);
+    return;
+  }
+  const chosen = readPartMaterials(raw).parts;
+  const looks = await describeParts(entry.folder).catch(() => []);
+  type PartPick = vscode.QuickPickItem & { part: string; material: string; color?: string };
+  const parts: PartPick[] = (looks.length ? looks : entry.prepared.materials.map((m) => ({ name: m, material: m, color: undefined, metal: undefined }))).map((p) => ({
+    label: p.name,
+    description: chosen[p.material] ? plainChoice(chosen[p.material]) : "its own texture",
+    detail: p.color ? `painted ${p.color}${p.metal !== undefined ? `, ${p.metal >= 0.5 ? "metallic" : "not metallic"}` : ""}` : undefined,
+    part: p.name,
+    material: p.material,
+    color: p.color,
+  }));
+  const part = await vscode.window.showQuickPick(parts, { title: `EDGEfab: which part of ${entry.title} gets a game material?`, ignoreFocusOut: true });
+  if (!part) return;
+  const had = chosen[part.material];
+  type How = vscode.QuickPickItem & { how: "surface" | "material" | "own" };
+  const how = await vscode.window.showQuickPick<How>(
+    [
+      { label: "$(symbol-color) A game surface...", detail: "Steel, painted metal, rubber, plastic, wood, concrete, fabric... in a color of its own, repeating over the part", how: "surface" },
+      { label: "$(file-media) One of the game's materials...", detail: "A game material (.mi) as the game has it", how: "material" },
+      ...(had ? [{ label: "$(discard) Back to its own texture", detail: `Takes off ${plainChoice(had)}`, how: "own" as const }] : []),
+    ],
+    { title: `EDGEfab: what goes on ${part.label}?`, ignoreFocusOut: true },
+  );
+  if (!how) return;
+  const done = async (r: Awaited<ReturnType<typeof choosePartMaterial>>, call: BridgeCall, step: (m: string) => void) => {
+    step(`Drawing ${entry.title} in its game materials (the first time, a big prop takes a few minutes)`);
+    return { r, shown: await showPartMaterials({ item: entry.folder, call, log: step }) };
+  };
+  try {
+    let result: { r: Awaited<ReturnType<typeof choosePartMaterial>>; shown: Awaited<ReturnType<typeof showPartMaterials>> } | undefined;
+    if (how.how === "own") {
+      result = await withBridge(`EDGEfab: ${part.label} back on its own texture`, async (call, step) => done(await choosePartMaterial({ item: entry.folder, part: part.part }), call, step));
+    } else if (how.how === "surface") {
+      const words = await vscode.window.showInputBox({
+        title: `EDGEfab: what is ${part.label} made of?`,
+        prompt: "In words, such as painted metal, brushed steel, chrome, rubber, plastic, wood, concrete, leather",
+        value: had?.kind === "surface" ? had.title.replace(/\s+\d+(\s+\d+)?$/, "") : "",
+        ignoreFocusOut: true,
+      });
+      if (!words) return;
+      const found = await withBridge(`EDGEfab: the game's surfaces for "${words}"`, (call, step) => findPartMaterials({ words, call, materials: false, near: part.color, log: step }));
+      if (!found.surfaces.length) {
+        void vscode.window.showInformationMessage(`EDGEfab: no game surface fits "${words}". Try other words, such as steel, rubber, plastic or leather.`);
+        return;
+      }
+      const surface = await vscode.window.showQuickPick(
+        found.surfaces.map((s) => ({ label: s.title, description: `${s.category}, ${s.group.replace(/_/g, " ")}`, detail: s.nearest?.[0] ? `Closest to its paint: ${s.nearest[0].plain} ${s.nearest[0].hex}` : undefined, s })),
+        { title: `EDGEfab: which surface on ${part.label}?`, matchOnDescription: true, ignoreFocusOut: true },
+      );
+      if (!surface) return;
+      type ColorPick = vscode.QuickPickItem & { color?: string; ask?: boolean };
+      const own = surface.s.colors[0];
+      const color = await vscode.window.showQuickPick<ColorPick>(
+        [
+          ...(surface.s.nearest?.length ? [{ label: `Closest to ${part.label}'s paint (${part.color})`, kind: vscode.QuickPickItemKind.Separator }] : []),
+          ...(surface.s.nearest ?? []).map((c) => ({ label: c.plain, description: c.hex, detail: c.name, color: c.name })),
+          { label: "Or", kind: vscode.QuickPickItemKind.Separator },
+          ...(own ? [{ label: `Its own color: ${own.plain}`, description: own.hex, color: own.name }] : []),
+          { label: "Other words or #rrggbb...", description: "the surface's closest color to it", ask: true },
+        ],
+        { title: `EDGEfab: which color of ${surface.s.title}?`, ignoreFocusOut: true },
+      );
+      if (!color) return;
+      const colorWords = color.ask ? await vscode.window.showInputBox({ title: "EDGEfab: the color", prompt: "Words such as dark red, or #rrggbb", ignoreFocusOut: true }) : color.color;
+      if (color.ask && !colorWords) return;
+      result = await withBridge(`EDGEfab: ${surface.s.title} on ${part.label}`, async (call, step) =>
+        done(await choosePartMaterial({ item: entry.folder, part: part.part, surface: surface.s.surface, color: colorWords, call, log: step }), call, step),
+      );
+    } else {
+      const words = await vscode.window.showInputBox({ title: `EDGEfab: which of the game's materials on ${part.label}?`, prompt: "Words from its name, such as concrete, glass, metal, grate", ignoreFocusOut: true });
+      if (!words) return;
+      const found = await withBridge(`EDGEfab: the game's materials for "${words}" (the first time takes about a minute)`, (call, step) => findPartMaterials({ words, call, log: step }));
+      if (!found.materials.length) {
+        void vscode.window.showInformationMessage(`EDGEfab: none of the game's materials that suit a made part has "${words}" in its name. A game surface (the first choice) fits most parts.`);
+        return;
+      }
+      const mi = await vscode.window.showQuickPick(
+        found.materials.map((m) => ({ label: m.title, description: [m.glow ? "glows" : "", m.glass ? "glass" : ""].filter(Boolean).join(", "), detail: m.mi, m })),
+        { title: `EDGEfab: which material on ${part.label}?`, matchOnDetail: true, ignoreFocusOut: true },
+      );
+      if (!mi) return;
+      result = await withBridge(`EDGEfab: ${mi.m.title} on ${part.label}`, async (call, step) => done(await choosePartMaterial({ item: entry.folder, part: part.part, mi: mi.m.mi, call, log: step }), call, step));
+    }
+    view.refresh();
+    if (!result) return;
+    const { r, shown } = result;
+    for (const n of [...r.notes, ...(shown?.notes ?? [])]) log(`  ${n}`);
+    const what = r.chosen ? `${part.label} wears ${plainChoice(r.chosen)} on the Desk.` : `${part.label} is back on its own texture.`;
+    const others = shown?.notes.length ? ` ${shown.notes.join(" ")}` : "";
+    const pick = await vscode.window.showInformationMessage(
+      `EDGEfab: ${what}${others} Add to Project, Add to Library and the Shadow Box carry it into the game.`,
+      ...(shown ? ["Open in 3D"] : []),
+      "View in the Shadow Box",
+    );
+    if (pick === "Open in 3D" && shown) await openIn3D(shown.view);
+    if (pick === "View in the Shadow Box") await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry });
+  } catch (e) {
+    log(`Use a Game Material failed: ${message(e)}`);
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
 
 /** Put a Decal On: a part, one of the game's decals, the side and spot, its size, and the look it shows in. */
 async function decalDeskPart(entry: DeskEntry, view: DeskView): Promise<void> {
@@ -2000,6 +2115,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.decal", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.prepared) await decalDeskPart(entry, view);
+    }),
+    vscode.commands.registerCommand("edgefab.gameMaterial", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.prepared) await gameMaterialDeskPart(entry, view);
     }),
     vscode.commands.registerCommand("edgefab.removeWeather", async (item: unknown) => {
       const entry = entryOf(item);
