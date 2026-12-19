@@ -143,6 +143,17 @@ try {
   const box = await core.packPreview({ item: made.folder, call: bridge.call });
   const inside = JSON.stringify(await bridge.call("archive.openMod", { path: box.archive })).toLowerCase();
   check("the Shadow Box's preview packs the game materials", inside.includes(".mlsetup") && inside.includes("steel_crate_body"), box.entity);
+  const both = await core.packPreview({ item: made.folder, call: bridge.call, compare: true });
+  const packed = JSON.stringify(await bridge.call("archive.openMod", { path: both.archive })).toLowerCase();
+  const leaf = (p) => p.split("\\").pop().toLowerCase();
+  check("compared (GM2): the prop as made beside it, in the same archive", !!both.asMade && both.asMade.entity !== both.entity && packed.includes(leaf(both.entity)) && packed.includes(leaf(both.asMade.entity)), `${both.title} | ${both.asMade?.title}`);
+  const plainMesh = path.join(data, "preview", fs.readdirSync(path.join(data, "preview")).find((d) => d !== "packed" && fs.existsSync(path.join(data, "preview", d, "source"))), "source", "archive", ...both.asMade.entity.replace(/\.ent$/, ".mesh").split("\\"));
+  const asMadeLooks = core.entryLooks(JSON.parse((await bridge.call("cr2w.fileToJson", { file: plainMesh })).json));
+  check("its parts on the model's own textures", [...asMadeLooks.values()].every((l) => !/materials\\steel_crate_(body|lid)\.mi$/i.test(l.base ?? "") && !/concrete|rubber/i.test(l.base ?? "")), [...asMadeLooks.values()].map((l) => l.base).join(", "));
+  check("refused for a prop with no game materials", /no game materials on its parts yet/.test(await refused(async () => {
+    const other = await core.makeModel({ from: "file", file: glb }, { version: "check" });
+    await core.packPreview({ item: other.folder, call: bridge.call, compare: true });
+  })));
 
   // ---- the parts as an assistant sees them (GM4) ---------------------------------------------------------------------
   const parts = await core.describeParts(made.folder, { pictures: true });

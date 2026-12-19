@@ -1070,7 +1070,7 @@ server.registerTool(
       "Needs the game running with REDnode, a save loaded and the Shadow Box installed; the first call waits for the player's Allow in the game (F10): tell the user. `mouse` false in the answer means the game still has the mouse: tell them to press F10 once to turn the object. " +
       "action 'show' puts one thing in it: `prop`, a Desk prop by name or folder (packed as a preview with no project needed: a few minutes the first time, seconds after, only changed materials made again), with `look` for one of its weathered looks; " +
       "or something the game already has: `mesh`, `entity` (an .ent) or `record` (a TweakDB record, such as Vehicle.v_sport2_quadra_type66_player), with `appearance`. Showing the same thing again keeps the view, so a change can be compared. " +
-      "`beside` puts it next to what is there, that many metres to the side, to compare two. " +
+      "`beside` puts it next to what is there, that many metres to the side, to compare two. `compare: true` with a Desk prop whose parts have game materials (fab_material) shows it with them beside the same prop as made, on its own textures (the first time builds the second one too). " +
       "action 'view' moves what you give: `turn` (the object's angle), `around`, `above`, `distance` (0.05 m for a close-up), `brightness` (lumen, 4000 at first), `lamp_around`, `lamp_above` (5 to 15 shows bumps and scratches). " +
       "action 'state' says what is in it; 'close' gives the game back. To see it yourself, use REDnode's game_image after 'show'.",
     inputSchema: {
@@ -1082,6 +1082,7 @@ server.registerTool(
       record: z.string().optional().describe("For 'show': a TweakDB record."),
       appearance: z.string().optional().describe("For 'show' with mesh, entity or record: its look."),
       beside: z.number().optional().describe("For 'show': metres to the side of what is there, which then stays."),
+      compare: z.boolean().optional().describe("For 'show' with prop: its game materials beside it as made."),
       turn: z.number().optional().describe("For 'view': the objects' angle, degrees."),
       around: z.number().optional().describe("For 'view': the camera's angle round the object, degrees."),
       above: z.number().optional().describe("For 'view': the camera's angle over it, -60 to 85."),
@@ -1119,7 +1120,18 @@ server.registerTool(
         return text(use(await put(Tool, { ...(a.mesh ? { mesh: a.mesh } : a.entity ? { entity: a.entity } : { record: a.record }), ...(a.appearance ? { appearance: a.appearance } : {}), at })));
       }
       const { call, client } = await getBridge();
-      const p = await packPreview({ item: deskItem(a.prop), look: a.look, call, layerPartFor: (f) => layerPartFrom(edgematCore, client, f.archive), log });
+      const p = await packPreview({ item: deskItem(a.prop), look: a.look, compare: a.compare, call, layerPartFor: (f) => layerPartFrom(edgematCore, client, f.archive), log });
+      if (p.asMade) {
+        // Side by side, a little apart; the panel names each.
+        const apart = p.size.width / 2 + 0.25;
+        const state = use(
+          await callShadowBox(Tool, "show", [
+            { entity: p.entity, title: p.title, size: p.size, at: { x: apart }, key: p.entity },
+            { entity: p.asMade.entity, title: p.asMade.title, size: p.size, at: { x: -apart }, key: p.asMade.entity },
+          ], { files: [p.archive], title: `${p.title.replace(/, game materials$/, "")}: with game materials, and as made` }),
+        );
+        return text({ ...state, notes: p.notes });
+      }
       const state = use(await put(Tool, { entity: p.entity, title: p.title, size: p.size, at }, { files: [p.archive] }));
       return text({ ...state, notes: p.notes });
     } catch (e) {

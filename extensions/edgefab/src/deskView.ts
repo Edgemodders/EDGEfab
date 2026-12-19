@@ -80,7 +80,12 @@ export function listDesk(base = deskDir()): DeskEntry[] {
   return entries.sort((a, b) => b.at - a.at);
 }
 
-type Item = { kind: "desk"; entry: DeskEntry } | { kind: "line"; label: string; detail?: string; icon: string; tooltip?: string; open?: string };
+type Item =
+  | { kind: "desk"; entry: DeskEntry }
+  | { kind: "line"; label: string; detail?: string; icon: string; tooltip?: string; open?: string }
+  /** A made prop's parts (GM3): a row that opens to one row per part. */
+  | { kind: "parts"; entry: DeskEntry; label: string; detail: string; tooltip: string }
+  | { kind: "part"; entry: DeskEntry; material: string; name: string; share: number };
 
 const metres = (n: number) => (n >= 1 ? `${n.toFixed(2)} m` : `${Math.round(n * 100)} cm`);
 
@@ -94,6 +99,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
 
   getChildren(item?: Item): Item[] {
     if (!item) return listDesk().map((entry) => ({ kind: "desk", entry }));
+    if (item.kind === "parts") return (item.entry.prepared?.parts ?? []).map((x) => ({ kind: "part", entry: item.entry, material: x.material, name: x.name, share: x.share }));
     if (item.kind !== "desk") return [];
     const { entry } = item;
     const lines: Item[] = [];
@@ -119,7 +125,17 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       lines.push({ kind: "line", label: `${byLod.size} levels of detail`, detail: `${lods.join(" / ")} triangles`, icon: "layers" });
       const slots = [...new Set(p.textures.map((t) => (t.slot === "baseColor" ? "color" : t.slot === "metallicRoughness" ? "roughness and metal" : t.slot)))];
       lines.push({ kind: "line", label: p.textures.length ? `Textures: ${slots.join(", ")}` : "No textures", icon: "symbol-color" });
-      if (p.parts?.length) {
+      const gameProp = !!entry.from && "game" in entry.from;
+      if (p.parts?.length && !gameProp) {
+        // Made props: each part a row of its own, to give it a game material (GM3).
+        lines.push({
+          kind: "parts",
+          entry,
+          label: p.parts.length === 1 ? "1 part" : `${p.parts.length} parts, a material each`,
+          detail: p.parts.map((x) => x.name).join(", "),
+          tooltip: `${p.parts.map((x) => `${x.name}: ${x.material}, ${x.pieces} piece${x.pieces > 1 ? "s" : ""}, ${Math.round(x.share * 100)}% of its surface`).join("\n")}\n\nOpen it to give a part one of the game's materials.`,
+        });
+      } else if (p.parts?.length) {
         lines.push({
           kind: "line",
           label: p.parts.length === 1 ? "1 part" : `${p.parts.length} parts, a material each`,
@@ -220,6 +236,23 @@ Add to Library again updates it there, one version up.` });
   }
 
   getTreeItem(item: Item): vscode.TreeItem {
+    if (item.kind === "parts") {
+      const t = new vscode.TreeItem(item.label, vscode.TreeItemCollapsibleState.Collapsed);
+      t.description = item.detail;
+      t.iconPath = new vscode.ThemeIcon("symbol-structure");
+      t.tooltip = item.tooltip;
+      return t;
+    }
+    if (item.kind === "part") {
+      const chosen = item.entry.gameMaterials?.[item.material];
+      const t = new vscode.TreeItem(item.name, vscode.TreeItemCollapsibleState.None);
+      t.description = `${chosen ? plainChoice(chosen) : "its own texture"}, ${Math.round(item.share * 100)}%`;
+      t.iconPath = new vscode.ThemeIcon(chosen ? "symbol-color" : "circle-outline");
+      t.tooltip = `${item.name} (${item.material}), ${Math.round(item.share * 100)}% of the prop's surface\n${chosen ? `Wears ${plainChoice(chosen)} on the Desk${chosen.why ? `: ${chosen.why}` : ""}` : "Wears its own painted texture"}\n\nClick to give it one of the game's materials, or take it off.`;
+      t.contextValue = "propPart"; // not "desk...": the prop's own menus match /^desk/
+      t.command = { command: "edgefab.gameMaterial", title: "Use a Game Material...", arguments: [item] };
+      return t;
+    }
     if (item.kind === "line") {
       const t = new vscode.TreeItem(item.label, vscode.TreeItemCollapsibleState.None);
       t.description = item.detail;
@@ -254,4 +287,6 @@ Add to Library again updates it there, one version up.` });
   }
 }
 
-export const entryOf = (item: unknown): DeskEntry | undefined => (item && typeof item === "object" && (item as Item).kind === "desk" ? (item as { entry: DeskEntry }).entry : undefined);
+export const entryOf = (item: unknown): DeskEntry | undefined => (item && typeof item === "object" && ["desk", "part", "parts"].includes((item as Item).kind) ? (item as { entry: DeskEntry }).entry : undefined);
+/** A part row's material (GM3), when the item is one. */
+export const partRowOf = (item: unknown): string | undefined => (item && typeof item === "object" && (item as Item).kind === "part" ? (item as { material: string }).material : undefined);

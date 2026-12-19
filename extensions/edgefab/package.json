@@ -807,6 +807,16 @@
           "group": "1@9"
         },
         {
+          "command": "edgefab.gameMaterial",
+          "when": "view == edgefab.desk && viewItem == propPart",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.gameMaterial",
+          "when": "view == edgefab.desk && viewItem == propPart",
+          "group": "1@1"
+        },
+        {
           "command": "edgefab.removeWeather",
           "when": "view == edgefab.desk && viewItem =~ /\\.weathered/",
           "group": "1@11"

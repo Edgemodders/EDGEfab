@@ -21,7 +21,7 @@ import {
 } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
-import { entryOf, listDesk, DeskView, type DeskEntry } from "./deskView";
+import { entryOf, listDesk, partRowOf, DeskView, type DeskEntry } from "./deskView";
 import { projectFileOf, projectMeshOf, projectPropOf, ProjectView } from "./projectView";
 import { gameMeshOf, GameAssetsView } from "./gameAssetsView";
 import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryView";
@@ -1012,7 +1012,7 @@ const DecalSpots: { label: string; at: [number, number] }[] = [
  * or one of the game's materials as it is, or back to its own texture; then the Desk's view drawn in it. The choice
  * stays on the Desk; Add to Project, Add to Library and the Shadow Box carry it.
  */
-async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView): Promise<void> {
+async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: string): Promise<void> {
   if (!entry.prepared) return;
   const raw = path.join(entry.folder, "source", "raw", entry.name);
   if (isGameItem(raw)) {
@@ -1030,7 +1030,7 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView): Promise<v
     material: p.material,
     color: p.color,
   }));
-  const part = await vscode.window.showQuickPick(parts, { title: `EDGEfab: which part of ${entry.title} gets a game material?`, ignoreFocusOut: true });
+  const part = parts.find((p) => p.material === given) ?? (await vscode.window.showQuickPick(parts, { title: `EDGEfab: which part of ${entry.title} gets a game material?`, ignoreFocusOut: true }));
   if (!part) return;
   const had = chosen[part.material];
   type How = vscode.QuickPickItem & { how: "surface" | "material" | "own" };
@@ -2118,7 +2118,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand("edgefab.gameMaterial", async (item: unknown) => {
       const entry = entryOf(item);
-      if (entry?.prepared) await gameMaterialDeskPart(entry, view);
+      if (entry?.prepared) await gameMaterialDeskPart(entry, view, partRowOf(item));
     }),
     vscode.commands.registerCommand("edgefab.removeWeather", async (item: unknown) => {
       const entry = entryOf(item);

@@ -74,6 +74,8 @@ export interface AddRequest {
    * MCP server). Without it, a prop's looks stay on the Desk and the answer's notes say so.
    */
   layerPart?: LayerPartCall;
+  /** false: the parts keep the model's own textures, whatever the Desk chose (GM2's copy as made). Default true. */
+  gameMaterials?: boolean;
   log?: (line: string) => void;
 }
 
@@ -636,7 +638,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   }
   // 4c. The game materials chosen on the Desk (GM1), over the model's textures; over a material given in the project too.
   const partName = (m: string) => prepared.parts?.find((p) => p.material === m)?.name ?? (m.startsWith(`${itemName}_`) ? m.slice(itemName.length + 1) : m);
-  const game = await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log });
+  const game = req.gameMaterials === false ? { applied: {}, notes: [] as string[] } : await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log });
   for (const a of Object.values(game.applied)) for (const f of a.files) written.add(rel(onDisk(req.project.archive, f)));
   for (const m of Object.keys(game.applied)) {
     const at = swapped.findIndex((x) => x.material === m);

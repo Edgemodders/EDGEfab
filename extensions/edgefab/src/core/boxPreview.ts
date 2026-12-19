@@ -26,6 +26,11 @@ export interface PreviewRequest {
   /** One of its looks, by its name after the prop's ("rusty"), or its whole appearance; left out, the prop as it is. */
   look?: string;
   call: BridgeCall;
+  /**
+   * GM2: the prop as made beside it, its parts on the model's own textures, to compare with its game materials (an
+   * entity of its own in the same archive). The first time it makes the model's textures a second time.
+   */
+  compare?: boolean;
   /** EDGEmat's layerPart for the preview project, for weathered looks; undefined without it. */
   layerPartFor?: (project: ProjectFolders) => Promise<LayerPartCall | undefined> | LayerPartCall | undefined;
   log?: (line: string) => void;
@@ -39,6 +44,8 @@ export interface Preview {
   title: string;
   /** Metres, for the box's view. */
   size: { height: number; width: number };
+  /** With compare: the prop as made, to stand beside it. */
+  asMade?: { entity: string; title: string };
   notes: string[];
 }
 
@@ -97,6 +104,15 @@ export async function packPreview(req: PreviewRequest): Promise<Preview> {
   const log = req.log ?? (() => undefined);
   const { project, added, name, look, asset, prepared } = await buildPreview(req);
   let entity = added.entity;
+  // GM2: the same prop as made, beside it. Its game files under a name of their own, in the same project and archive.
+  let asMade: Preview["asMade"];
+  if (req.compare) {
+    if (!Object.keys(readPartMaterials(path.join(req.item, "source", "raw", path.basename(req.item).replace(/\.prop\.asset$/, ""))).parts).length)
+      throw new Error(`${asset.name} has no game materials on its parts yet: Use a Game Material first, then compare.`);
+    log("Building it as made too, to stand beside it");
+    const plain = await addToProject({ item: req.item, project, name: `${name}_as_made`, mod: Mod, call: req.call, log, collision: "none", gameMaterials: false });
+    asMade = { entity: plain.entity, title: `${asset.name}, as made` };
+  }
   const notes: string[] = [];
   if (look) {
     const l = added.looks.find((x) => x.appearance === `${name}_${look}`);
@@ -114,8 +130,8 @@ export async function packPreview(req: PreviewRequest): Promise<Preview> {
   fs.utimesSync(project.dir, new Date(), new Date());
   prune(project.dir);
   return {
-    archive, entity, notes,
-    title: look ? `${asset.name}, ${look}` : asset.name,
+    archive, entity, notes, ...(asMade ? { asMade } : {}),
+    title: look ? `${asset.name}, ${look}` : asMade ? `${asset.name}, game materials` : asset.name,
     size: { height: prepared.size.height, width: Math.max(prepared.size.width, prepared.size.depth) },
   };
 }

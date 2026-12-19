@@ -7,8 +7,8 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
-import { gameIsThere, NoGame, shadowBoxState, showInShadowBox, type BoxObject } from "../../../packages/shadow-box/client/shadowBox";
-import { findLook, packPreview, plainLook, previewLooks, type LayerPartCall } from "./core";
+import { callShadowBox, gameIsThere, NoGame, shadowBoxState, showInShadowBox, type BoxObject } from "../../../packages/shadow-box/client/shadowBox";
+import { findLook, packPreview, plainLook, previewLooks, readPartMaterials, type LayerPartCall } from "./core";
 import { entryOf } from "./deskView";
 import { gameMeshOf } from "./gameAssetsView";
 import { projectMeshOf, projectPropOf } from "./projectView";
@@ -18,8 +18,8 @@ interface Pick {
   object?: BoxObject;
   /** From the project: in the game only once it is packed. */
   packed?: boolean;
-  /** A Desk item EDGEfab can pack as a preview, and the looks it has. */
-  item?: { folder: string; title: string; looks: string[] };
+  /** A Desk item EDGEfab can pack as a preview, the looks it has, and whether its parts have game materials (GM1). */
+  item?: { folder: string; title: string; looks: string[]; game: boolean };
 }
 
 export interface BoxHooks {
@@ -52,7 +52,7 @@ function pickOf(item: unknown): Pick | string | undefined {
   return {
     // The game's own prop needs no preview to be seen as the game has it; a project's copy of it does.
     ...(from?.mesh && !from.file ? { object: { mesh: from.mesh, title: entry.title, size: { height: s.height, width: Math.max(s.width, s.depth) } } } : {}),
-    item: { folder: entry.folder, title: entry.title, looks: previewLooks(entry.folder) },
+    item: { folder: entry.folder, title: entry.title, looks: previewLooks(entry.folder), game: Object.keys(readPartMaterials(path.join(entry.folder, "source", "raw", entry.name)).parts).length > 0 },
   };
 }
 
@@ -65,13 +65,19 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
   if (!gameIsThere()) return refuse(NoGame);
 
   let look: string | undefined;
-  if (pick.item?.looks.length) {
+  let compare = false;
+  if (pick.item?.looks.length || pick.item?.game) {
     const how = await vscode.window.showQuickPick(
-      [{ label: "As it is", look: undefined as string | undefined }, ...pick.item.looks.map((l) => ({ label: l, description: "a look of yours", look: l as string | undefined }))],
+      [
+        { label: "As it is", look: undefined as string | undefined },
+        ...(pick.item.game ? [{ label: "With and without its game materials", description: "side by side (the first time takes longer)", look: undefined as string | undefined, compare: true }] : []),
+        ...pick.item.looks.map((l) => ({ label: l, description: "a look of yours", look: l as string | undefined })),
+      ],
       { title: `EDGEfab: ${pick.item.title} in the Shadow Box`, placeHolder: "Which look?" },
     );
     if (!how) return;
     look = how.look;
+    compare = "compare" in how && !!how.compare;
   }
   try {
     const ready = await vscode.window.withProgress(
@@ -82,13 +88,29 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
       hooks.log(`Shadow Box: ${ready.why}: ${ready.say}`);
       return refuse(ready.say);
     }
-    let object = look ? undefined : pick.object;
+    let object = look || compare ? undefined : pick.object;
     let files: string[] | undefined;
     const notes: string[] = [];
     if (!object) {
       const preview = await hooks.withBridge(`EDGEfab: ${pick.item!.title} for the Shadow Box (the first time takes a few minutes)`, (call, step) =>
-        packPreview({ item: pick.item!.folder, look, call, layerPartFor: (p) => hooks.layerPartFor(p.dir), log: step }),
+        packPreview({ item: pick.item!.folder, look, compare, call, layerPartFor: (p) => hooks.layerPartFor(p.dir), log: step }),
       );
+      if (preview.asMade) {
+        // GM2: side by side, a little apart; the panel names each.
+        const apart = preview.size.width / 2 + 0.25;
+        const two = await callShadowBox("EDGEfab", "show", [
+          { entity: preview.entity, title: preview.title, size: preview.size, at: { x: apart }, key: preview.entity },
+          { entity: preview.asMade.entity, title: preview.asMade.title, size: preview.size, at: { x: -apart }, key: preview.asMade.entity },
+        ], { files: [preview.archive], title: `${pick.item!.title}: with game materials, and as made` });
+        if (two.ok) {
+          const r = two.result as { mouse?: boolean };
+          void vscode.window.showInformationMessage(`EDGEfab: ${pick.item!.title} is in the Shadow Box with its game materials beside it as made. ${r.mouse ? "Drag to turn them; Esc leaves." : "In the game, press F10 once for the mouse, then drag to turn them. Esc leaves."}`);
+        } else {
+          hooks.log(`Shadow Box: ${two.why}: ${two.say}`);
+          refuse(two.say);
+        }
+        return;
+      }
       object = { entity: preview.entity, title: preview.title, size: preview.size };
       files = [preview.archive];
       notes.push(...preview.notes);
