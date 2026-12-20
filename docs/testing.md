@@ -112,7 +112,7 @@ Built 2026-12-18 (the owner: "You can work on that stuff now while I'm away"; do
 | 5 | **Use a Game Material...** again, the same part, **One of the game's materials...**, type `concrete`, pick one | The part takes it; the Desk line names it |
 | 6 | **Use a Game Material...**, the same part, **Back to its own texture** | The line goes; the part wears its own texture again. On a game prop (Open a Game Prop...), **Use a Game Material...** isn't in its menu |
 | 7 | Under the prop, open **N parts, a material each** | One row per part, each saying what it wears and its share of the surface; a palette icon at its end. A click on a row, or the icon, goes straight to step 2's choices for that part. A right-click shows only **Use a Game Material...**, none of the prop's own commands |
-| 8 | With a game material on a part, right-click the prop, **View in the Shadow Box** | The first choice is **As it is**, then **With and without its game materials** (with no game running: the warning that the game isn't there, as SB1's part C) |
+| 8 | With a game material on a part, right-click the prop, **View in the Shadow Box** | With no game EDGEfab can see: at once the warning that the game isn't there, nothing packed. With the game running (the owner's, in part C step 4): the first choice is **As it is**, then **With and without its game materials**; Esc picks nothing |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
