@@ -146,7 +146,12 @@ export async function showPartMaterials(req: { item: string; call: BridgeCall; l
   const itemName = path.basename(req.item).replace(/\.prop\.asset$/, "");
   const raw = path.join(req.item, "source", "raw", itemName);
   if (!Object.keys(readPartMaterials(raw).parts).length) {
-    fs.rmSync(partMaterialsView(raw), { force: true });
+    // A 3D tab still showing it holds the file on Windows: then it stays, unused.
+    try {
+      fs.rmSync(partMaterialsView(raw), { force: true });
+    } catch {
+      // left
+    }
     return undefined;
   }
   const { project, added, prepared } = await buildPreview({ item: req.item, call: req.call, log });

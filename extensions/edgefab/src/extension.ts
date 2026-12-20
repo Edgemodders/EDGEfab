@@ -1043,6 +1043,9 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
     { title: `EDGEfab: what goes on ${part.label}?`, ignoreFocusOut: true },
   );
   if (!how) return;
+  // Its 3D view of the game materials is drawn again or taken away: a tab showing it holds the file on Windows
+  // (EDGEweb's run of part B, 2026-12-19: EPERM on Back to its own texture with the tab open).
+  const release = () => releaseFolder(path.join(raw, "game_materials"));
   const done = async (r: Awaited<ReturnType<typeof choosePartMaterial>>, call: BridgeCall, step: (m: string) => void) => {
     step(`Drawing ${entry.title} in its game materials (the first time, a big prop takes a few minutes)`);
     return { r, shown: await showPartMaterials({ item: entry.folder, call, log: step }) };
@@ -1050,6 +1053,7 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
   try {
     let result: { r: Awaited<ReturnType<typeof choosePartMaterial>>; shown: Awaited<ReturnType<typeof showPartMaterials>> } | undefined;
     if (how.how === "own") {
+      await release();
       result = await withBridge(`EDGEfab: ${part.label} back on its own texture`, async (call, step) => done(await choosePartMaterial({ item: entry.folder, part: part.part }), call, step));
     } else if (how.how === "surface") {
       const words = await vscode.window.showInputBox({
@@ -1084,6 +1088,7 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
       if (!color) return;
       const colorWords = color.ask ? await vscode.window.showInputBox({ title: "EDGEfab: the color", prompt: "Words such as dark red, or #rrggbb", ignoreFocusOut: true }) : color.color;
       if (color.ask && !colorWords) return;
+      await release();
       result = await withBridge(`EDGEfab: ${surface.s.title} on ${part.label}`, async (call, step) =>
         done(await choosePartMaterial({ item: entry.folder, part: part.part, surface: surface.s.surface, color: colorWords, call, log: step }), call, step),
       );
@@ -1100,6 +1105,7 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
         { title: `EDGEfab: which material on ${part.label}?`, matchOnDetail: true, ignoreFocusOut: true },
       );
       if (!mi) return;
+      await release();
       result = await withBridge(`EDGEfab: ${mi.m.title} on ${part.label}`, async (call, step) => done(await choosePartMaterial({ item: entry.folder, part: part.part, mi: mi.m.mi, call, log: step }), call, step));
     }
     view.refresh();
@@ -1116,6 +1122,7 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
     if (pick === "Open in 3D" && shown) await openIn3D(shown.view);
     if (pick === "View in the Shadow Box") await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry });
   } catch (e) {
+    view.refresh();
     log(`Use a Game Material failed: ${message(e)}`);
     void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
   }

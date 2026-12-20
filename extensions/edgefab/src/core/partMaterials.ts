@@ -83,9 +83,22 @@ export function readPartMaterials(raw: string): PartMaterials {
   return { format: 1, parts: {} };
 }
 
+/** Removes a file or folder; one held open (a 3D tab showing it, on Windows) is left, the choice itself still made. */
+function tryRemove(target: string): boolean {
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function writePartMaterials(raw: string, r: PartMaterials): void {
   if (!Object.keys(r.parts).length) {
-    fs.rmSync(partMaterialsDir(raw), { recursive: true, force: true });
+    if (!tryRemove(partMaterialsDir(raw))) {
+      tryRemove(partMaterialsFile(raw));
+      tryRemove(partMaterialsView(raw));
+    }
     return;
   }
   fs.mkdirSync(partMaterialsDir(raw), { recursive: true });
@@ -97,8 +110,8 @@ export function renamePartMaterials(raw: string, renamed: (s: string) => string)
   const r = readPartMaterials(raw);
   if (!Object.keys(r.parts).length) return;
   writePartMaterials(raw, { format: 1, parts: Object.fromEntries(Object.entries(r.parts).map(([m, c]) => [renamed(m), c])) });
-  // The view names its materials by the parts: drawn again by the next change, or Show Game Materials.
-  fs.rmSync(partMaterialsView(raw), { force: true });
+  // The view names its materials by the parts: drawn again by the next change.
+  tryRemove(partMaterialsView(raw));
 }
 
 /** A choice in plain words: "polished steel, dark grey". */
@@ -219,7 +232,7 @@ export async function choosePartMaterial(req: ChooseRequest): Promise<ChooseResu
     const had = record.parts[material];
     delete record.parts[material];
     writePartMaterials(raw, record);
-    if (had) fs.rmSync(partMaterialsView(raw), { force: true });
+    if (had) tryRemove(partMaterialsView(raw));
     return { part, material, notes: had ? [`${part} is back on the model's own texture.`] : [`${part} had no game material.`] };
   }
   if (req.surface && req.mi) throw new PartMaterialError("Give a surface or a material (.mi), not both.");
@@ -396,7 +409,7 @@ export async function drawPartMaterials(req: { raw: string; view: string; mesh: 
   const out = partMaterialsView(req.raw);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   await io.write(out, doc);
-  if (plain.length) notes.push(`${plain.length === 1 ? "One part" : `${plain.length} parts`} couldn't be drawn and show the model's texture in the view; in the game they wear their game material.`);
+  if (plain.length) notes.push(plain.length === 1 ? "One part's game material couldn't be drawn, so the 3D view shows its own texture there; in the game it wears the game material." : `${plain.length} parts' game materials couldn't be drawn, so the 3D view shows their own textures there; in the game they wear the game materials.`);
   return { view: out, drawn, plain, notes };
 }
 
