@@ -9,6 +9,22 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { drawPicture, isInside, readPictures, type PictureTake } from "./core";
 
+/**
+ * The EDGE tools' button states (EDGEfx's media/buttons.css, copied unchanged into media/; change it there first):
+ * yellow when pointed at, a 0.1 s flash on each click. Read once; a missing file leaves the buttons as they were.
+ */
+let buttonsCss: string | undefined;
+function buttons(): string {
+  if (buttonsCss === undefined) {
+    try {
+      buttonsCss = fs.readFileSync(path.join(__dirname, "..", "media", "buttons.css"), "utf8");
+    } catch {
+      buttonsCss = "";
+    }
+  }
+  return buttonsCss;
+}
+
 declare const __VERSION__: string;
 
 export interface PictureTabHooks {
@@ -269,13 +285,14 @@ class PictureTab {
   .card .w { font-size: .92em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
   .empty { color: var(--muted); }
 </style>
+<style nonce="${nonce}">${buttons()}</style>
 </head>
 <body>
 <div class="wrap">
 <header>
   <h1 id="title">Pictures</h1>
   <span class="spacer"></span>
-  <button id="make3d" title="Tripo makes the 3D model from this picture's four views. You pick the detail and see the cost before anything is paid.">Generate 3D Model</button>
+  <button id="make3d" class="main" title="Tripo makes the 3D model from this picture's four views. You pick the detail and see the cost before anything is paid.">Generate 3D Model</button>
 </header>
 <div class="layout">
   <main class="viewer">
@@ -285,7 +302,7 @@ class PictureTab {
     <label for="prompt">Edit this picture</label>
     <textarea id="prompt" placeholder="What to change, such as: make the cabinet red and the glow blue"></textarea>
     <div class="actions">
-      <button id="change" title="Sends this picture to GPT Image with your words: it changes what they say and keeps the rest. (Ctrl+Enter)">Edit Picture</button>
+      <button id="change" class="main" title="Sends this picture to GPT Image with your words: it changes what they say and keeps the rest. (Ctrl+Enter)">Edit Picture</button>
       <button id="draw" class="secondary" title="Draws a new picture from these words alone, as a full description of the object, not from this picture.">Draw Picture</button>
     </div>
     <div class="hint">Each new picture costs a few cents of your OpenAI credit and takes about 30 seconds to a minute. Every picture is kept here.</div>
@@ -302,6 +319,13 @@ class PictureTab {
   // Kept by VS Code with the tab, so it comes back on this item and picture after a reload. (A less-than sign is written as its escape, so a folder's name can't end the script.)
   const folder = ${JSON.stringify(this.folder).replace(/</g, String.fromCharCode(92) + "u003c")};
   const $ = (id) => document.getElementById(id);
+  // Every click shows at once, for 0.1 s (buttons.css's .hit), a script's too.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    b.classList.add('hit');
+    setTimeout(() => b.classList.remove('hit'), 100);
+  });
   let state = { takes: [] };
   let viewed;
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
