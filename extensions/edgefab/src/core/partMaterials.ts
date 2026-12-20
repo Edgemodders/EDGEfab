@@ -17,7 +17,7 @@ import * as path from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import {
-  bridgeOver, defaultCacheDir, describeSurface, findSurface, nearestColors, parseColor, gameMaterials, materialFit, renderMaterials, searchGameMaterials, searchTemplates,
+  bridgeOver, composeMaterial, defaultCacheDir, searchMicroblends, describeSurface, findSurface, nearestColors, parseColor, plainColorName, CloseColor, gameMaterials, materialFit, renderMaterials, searchGameMaterials, searchTemplates,
   useGameMaterial, useSurface, type BridgeCall, type Library, type RenderedMaterial, type Template,
 } from "@edgemodders/edgemat-core";
 import { isGameItem } from "./gameRecord";
@@ -39,6 +39,11 @@ export interface SurfaceChoice {
   color?: string;
   /** The color in plain words, when it is one of the surface's presets. */
   colorTitle?: string;
+  /**
+   * The exact color (a #rrggbb in `color`), made on a copy of the surface in the project (EDGEmat's New colors,
+   * edgemat-core 0.5): only kept when the surface has nothing close to it.
+   */
+  newColor?: boolean;
   /** How many times the surface repeats across the part's UV square; left out, from the part's size. */
   tile?: number;
   roughness?: string;
@@ -55,7 +60,55 @@ export interface GameMiChoice {
   force?: boolean;
 }
 
-export type PartChoice = (SurfaceChoice | GameMiChoice) & {
+/** One surface in a worn material: its game path, its title, and a color (a preset's name, or #rrggbb made new). */
+export interface ComposeSurface {
+  surface: string;
+  title: string;
+  color?: string;
+  colorTitle?: string;
+}
+
+/** A layer of wear over the base: how much of the part it covers, in EDGEmat's words ("patches", "light wear"...). */
+export interface ComposeWear extends ComposeSurface {
+  coverage: string;
+  /** The game's microblend that places it, for a coverage short of "all" (EDGEmat needs one). */
+  microblend?: string;
+}
+
+/**
+ * A worn material (EDGEmat's composeMaterial on the part itself, edgemat-core 0.5): a base surface over the whole part
+ * and wear over it, such as painted metal with rust in patches and dust as light wear. Colors no surface has close
+ * are made on copies of the surfaces.
+ */
+export interface ComposeChoice {
+  kind: "compose";
+  title: string;
+  base: ComposeSurface;
+  layers: ComposeWear[];
+}
+
+/** EDGEmat's coverage words, from most to least. */
+export const CoverageWords = ["all", "most", "half", "patches", "light wear", "scratches", "specks"] as const;
+
+/** The microblend a coverage gets unless one is named (game 2.5's names, in EDGEmat's library). */
+export const DefaultMicroblends: Record<string, string> = {
+  most: "dirt_stains", half: "dirt_stains", patches: "dirt_stains", "light wear": "edgewear_01", scratches: "scratches_random_01", specks: "spots_small",
+};
+
+/** Microblends worth offering for wear, in plain words. */
+export const WearPatterns: { name: string; plain: string }[] = [
+  { name: "dirt_stains", plain: "stains" },
+  { name: "damp_stains_a", plain: "damp stains" },
+  { name: "paint_patches", plain: "patches" },
+  { name: "paint_chips", plain: "chips" },
+  { name: "edgewear_01", plain: "worn edges" },
+  { name: "scratches_random_01", plain: "scratches" },
+  { name: "paint_scratches", plain: "paint scratches" },
+  { name: "spots_small", plain: "small spots" },
+  { name: "dots_01", plain: "dots" },
+];
+
+export type PartChoice = (SurfaceChoice | GameMiChoice | ComposeChoice) & {
   /** When, and who chose: "You", or an assistant's name. */
   set: string;
   by: string;
@@ -115,8 +168,11 @@ export function renamePartMaterials(raw: string, renamed: (s: string) => string)
 }
 
 /** A choice in plain words: "polished steel, dark grey". */
-export function plainChoice(c: PartChoice | SurfaceChoice | GameMiChoice): string {
+export function plainChoice(c: PartChoice | SurfaceChoice | GameMiChoice | ComposeChoice): string {
   if (c.kind === "game") return `${c.title} (a game material)`;
+  const one = (s: ComposeSurface) => [s.title, s.colorTitle ?? s.color].filter(Boolean).join(", ");
+  const pattern = (m?: string) => (m ? `, ${WearPatterns.find((p) => p.name === m)?.plain ?? m.replace(/_/g, " ")}` : "");
+  if (c.kind === "compose") return `${one(c.base)}, with ${c.layers.map((l) => `${one(l)} (${l.coverage}${pattern(l.microblend)})`).join(" and ")}`;
   return [c.title, c.colorTitle ?? c.color, c.tile ? `${c.tile} repeats` : undefined].filter(Boolean).join(", ");
 }
 
@@ -205,10 +261,50 @@ export interface ChooseRequest {
   bumps?: string;
   mi?: string;
   force?: boolean;
+  /** With a surface and a color the surface has nothing close to: that exact color, on a copy of the surface. */
+  exact?: boolean;
+  /** A worn material: a base surface and wear layers, each a surface (path or words) with an optional color. */
+  compose?: { base: { surface: string; color?: string }; layers: { surface: string; color?: string; coverage?: string; microblend?: string }[] };
   call?: BridgeCall;
   by?: string;
   why?: string;
   log?: (line: string) => void;
+}
+
+/** One surface by its path, name or words; words fitting several are refused, naming them. */
+function surfaceOf(lib: Library, words: string, what: string): Template {
+  const found = findSurface(lib, words);
+  if (found.template) return found.template;
+  if (!found.candidates.length) throw new PartMaterialError(`No game surface fits "${words}" for ${what}. Try other words, such as "steel", "rust", "dirt" or "paint".`);
+  throw new PartMaterialError(`"${words}" fits ${found.candidates.length} surfaces for ${what}; give one by its path: ${found.candidates.slice(0, 8).map((c) => `${c.title} (${c.path})`).join("; ")}.`);
+}
+
+/**
+ * A color for a surface: a preset by its name or plain words is kept as the surface names it; words or #rrggbb take the
+ * closest preset, kept by name so the game gets exactly that one, or with `exact` and nothing close (EDGEmat's
+ * CloseColor), the exact color made on a copy of the surface.
+ */
+function colorFor(t: Template, color: string | undefined, exact: boolean): { color: { color?: string; colorTitle?: string; newColor?: boolean }; notes: string[] } {
+  const notes: string[] = [];
+  const want = color?.trim().toLowerCase();
+  if (!want) return { color: {}, notes };
+  const info = describeSurface(t);
+  const named = info.colors.find((c) => c.name.toLowerCase() === want || c.plain.toLowerCase() === want);
+  if (named) return { color: { color: named.name, colorTitle: named.plain }, notes };
+  const target = parseColor(color!);
+  if (!target) {
+    notes.push(`${t.title} has no color called "${color}": the closest of its own is used.`);
+    return { color: { color }, notes };
+  }
+  const close = nearestColors(info, target, 1)[0];
+  if (exact && (!close || close.distance > CloseColor)) {
+    const hexOf = `#${target.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("")}`;
+    notes.push(`${t.title} has nothing close to ${color}${close ? ` (its closest, ${close.plain} ${close.hex}, is too far)` : ""}: that color is made on a copy of the surface.`);
+    return { color: { color: hexOf, colorTitle: `${plainColorName(target)}, exact`, newColor: true }, notes };
+  }
+  if (!close) return { color: { color }, notes };
+  notes.push(`${t.title}'s closest color to ${color} is ${close.plain} (${close.hex}).`);
+  return { color: { color: close.name, colorTitle: close.plain }, notes };
 }
 
 export interface ChooseResult {
@@ -228,14 +324,14 @@ export async function choosePartMaterial(req: ChooseRequest): Promise<ChooseResu
   const { name: part, material } = partOf(prepared, req.part);
   const record = readPartMaterials(raw);
   const notes: string[] = [];
-  if (!req.surface && !req.mi) {
+  if (!req.surface && !req.mi && !req.compose) {
     const had = record.parts[material];
     delete record.parts[material];
     writePartMaterials(raw, record);
     if (had) tryRemove(partMaterialsView(raw));
     return { part, material, notes: had ? [`${part} is back on the model's own texture.`] : [`${part} had no game material.`] };
   }
-  if (req.surface && req.mi) throw new PartMaterialError("Give a surface or a material (.mi), not both.");
+  if ([req.surface, req.mi, req.compose].filter(Boolean).length > 1) throw new PartMaterialError("Give one of: a surface, a material (.mi), or a worn material (compose).");
   if (!req.call) throw new PartMaterialError("REDbridge is needed to check the game's surfaces and materials.");
   const stamp = { set: new Date().toISOString(), by: req.by ?? "You", ...(req.why ? { why: req.why } : {}) };
   let chosen: PartChoice;
@@ -247,28 +343,43 @@ export async function choosePartMaterial(req: ChooseRequest): Promise<ChooseResu
       return { part, material, candidates: found.candidates.slice(0, 12).map((c) => surfaceFound(c, req.color)), notes: [`"${req.surface}" fits ${found.candidates.length} surfaces: pick one by its name or path.`] };
     }
     const t = found.template;
-    const info = surfaceFound(t);
-    // A preset by its name or its plain words is kept as the surface names it; other words go to EDGEmat, which takes
-    // the closest of the surface's own.
-    const want = req.color?.trim().toLowerCase();
-    const every = describeSurface(t).colors;
-    let preset: { name: string; plain: string } | undefined = want ? every.find((c) => c.name.toLowerCase() === want || c.plain.toLowerCase() === want) : undefined;
-    // Words or #rrggbb: the surface's closest preset, kept by name so the game gets exactly that one.
-    const target = want && !preset ? parseColor(req.color!) : undefined;
-    if (target) {
-      const close = nearestColors(describeSurface(t), target, 1)[0];
-      if (close) {
-        preset = close;
-        notes.push(`${t.title}'s closest color to ${req.color} is ${close.plain} (${close.hex}).`);
-      }
-    }
-    if (want && !preset) notes.push(`${t.title} has no color called "${req.color}": the closest of its own is used.`);
+    const c = colorFor(t, req.color, !!req.exact);
+    notes.push(...c.notes);
     chosen = {
       kind: "surface", surface: t.path, title: t.title,
-      ...(preset ? { color: preset.name, colorTitle: preset.plain } : req.color ? { color: req.color } : {}), ...(req.tile ? { tile: req.tile } : {}),
+      ...c.color, ...(req.tile ? { tile: req.tile } : {}),
       ...(req.roughness ? { roughness: req.roughness } : {}), ...(req.metal ? { metal: req.metal } : {}), ...(req.bumps ? { bumps: req.bumps } : {}),
       ...stamp,
     };
+  } else if (req.compose) {
+    const lib = await library(req.call, log);
+    if (!req.compose.layers?.length) throw new PartMaterialError("A worn material needs at least one layer of wear over its base.");
+    if (req.compose.layers.length > 4) throw new PartMaterialError("A worn material takes four layers of wear at most.");
+    const one = (s: { surface: string; color?: string }, what: string): ComposeSurface => {
+      const t = surfaceOf(lib, s.surface, what);
+      // A color no surface has close is made new for a worn material (composeMaterial's newColors), so exact by default.
+      const c = colorFor(t, s.color, true);
+      notes.push(...c.notes);
+      return { surface: t.path, title: t.title, ...c.color };
+    };
+    const base = one(req.compose.base, "its base");
+    const layers = req.compose.layers.map((l, i) => {
+      const cov = (l.coverage ?? "patches").trim().toLowerCase();
+      if (!(CoverageWords as readonly string[]).includes(cov) && !/^\d+(\.\d+)?%?$/.test(cov)) throw new PartMaterialError(`"${l.coverage}" isn't a coverage: say ${CoverageWords.join(", ")}, or a percentage.`);
+      // Short of all, EDGEmat places a layer by a microblend: the one named, else the coverage's own.
+      let microblend: string | undefined;
+      if (cov !== "all" && cov !== "100%") {
+        const want = (l.microblend ?? DefaultMicroblends[cov] ?? "dirt_stains").trim();
+        // By its name or path in the library's list; else words naming one (searchMicroblends splits names into words).
+        const norm = want.toLowerCase().replace(/\s+/g, "_");
+        const words = searchMicroblends(lib, want.replace(/_/g, " "));
+        const hit = lib.microblends.find((m) => m.name.toLowerCase() === norm || m.path.toLowerCase() === want.toLowerCase()) ?? (words.length === 1 ? words[0] : undefined);
+        if (!hit) throw new PartMaterialError(`No microblend called "${want}" for wear layer ${i + 1}. Some: ${WearPatterns.map((p) => p.name).join(", ")}.`);
+        microblend = hit.name;
+      }
+      return { ...one(l, `wear layer ${i + 1}`), coverage: cov, ...(microblend ? { microblend } : {}) };
+    });
+    chosen = { kind: "compose", title: base.title, base, layers, ...stamp };
   } else {
     const mi = req.mi!.replace(/\//g, "\\");
     if (!/\.mi$/i.test(mi)) throw new PartMaterialError(`${req.mi} is not a game material: give an .mi's game path.`);
@@ -315,7 +426,7 @@ export async function applyPartMaterials(req: {
   const bridge = bridgeOver(req.call);
   let lib: Library | undefined;
   let libError: string | undefined;
-  if (todo.some(([, c]) => c.kind === "surface")) {
+  if (todo.some(([, c]) => c.kind !== "game")) {
     const got = await ensureLibrary(bridge, log);
     lib = got.lib;
     libError = got.error;
@@ -327,7 +438,15 @@ export async function applyPartMaterials(req: {
       let r: { written: string[]; mi: string; notes: string[] };
       if (c.kind === "surface") {
         if (!lib) throw new Error(`EDGEmat's library of the game's surfaces couldn't be read (${libError ?? "not built"})`);
-        r = await useSurface(bridge, lib, req.archive, req.mesh, material, { surface: c.surface, color: c.color, tile: c.tile, roughness: c.roughness, metal: c.metal, bumps: c.bumps });
+        r = await useSurface(bridge, lib, req.archive, req.mesh, material, { surface: c.surface, color: c.color, newColor: c.newColor, tile: c.tile, roughness: c.roughness, metal: c.metal, bumps: c.bumps }, undefined, defaultCacheDir());
+      } else if (c.kind === "compose") {
+        if (!lib) throw new Error(`EDGEmat's library of the game's surfaces couldn't be read (${libError ?? "not built"})`);
+        // On the part itself (every appearance that uses it); the raw folder isn't used by edgemat-core 0.5.
+        r = await composeMaterial(bridge, lib, defaultCacheDir(), req.archive, path.join(path.dirname(req.archive), "raw"), {
+          mesh: req.mesh, part: material, onPart: true,
+          base: { surface: c.base.surface, color: c.base.color },
+          layers: c.layers.map((l) => ({ surface: l.surface, color: l.color, coverage: l.coverage, microblend: l.microblend })),
+        });
       } else {
         r = await useGameMaterial(bridge, req.archive, req.mesh, material, c.mi, { force: c.force });
       }

@@ -155,6 +155,32 @@ try {
     await core.packPreview({ item: other.folder, call: bridge.call, compare: true });
   })));
 
+  // ---- edgemat-core 0.5: an exact color, a worn material -------------------------------------------------------------
+  const paint = (await core.findPartMaterials({ words: "painted metal", call: bridge.call, materials: false })).surfaces[0];
+  const rust = (await core.findPartMaterials({ words: "rust", call: bridge.call, materials: false })).surfaces[0];
+  const pink = await core.choosePartMaterial({ item: made.folder, part: "body", surface: paint.surface, color: "#ff10f0", exact: true, call: bridge.call });
+  check("an exact color the surface has nothing close to: kept to be made new", pink.chosen?.newColor === true && pink.chosen.color === "#ff10f0" && /exact/.test(core.plainChoice(pink.chosen)), `${core.plainChoice(pink.chosen)} | ${pink.notes.join(" ")}`);
+  const near2 = await core.choosePartMaterial({ item: made.folder, part: "body", surface: paint.surface, color: "#30323d", exact: true, call: bridge.call });
+  check("one it has close: its preset, nothing made", !near2.chosen?.newColor && near2.chosen?.colorTitle, core.plainChoice(near2.chosen));
+  await core.choosePartMaterial({ item: made.folder, part: "body", surface: paint.surface, color: "#ff10f0", exact: true, call: bridge.call });
+  const worn = await core.choosePartMaterial({ item: made.folder, part: "lid", compose: { base: { surface: paint.surface, color: "#30323d" }, layers: [{ surface: rust.surface, coverage: "patches" }] }, call: bridge.call });
+  check("a worn material: a base and wear by coverage", worn.chosen?.kind === "compose" && worn.chosen.layers[0].coverage === "patches" && worn.chosen.layers[0].surface === rust.surface, core.plainChoice(worn.chosen));
+  check("a coverage EDGEmat doesn't know is refused", /isn't a coverage/.test(await refused(() => core.choosePartMaterial({ item: made.folder, part: "lid", compose: { base: { surface: paint.surface }, layers: [{ surface: rust.surface, coverage: "lots" }] }, call: bridge.call }))));
+  check("a worn material with no wear is refused", /at least one layer/.test(await refused(() => core.choosePartMaterial({ item: made.folder, part: "lid", compose: { base: { surface: paint.surface }, layers: [] }, call: bridge.call }))));
+  let added = await core.addToProject({ item: made.folder, project, call: bridge.call });
+  const copy = added.gameMaterials?.steel_crate_body?.files.find((f) => /\\edgemat\\.*\.mltemplate$/i.test(f));
+  check("into the project: the exact color on a copy of the surface, in the files to pack", !!copy && fs.existsSync(inArchive(copy)) && added.files.some((f) => f.toLowerCase().endsWith(copy.toLowerCase())), copy);
+  const lidFiles = added.gameMaterials?.steel_crate_lid?.files ?? [];
+  const lidSetup = lidFiles.find((f) => /\.mlsetup$/.test(f));
+  const layersOf = async (gp) => JSON.parse((await bridge.call("cr2w.fileToJson", { file: inArchive(gp) })).json).Data.RootChunk.layers.length;
+  check("the worn lid: its own setup of two layers and its mask, on its entry", !!lidSetup && (await layersOf(lidSetup)) === 2 && lidFiles.some((f) => /\.mlmask$/.test(f)) && (await baseOf(added.mesh, "steel_crate_lid")).toLowerCase() === added.gameMaterials.steel_crate_lid.mi.toLowerCase(), `${lidSetup}; ${lidFiles.length} files`);
+  check("nothing left in source\\raw by the compose", !fs.readdirSync(path.join(proj, "source", "raw"), { recursive: true }).some((f) => /\.masklist$|_layers/.test(String(f))));
+  const wornShown = await core.showPartMaterials({ item: made.folder, call: bridge.call });
+  check("the Desk's view draws both", wornShown?.drawn.sort().join() === "steel_crate_body,steel_crate_lid", `drawn ${wornShown?.drawn.join(", ")}; plain ${wornShown?.plain.join(", ") || "none"}`);
+  await core.choosePartMaterial({ item: made.folder, part: "lid" });
+  added = await core.addToProject({ item: made.folder, project, call: bridge.call });
+  check("the worn lid taken off: back on the model's texture, its compose files gone", (await baseOf(added.mesh, "steel_crate_lid")).toLowerCase() === added.materials.find((m) => m.name === "steel_crate_lid").mi.toLowerCase() && lidFiles.filter((f) => /\.mlmask$|\.mlsetup$/.test(f)).every((f) => !fs.existsSync(inArchive(f))));
+
   // ---- the parts as an assistant sees them (GM4) ---------------------------------------------------------------------
   const parts = await core.describeParts(made.folder, { pictures: true });
   const pb = parts.find((p) => p.name === "body");

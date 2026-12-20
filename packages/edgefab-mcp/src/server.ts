@@ -29,7 +29,7 @@ import {
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
-  choosePartMaterial, describeParts, drawModel, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials,
+  choosePartMaterial, describeParts, drawModel, CoverageWords, DefaultMicroblends, WearPatterns, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials,
 } from "../../../extensions/edgefab/src/core";
 import { addToShadowBox, callShadowBox, closeShadowBox, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
@@ -579,6 +579,8 @@ server.registerTool(
       "each surface with its first 12 color presets (the game's name, plain words, a swatch; its own first) and colorCount; many surfaces share the game's palette of about 900, so pass `near` (the part's color) to get each surface's closest as `nearest`. " +
       "action 'set': `part` and either `surface` (a path from 'find', or words; words that fit several answer `candidates` and choose nothing) with an optional `color` (a preset's name from `nearest`, or #rrggbb or words, kept as the surface's closest preset), " +
       "`tile` (repeats across the part's UV square; default from its size), `roughness`, `metal`, `bumps` (preset names), or `mi` (a game .mi as it is; one that doesn't suit a made part is refused with why unless `force`). " +
+      "`exact: true` with a surface and a #rrggbb color: when the surface has nothing close (EDGEmat's 0.03), that exact color is made on a copy of the surface in the project; with something close, the closest preset is kept. " +
+      `\`compose\` in place of surface: a worn material, { base: { surface, color? }, layers: [{ surface, color?, coverage }] } (one to four layers, bottom first), such as painted metal with rust in 'patches' and dust as 'light wear'; coverage is one of ${CoverageWords.map((w) => `'${w}'`).join(", ")} or a percentage; short of 'all', a layer is placed by a game microblend: \`microblend\` names one (${WearPatterns.map((p) => `'${p.name}' ${p.plain}`).join(", ")}), else the coverage's own (${Object.entries(DefaultMicroblends).map(([k, v]) => `${k}: ${v}`).join("; ")}). Colors no surface has close are made new. EDGEmat says composed dirt looks lighter in the game than in its preview. ` +
       "Give `why` in plain words when you chose it. action 'clear': the part back on its own texture. " +
       "action 'draw': builds the prop's game files in EDGEfab's preview project (minutes the first time for a big Tripo prop, seconds after) and draws the chosen parts in their game materials, as EDGEmat renders them: " +
       "`view`, a GLB for REDcode's 3D view, and a picture of the whole prop in it (close to the game, not exact: see it in the game with fab_shadowbox). " +
@@ -602,9 +604,17 @@ server.registerTool(
       mi: z.string().optional(),
       force: z.boolean().optional(),
       why: z.string().optional().describe("For 'set': why this material, in plain words, kept with the choice."),
+      exact: z.boolean().optional().describe("For 'set' with surface and a #rrggbb color: that exact color on a copy of the surface when it has nothing close."),
+      compose: z
+        .object({
+          base: z.object({ surface: z.string(), color: z.string().optional() }),
+          layers: z.array(z.object({ surface: z.string(), color: z.string().optional(), coverage: z.string().optional(), microblend: z.string().optional() })).min(1).max(4),
+        })
+        .optional()
+        .describe("For 'set': a worn material, in place of surface or mi."),
     },
   },
-  async ({ prop, action, part, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why }) => {
+  async ({ prop, action, part, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why, exact, compose }) => {
     try {
       const item = deskItem(prop);
       const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
@@ -639,9 +649,9 @@ server.registerTool(
       }
       if (action === "set") {
         if (!part) throw new Error("Pass part (action 'parts' lists them).");
-        if (!surface && !mi) throw new Error("Pass surface (a path or words; action 'find' lists them) or mi (a game material's path).");
+        if (!surface && !mi && !compose) throw new Error("Pass surface (a path or words; action 'find' lists them), mi (a game material's path) or compose (a worn material).");
         const { call } = await getBridge();
-        const r = await choosePartMaterial({ item, part, surface, color, tile, roughness, metal, bumps, mi, force, call, by: "an assistant", why, log });
+        const r = await choosePartMaterial({ item, part, surface, color, tile, roughness, metal, bumps, mi, force, exact, compose, call, by: "an assistant", why, log });
         return text({ ...r, ...(r.chosen ? { plain: plainChoice(r.chosen), next: "action 'draw' to see it; fab_shadowbox to see it in the game" } : {}) });
       }
       // draw
