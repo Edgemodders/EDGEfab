@@ -325,7 +325,7 @@ class PictureTab {
     if (!b || b.disabled) return;
     b.classList.add('hit');
     setTimeout(() => b.classList.remove('hit'), 100);
-  });
+  }, true); // in the capture phase, so a button that stops its click still flashes
   let state = { takes: [] };
   let viewed;
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
