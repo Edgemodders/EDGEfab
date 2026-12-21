@@ -22,6 +22,19 @@
       "outFiles": ["${workspaceFolder}/extensions/edgefab/dist/**/*.js"]
     },
     {
+      // The Character Designer's branch (worktree .claude/worktrees/character), on a scratch Desk and Library: every
+      // start copies the MCP server into EDGEFAB_DATA\mcp, so a branch build must never run on the modder's own.
+      "name": "Run EDGEfab (Character Designer, scratch Desk)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/extensions/edgefab"],
+      "env": {
+        "EDGEFAB_DATA": "${env:TEMP}\\edgefab-character-desk",
+        "EDGE_LIBRARY_CONFIG": "${env:TEMP}\\edgefab-character-desk\\library.json"
+      },
+      "outFiles": ["${workspaceFolder}/extensions/edgefab/dist/**/*.js"]
+    },
+    {
       // With REDcode's own build from the sibling checkout (built there: npm run build in extensions/redcode), for
       // REDcode's Keys until it is released (EDGEfab #10, the keys test).
       "name": "Run EDGEfab with REDcode main",

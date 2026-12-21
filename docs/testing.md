@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [CDa: The doll](#cda-the-doll) | Offline by Claude (a scratch Desk, the MCP server, REDbridge reads); VS Code steps by script or the owner; the game by the owner | CD (Character Designer), branch `character` | 2026-12-21 | Part A **pass** (33 checks, 44 with the game's files). Part B **not run** (8 VS Code steps). Part C **not run** (3 steps; waits for the game folder's repair) |
 | [Search and Filter in the side bar views](#search-and-filter-in-the-side-bar-views) | Offline by Claude (an adversarial review in five rounds; `scripts/viewquery-check.mjs`); on screen by EDGEweb's script | The EDGE tools' convention | 2026-12-21 | Part A **pass**: the review's 17 findings over five rounds all fixed (the fifth found nothing against the rule), the helper's check 22 of 22. Part B **pass** (EDGEweb, on screen): run 1 found 5, fixed the same night; run 2 on `ffbeca0` all 18 as expected. The Pictures tab's History card is a Look for the owner. Since then: rows keep their open state across a filter (helper's check 27 of 27), for the next run to see |
 | [GM1 and GM4: Game materials on a Desk prop](#gm1-and-gm4-game-materials-on-a-desk-prop) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core 0.4.0 from npm, the MCP server); VS Code steps by script or the owner; the game by the owner | FM (game materials) | 2026-12-18 | Part A **pass** (46 checks, with GM2's side by side and GM3's part rows since run 2, exact colors and worn materials since run 3), and an assistant's pass on a copy of the owner's vending machine. Part B **partly run** (EDGEweb by script, 2026-12-19: steps 1 to 5 and 7 as expected; step 6 failed with its 3D tab open, fixed; step 8 to the warning; step 3's Look the owner's; steps 9 and 10, exact colors and worn materials, added 2026-12-20; run 2 on 2026-12-21 as expected; step 11, a right-click on a part in 3D with REDcode #57, added 2026-12-21, not run). Part C (the game, 4 steps) not run |
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | **Pass**: part A (13 checks) and part B (4 VS Code steps, EDGEweb by script on `689132d`) |
@@ -86,6 +87,39 @@ Checked 2026-12-12, after the REDnode session asked (it had moved REDcode's left
 None of them changed the game's own files; the archives only added paths of their own, and the apps ran only inside REDnode. **Moved out 2026-12-12 at the owner's word** (the game closed), to `E:\Modding\Cyberpunk 2077\Projects\Removed from game\2026-12-12\`, under the same folders as in the game (`archive\pc\mod\`, `red4ext\plugins\REDnode\apps\`). Nothing of EDGEfab's is left in the game folder. To put one back, move it to the same folder in the game.
 
 **From now on:** an in-game test that installs an archive or an app into the game ends with a step that removes it (REDcode's rule, the same here).
+
+## CDa: The doll
+
+The Character Designer's first stage ([design](character-designer.html), "Proposed stages"; [plan](plan.html#the-character-designer-in-the-order-2026-12-21)), built 2026-12-21 on the branch `character` (worktree `.claude/worktrees/character`), not on `main` until this test passes. **New Character...** (the Desk's "..." menu, and the command palette) makes `<name>.character.asset` on the Desk (`asset.json` kind `character`, `character.json` with its gender) and opens the **Character** tab: **Female** / **Male**, **Show Doll** (REDcode's animation view in the editor group beside, the game's plain base body playing the inventory's idle), **See in Game** (the doll in the Shadow Box). The Body and Face and Wardrobe areas say what comes next. On the Desk a character is a row of its own (Open Character, Reveal, Delete). MCP: `fab_character_new`, `fab_character_list`, `fab_character_set`, `fab_character_box`.
+
+Read from the game for it (2026-12-21): the inventory graph `player_paperdoll.animgraph`'s default state is `Idle`, which plays **`UI_full_shot`** (11.07 s in `ui_female.anims`, 14.57 s in `ui_male.anims`); the design's draft guessed `fists_idle`. Both `.anims` are on the base rigs (`woman_base.rig`, `man_base.rig`), so REDcode draws them on the base grey body (`t0_000_wa_base__full`, `t0_000_ma_base__full`, with the base head and eyes), not on V's own (`pwa`, `pma`), which REDcode draws only for clips on V's skeleton. The 3D lives in REDcode's view as the design's way C, the stopgap, until the owner settles decision 4. **Unverified:** whether the Shadow Box draws a skinned body mesh spawned on its own (part C).
+
+**Part A, offline (Claude):** in `extensions/edgefab`, after `node esbuild.mjs`: `node scripts/character-check.mjs --bridge` (without `--bridge`, no REDbridge: the game's side is left out). A scratch Desk: a character made, its files, the same name twice, found by its folder, by its name, two of one name refused, refusals (no name, no such gender, a prop's folder, a half-written one left off the list), the gender switched and its history, the doll and its pieces for the box; the four MCP tools through the built server (their annotations, make, switch, list, describe, an unknown name, the Shadow Box with no game). With `--bridge`, reads only: every doll mesh is in the game, each `.anims` is on the doll's rig and holds `UI_full_shot` at the recorded length, and the graph's default `Idle` states play it. The annotations check (`fab_character_list` reads only) and the smoke test.
+
+**Part B, in VS Code (by script or the owner).** **Before:** open the worktree `.claude\worktrees\character` in VS Code, `npm ci` and `node esbuild.mjs` in `extensions\edgefab` if not built, then Run and Debug **Run EDGEfab (Character Designer, scratch Desk)**. That configuration puts the Desk, the Library and the MCP server's copy in `%TEMP%\edgefab-character-desk`; never run this branch without it (each start copies its MCP server into EDGEfab's data folder, where the owner's assistant runs it). REDcode 0.10.7 or later installed, its game path set. The game need not run.
+
+| # | Do | Should see |
+|---|---|---|
+| 1 | The Desk's "..." menu, **New Character...**; name it Night market fixer; pick **Female** | The **Character: Night market fixer** tab, **Female** pressed, "Base female body", "Plays the game's inventory idle, 11.1 seconds, looping". On the Desk a row with a person icon, its lines "Base female body, female" and "The plain doll so far" |
+| 2 | **Show Doll** | REDcode's animation view opens in the group beside, on `ui_female.anims` at `UI_full_shot`; the tab's note says the body is beside it. **Look:** does the grey woman stand and breathe in the inventory's idle, turning when dragged and zooming with the wheel? |
+| 3 | **Male** | The female doll's tab beside closes and the male's opens (`ui_male.anims`, 14.6 seconds); the Desk's line says "Base male body". **Look:** is it the man's body in the same idle? |
+| 4 | **Female** | Back to the woman's doll beside, the man's tab gone |
+| 5 | **See in Game**, with no game running | In the tab's status, in red: "Start the game with REDnode and load a save to use the Shadow Box." Nothing else happens |
+| 6 | Developer: **Reload Window** | The Character tab comes back on Night market fixer, Female pressed |
+| 7 | Command palette: type "EDGEfab: Open Character" | Not listed (it needs a Desk row). "EDGEfab: New Character..." is |
+| 8 | Right-click the character on the Desk, **Delete**, confirm | The Character tab closes and the row goes |
+
+**Part C, in the game (the owner).** Waits until the game folder is repaired (the hold of 2026-12-21) and the Shadow Box (SB1) is installed. **Before:** the game running with REDnode, a save loaded, a character on the Desk.
+
+| # | Do | Should see |
+|---|---|---|
+| 1 | In the Character tab, **See in Game** | The Shadow Box opens: the plain body with its head and eyes, whole, at rest (no idle there yet). **Look:** is it one body, head and eyes in place? |
+| 2 | **Male**, then **See in Game** again | The man's body takes the woman's place |
+| 3 | Close the Shadow Box | The game as it was, the doll gone |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-21 | `character` branch, `635685b` and its docs | Part A **pass**: 33 checks, 44 with `--bridge` (game 2.5, REDbridge 0.24.0, reads only); the annotations check and the smoke test passed (the F3d crate). Part B not run: a scripted run could not start a second VS Code while the installed VS Code was updating ("Code is currently being updated") |
 
 ## Search and Filter in the side bar views
 

@@ -4,7 +4,7 @@ title: Character designer
 
 # The Character Designer
 
-**Status: design draft 1, 2026-12-21.** Asked for by the owner the same day. Nothing is built. The game's side was read from game 2.5 (with Phantom Liberty) through the `redcode` server on 2026-12-21; the mods' side from their own pages the same day (sources at the end). **Inferred** marks what follows from what was read but was not checked; **unverified** marks what was not read at all.
+**Status: design draft 1, 2026-12-21.** Asked for by the owner the same day. **CDa built the same day** on the branch `character` ([below](#cda-as-built)), its VS Code and game steps waiting; the owner's decisions 4 and 5 still open. The game's side was read from game 2.5 (with Phantom Liberty) through the `redcode` server on 2026-12-21; the mods' side from their own pages the same day (sources at the end). **Inferred** marks what follows from what was read but was not checked; **unverified** marks what was not read at all.
 
 ## What the owner asked
 
@@ -105,7 +105,7 @@ V's body meshes are V's own (`player_base_bodies\player_female_average`, the `pw
 |---|---|
 | The graph | `player_paperdoll.animgraph`: an animation feature `Paperdoll`, inputs `inventoryScreen` and one per screen part (`inventoryScreen_Head`, `_Face`, `_OuterChest`, `_InnerChest`, `_Legs`, `_Feet`, `_Outfit`, `_Weapon`, `_Cyberware`, ...), states `Idle` and `loop` |
 | The clips | `base\animations\ui\female\ui_female.anims` (70 clips, 1.4 MB), `ui_male.anims`, the face's `ui_female_face.anims`, and Phantom Liberty's `ui_female_ep1.anims` |
-| For the wardrobe | `fists_idle` (11.4 s, **inferred** to be the unarmed inventory idle), and per slot `ui_check_jacket` (5.6 s), `ui_check_pants` (5.2 s), `ui_check_boots` (3.7 s); a weapon's own idle when one is shown (`katana_idle`, `rifle_idle`, ...) |
+| For the wardrobe | **`UI_full_shot`** (11.07 s for the woman, 14.57 s for the man, tagged `idle`): the clip the graph's default `Idle` state plays, **read** from the graph on 2026-12-21 (the first draft inferred `fists_idle`, 11.4 s, which plays elsewhere in the graph), and per slot `ui_check_jacket` (5.6 s), `ui_check_pants` (5.2 s), `ui_check_boots` (3.7 s); a weapon's own idle when one is shown (`katana_idle`, `rifle_idle`, ...) |
 | For the creator | `ui_gender_selection` (15.6 s), `ui_fullbody_shot`, `ui_closeup_shot`, and close-ups for the camera on each feature: `ui_closeup_shot_eyes`, `_nose`, `_lips`, `_hair`, `_chin`; `ui_expose_teeth`, `ui_expose_hand` (nails) |
 
 So the designer can play exactly what the game plays: the idle by default, a slot's check clip when a slot is picked, a close-up when a face feature is picked.
@@ -247,6 +247,19 @@ Each ends in a test the owner runs, as every phase does.
 | **CDd Into the game as an NPC** (FN, for a designed character) | The NPC files from the design, spawned beside V and in the Shadow Box; on the Desk and in the Library | **The designed character stands beside V in the game**, face, hair, makeup and clothes as designed |
 | CDe EDGEfab's own clothes | F4's garments in the wardrobe beside the game's | After F4 |
 | FWc, FWd stay | Accessories with no bones, then into the game for V | As FW planned |
+
+### CDa, as built
+
+Built 2026-12-21 on the branch `character`, by the Character Designer session on the dev PC; its test is [CDa: The doll](testing.html#cda-the-doll).
+
+| Part | As built |
+|---|---|
+| The item | **New Character...** makes `<name>.character.asset` on the Desk: `asset.json` (kind `character`, an id, the game's license) and `character.json` (`format`, `gender`). Later stages add the creator's choices and the clothes to `character.json` |
+| The tab | **Character: <name>**: **Female** / **Male**, **Show Doll**, **See in Game**; Body and Face and Wardrobe say what comes next. Restored after a window reload; closed before its folder moves |
+| The doll | The game's **base** body on `woman_base.rig` or `man_base.rig`, playing `UI_full_shot`, in REDcode's animation view beside the tab (`openAnimation`, way C). The inventory's clips are on the base rigs, so REDcode draws the base body (`wa`, `ma`), grey, not V's (`pwa`, `pma`), which it draws only for clips on V's skeleton. V's body comes with the wardrobe (CDc), whose garments are V's |
+| In the game | **See in Game** shows the base body's mesh, head and eyes in the Shadow Box, each at the floor's middle, at rest. **Unverified** whether the box draws a skinned mesh spawned alone; the idle there waits for the REDnode request below |
+| MCP | `fab_character_new`, `fab_character_list`, `fab_character_set`, `fab_character_box` |
+| Code | `src/core/character/`, `src/character/`, `packages/edgefab-mcp/src/character.ts`, `scripts/character-check.mjs`; small hunks in `extension.ts`, `deskView.ts`, `package.json`, `server.ts` |
 
 ## Decisions for the owner
 
