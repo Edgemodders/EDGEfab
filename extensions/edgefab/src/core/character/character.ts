@@ -86,6 +86,9 @@ export interface CharacterAsset {
   kind: "character";
   main: "character.json";
   version: number;
+  /** The Library's shared fields (EDGEbuilder's docs/library.md): who made it and when. */
+  madeBy: "edgefab";
+  made: string;
   license: { source: "game"; note: string };
   history: { tool: string; did: string; date: string }[];
   tools: { edgefab: string };
@@ -152,6 +155,8 @@ export function newCharacter(req: NewCharacterRequest): CharacterItem {
     kind: "character",
     main: "character.json",
     version: 1,
+    madeBy: "edgefab",
+    made: new Date().toISOString(),
     license: { source: "game", note: LicenseNote },
     history: [{ tool: `EDGEfab ${req.version}`, did: `Made: ${genderWord(req.gender).toLowerCase()}, the plain doll`, date: new Date().toISOString() }],
     tools: { edgefab: req.version },
