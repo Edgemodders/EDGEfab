@@ -36,6 +36,8 @@ nav:
     url: /tools-together.html
   - title: UE5 assets
     url: /ue-assets.html
+  - title: Character designer
+    url: /character-designer.html
   - title: Tests
     url: /testing.html
   - title: Changelog

@@ -675,6 +675,8 @@ F4a (reshape a garment) and F4b (new clothing) come after FS and use FW's doll.
 
 **FW's phase test (proposed):** V's doll, female and male, dressed in game clothes in base and Equipment-EX slots, with an accessory placed on each, then the accessory equipped on V in the game, sitting where it sat on the doll.
 
+**Proposed 2026-12-21 (the owner's ask; not agreed): the [Character designer](character-designer.html).** The game's whole character creator and the wardrobe in one tab, on FW's doll, and the design turned into an NPC. FWa and FWb would become its first stages (CDa to CDc) and FN its last for a designed character (CDd). It would bring the character creator back in scope, for NPCs, which the owner put out of scope on 2026-11-26. The owner's decisions are listed on that page.
+
 ## Vehicles (the owner, 2026-12-10)
 
 The owner, 2026-12-10, asked for a vehicles phase after F7a, and **an early phase for vehicles, needed sooner than later: editing a vehicle's appearances or adding new ones**. The full process of editing or building a vehicle, which has many parts, comes later. Before this, the plan only said vehicles "fit the same way later" ([above](#rigs-and-animation-where-they-live-owner-2026-11-04)).

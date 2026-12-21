@@ -10,6 +10,7 @@ EDGEfab is the EDGE fabricator for Cyberpunk 2077, a VS Code extension with an M
 | [Tools working together](tools-together.html) | How EDGE tools share code (packages), move between tabs (extension APIs), talk to assistants (MCP) and share REDbridge. For every tool's builders. A proposal (2026-11-04); its home is asked of EDGEweb ([#6](https://github.com/Edgemodders/EDGEweb/issues/6)) |
 | [Props, the parallel proposal](props.html) | A first version of props written with the owner in a parallel session (2026-10-27 to 30): takes, parts and a material planner, changes in Blender, edits merged back. Kept for reference; the build plan places each part (reviewed 2026-11-04) |
 | [UE5 assets](ue-assets.html) | Research: Unreal Engine 5 props and characters, with materials, rigs and animations, into the game; driving Unreal headless and through its MCP server; feasibility, effort, tradeoffs |
+| [Character designer](character-designer.html) | Design draft 1 (2026-12-21, the owner's ask): the game's character creator and wardrobe in one EDGEfab tab, on a doll in the inventory idle, and the design turned into an NPC. What the game has, what is and isn't possible, proposed stages CDa to CDd, decisions for the owner |
 | [Tests](testing.html) | Every test with its steps and results. None yet |
 | [Changelog](changelog.html) | Changes a modder would notice. Nothing yet |
 | [Dev setup](dev-setup.html) | What a PC needs to work on EDGEfab |
