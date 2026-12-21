@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [CDd: Into the game as an NPC](#cdd-into-the-game-as-an-npc) | Offline by Claude (a scratch Desk, Library and projects, the MCP server, REDbridge reads); VS Code steps by script or the owner; the game by the owner | CD (Character Designer), branch `character` | 2026-12-21 | Part A **pass** (72 checks, 131 with the game's files). Part B **not run** (6 VS Code steps). Part C waits for the game folder's repair |
 | [CDc: The Wardrobe](#cdc-the-wardrobe) | Offline by Claude (a scratch Desk, a wardrobe made in the script, the MCP server, REDbridge reads); VS Code steps by script or the owner | CD (Character Designer), branch `character` | 2026-12-21 | Part A **pass** (65 checks, 111 with the game's files). Part B **not run** (8 VS Code steps) |
 | [CDb: Body and Face](#cdb-body-and-face) | Offline by Claude (a scratch Desk, a creator made in the script, the MCP server, REDbridge reads); VS Code steps by script or the owner | CD (Character Designer), branch `character` | 2026-12-21 | Part A **pass** (52 checks, 85 with the game's files). Part B **not run** (10 VS Code steps) |
 | [CDa: The doll](#cda-the-doll) | Offline by Claude (a scratch Desk, the MCP server, REDbridge reads); VS Code steps by script or the owner; the game by the owner | CD (Character Designer), branch `character` | 2026-12-21 | Part A **pass** (33 checks, 44 with the game's files; in CDb's run, 52 and 85). Part B **not run** (8 VS Code steps). Part C **not run** (3 steps; waits for the game folder's repair) |
@@ -174,6 +175,31 @@ The Character Designer's third stage, first part, built 2026-12-21 on the branch
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1 | 2026-12-21 | `character` branch, `be47e47` | Part A **pass**: 65 checks offline, 111 with `--bridge` (game 2.5, REDbridge 0.24.0, reads only); the annotations check, the smoke test (the F3d crate), and the page's script parsed. Part B not run |
+
+## CDd: Into the game as an NPC
+
+The Character Designer's fourth stage, first part, built 2026-12-21 on the branch `character` (with CDa to CDc). **Add to Project as an NPC** on a character writes it into a WolvenKit project as an NPC of its own: an `.app` with one look made of the game's own `.app` looks its design names (the creator's choices in force: the face rig, V's head by skin tone, hair, eyes, brows, lashes, teeth, makeup, cyberware, piercings, body, arms, nails; then its clothes' own looks for its body), each component once; an `.ent` copied from the game's plain citizen (`citizen__default_wa.ent` or `_ma.ent`) with that look; its name in the game (an onscreens file and an `.xl`); a TweakXL `Character` record, `Character.<mod>_<name>`, by `$base` on a friendly civilian of the game's; and a record of the add in `source\raw`. Adding again writes the same files over. **Add to Library** keeps it as `<name>.character.asset`, updated in place by its id. MCP: `fab_character_add` (`project`, `library`).
+
+**Not in this part:** the face's shapes (V's base face until the owner answers decision 5, the bake, and the matching facial rig); spawning it, the Shadow Box, anything in the game (the game folder's hold); hiding a garment under another; Library to Desk. **Unverified until the game:** V's morph target head on an NPC, V's garments with no garment support, the record's `$base`, the feet under shoes.
+
+**Part A, offline (Claude):** `node scripts/character-check.mjs --bridge`, as CDa's. Offline (72 checks): CDa to CDc's, plus an NPC's names (its folder, record and text key, lowercase), a plain citizen for each body, the Library item made, listed by its kind, updated in place one version up, and the Desk item knowing where it went; seven `fab_character_` tools, `fab_character_add` on this PC only. With `--bridge` (131): a woman on the street preset in pants and shoes written into a scratch project and read back: one look by her name, cooked; the face rig, V's head, hair, body and arms; her clothes, V's own (`pwa`); no arm cyberware, first person, photo mode or proxy; no bare feet under shoes; each component and handle once; the `.ent` the plain citizen's with this look; the record, the name through the `.xl`; adding again writes the same files; a man on his own citizen and body (`pma`); `fab_character_add` through the MCP server, and a folder that isn't a project said.
+
+**Part B, in VS Code (by script or the owner).** **Before:** as CDa's part B; a REDcode project open (a scratch one), the character from CDc's steps (dressed, a preset or choices). The game need not run.
+
+| # | Do | Should see |
+|---|---|---|
+| 1 | Right-click the character on the Desk, **Add to Project as an NPC** | A progress box naming the project, then: "<name> is an NPC in <project>: Character.<mod>_<name>, <n> parts. ... Pack the project to put it in the game." with **Reveal Files** |
+| 2 | In REDcode's Project view, open `source\archive\<mod>\characters\<name>\` | `<name>.app`, `<name>.ent` and `<name>.onscreens.json`; in `source\resources`, `<mod>_<name>.character.archive.xl` and `r6\tweaks\<mod>\<name>.yaml` |
+| 3 | Open the `.yaml` | `Character.<mod>_<name>:` with `$base`, `entityTemplatePath` (the `.ent`), `appearanceName` (the name) and `displayName` |
+| 4 | **Add to Project as an NPC** again | The same message; no new files beside the five |
+| 5 | Right-click the character, **Add to Library**, pick a folder | "<name> is in the Library: <folder>/<name>.character.asset"; the Library view shows it there |
+| 6 | **Add to Library** again | No folder asked; "updated to version 2" |
+
+**Part C, in the game (the owner).** Waits for the game folder's repair. Pack the project with the NPC, deploy it, and spawn `Character.<mod>_<name>` beside V (REDnode). **Look:** does the character stand beside V with its skin, hair, makeup and clothes as designed, and V's base face? Its steps are written when the hold lifts.
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-21 | `character` branch, `129fa21` and `6c26f77` | Part A **pass**: 72 checks offline, 131 with `--bridge` (game 2.5, REDbridge 0.24.0, reads only; written into scratch projects); the annotations check, the smoke test (the F3d crate), and the page's script parsed. Part B not run. Part C waits for the hold |
 
 ## Search and Filter in the side bar views
 

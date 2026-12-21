@@ -297,6 +297,28 @@ Built 2026-12-21 on the branch `character`, its first part; its test is [CDc: Th
 
 **Left for CDc:** the doll wearing the clothes (decision 4); **Equipment-EX's slots as a switch**, read from an installed copy of the mod (its slots exist only with it installed, made by its scripts; reading an installed copy waits for the game folder's repair); hiding a garment under another for the NPC (the `chunkMask`s an NPV maker sets).
 
+### CDd, as built so far
+
+Built 2026-12-21 on the branch `character`, its first part (the main session's go for CDd's parts that don't hang on decision 5); its test is [CDd: Into the game as an NPC](testing.html#cdd-into-the-game-as-an-npc). Read from the game the same day:
+
+| What | Read |
+|---|---|
+| A plain NPC | `base\characters\entities\citizen\citizen__default_wa.ent` (and `_ma`): an `NPCPuppet` of 108 components, **none visual**; its appearances name `.app` looks. Its `.app` look holds every visible part: the face rig, head, eyes, teeth, brows, makeup, body, nails, garments, hair with its shadow, an accessory on a head slot, a proxy |
+| V's parts in the creator | The creator's options name the `.app` looks V wears: the face rig (`h0_000__basehead_face_rig_ep1.app`: face rig, jaw slot, light blocking, face animations), the head by skin tone (`h0_000__basehead.app`, morph target components), hair per hairstyle, eyes, brows, lashes, teeth, makeup, cyberware, piercings, the body (`t0_000_base__full.app`), arms, nails, feet. **Hidden options follow a shown one by `link`**: `skin_color` (no `.app` of its own) drives the head's, body's, arms', feet's and neck's looks to the same index |
+| Left out | First person, photo mode, proxies, censored variants, a quest's bruises, the censor's underpants; **V's arm cyberware** (holstered launcher, mantis blades, gorilla arms, monowire and their gangs' previews: all active in the file, switched by the arm's state in the game); hidden body scars (always active, quest-set, unverified); lifted feet, and bare feet under shoes |
+| Records | No game Character record uses `citizen__default_wa.ent`; four quest characters use `_ma.ent` (mq062). The record's `$base` is a friendly civilian: `Character.q000_traveller_female`, `Character.mq021_doctor` (unverified which behaves best) |
+
+| Part | As built |
+|---|---|
+| The look | The parts' looks made whole (their parents' components, outside handles copied in), each component once by name, handles numbered apart, the sources' dependencies merged; written on the plain citizen's `.app` as one look by the character's name, visual tags its gender, no proxy. REDbridge cooks its `compiledData` on write (read back: 32 components for a woman in pants and shoes) |
+| The `.ent` | The plain citizen's, its appearances this one look, its default this look |
+| The record | `Character.<mod>_<name>` by `$base`, `entityTemplatePath`, `appearanceName`, `displayName` through an onscreens file and an `.xl` of its own (as EDGEhack's texts and the car looks') |
+| Files | `<mod>\characters\<name>\` (`.app`, `.ent`, `.onscreens.json`), `source\resources\<mod>_<name>.character.archive.xl`, `source\resources\r6\tweaks\<mod>\<name>.yaml`, `source\raw\<mod>\characters\<name>\<name>.edgefab.json`; adding again writes them over |
+| The Library | `<name>.character.asset` (`asset.json`, `character.json`), updated in place by its id; the kind asked of EDGEbuilder's shared rules as [EDGEbuilder #18](https://github.com/Edgemodders/EDGEbuilder/issues/18) |
+| MCP | `fab_character_add` (`project`, `library`) |
+
+**Left for CDd:** the face bake and its facial rig (decision 5); in the game: spawning beside V and in the Shadow Box (after the hold); garments hidden under others; the Library item back onto a Desk; the Project view listing characters.
+
 ## Decisions for the owner
 
 | # | Question | Proposed |
