@@ -5,7 +5,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { ViewQuery } from "./viewQuery";
+import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
   partMaterialsView, plainChoice, readPartMaterials,
@@ -131,6 +131,11 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
   readonly onDidChangeTreeData = this.changed.event;
   /** Filter by a prop's name; Search over the words it was made from, its parts, looks and materials. */
   readonly query = new ViewQuery("desk", "Desk", () => this.refresh());
+  /** A prop's and its parts row's open state, kept across a filter or search. */
+  readonly open = new OpenRows<Item>(
+    (r) => (r.kind === "desk" ? `desk:${r.entry.folder}` : r.kind === "parts" ? `parts:${r.entry.folder}` : undefined),
+    () => !!this.query.filter || !!this.query.search,
+  );
 
   refresh(): void {
     this.changed.fire();
@@ -287,7 +292,7 @@ Add to Library again updates it there, one version up.` });
 
   getTreeItem(item: Item): vscode.TreeItem {
     if (item.kind === "parts") {
-      const t = new vscode.TreeItem(item.label, vscode.TreeItemCollapsibleState.Collapsed);
+      const t = new vscode.TreeItem(item.label, this.open.state(item, vscode.TreeItemCollapsibleState.Collapsed));
       t.description = item.detail;
       t.iconPath = new vscode.ThemeIcon("symbol-structure");
       t.tooltip = item.tooltip;
@@ -312,7 +317,7 @@ Add to Library again updates it there, one version up.` });
       return t;
     }
     const { entry } = item;
-    const t = new vscode.TreeItem(entry.title, vscode.TreeItemCollapsibleState.Collapsed);
+    const t = new vscode.TreeItem(entry.title, this.open.state(item, vscode.TreeItemCollapsibleState.Collapsed));
     t.description = entry.name;
     if (entry.vehicle) {
       // "vehicle": a game car, with its own commands (package.json's menus); none of a prop's.

@@ -126,3 +126,34 @@ export class ViewQuery {
     await vscode.commands.executeCommand("setContext", `edgefab.${this.key}Searched`, !!this.search);
   }
 }
+
+/**
+ * Which rows the modder opened or closed, kept by the view itself: VS Code forgets a row's state once a filter or a
+ * search has hidden it, so a folder that was open came back folded after Clear the Filter (EDGEfx's finding, its
+ * efccda6). Recorded only while no filter or search is on (a filtered view opens rows by its own rules), and given back
+ * as each row is drawn again. `key` names a row; undefined for rows that don't open.
+ */
+export class OpenRows<T> {
+  private readonly open = new Map<string, boolean>();
+
+  constructor(private readonly key: (row: T) => string | undefined, private readonly querying: () => boolean) {}
+
+  /** Listens to a tree's expand and collapse; answers what to dispose. */
+  watch(tree: vscode.TreeView<T>): vscode.Disposable[] {
+    return [tree.onDidExpandElement((e) => this.set(e.element, true)), tree.onDidCollapseElement((e) => this.set(e.element, false))];
+  }
+
+  private set(row: T, open: boolean): void {
+    if (this.querying()) return;
+    const k = this.key(row);
+    if (k !== undefined) this.open.set(k, open);
+  }
+
+  /** A row's state: as the modder left it, else `fallback`; while a filter or search is on, always `fallback`. */
+  state(row: T, fallback: vscode.TreeItemCollapsibleState): vscode.TreeItemCollapsibleState {
+    if (this.querying()) return fallback;
+    const k = this.key(row);
+    const was = k === undefined ? undefined : this.open.get(k);
+    return was === undefined ? fallback : was ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
+  }
+}

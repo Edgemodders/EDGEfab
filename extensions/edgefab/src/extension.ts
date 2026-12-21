@@ -1994,18 +1994,21 @@ export function activate(context: vscode.ExtensionContext): void {
     (() => {
       const tree = vscode.window.createTreeView("edgefab.desk", { treeDataProvider: view });
       view.query.attach(tree);
+      context.subscriptions.push(...view.open.watch(tree));
       return tree;
     })(),
     // Read again whenever the view comes into sight, in case a change went by unseen.
     (() => {
       const tree = vscode.window.createTreeView("edgefab.project", { treeDataProvider: projectView });
       projectView.query.attach(tree);
+      context.subscriptions.push(...projectView.open.watch(tree));
       tree.onDidChangeVisibility((e) => e.visible && projectView.refresh());
       return tree;
     })(),
     (() => {
       const tree = vscode.window.createTreeView("edgefab.library", { treeDataProvider: libraryView! });
       libraryView!.query.attach(tree);
+      context.subscriptions.push(...libraryView!.open.watch(tree));
       return tree;
     })(),
     vscode.commands.registerCommand("edgefab.desk.filter", () => view.query.askFilter()),

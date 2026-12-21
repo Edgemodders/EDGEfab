@@ -13,10 +13,10 @@ const esbuild = require("esbuild");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-viewquery-"));
 const stub = path.join(tmp, "vscode.mjs");
 // The bundle carries its own copy of the stand-in, so the context keys it sets are kept on globalThis.
-fs.writeFileSync(stub, `export const commands = { executeCommand: async (c, k, v) => { if (c === "setContext") (globalThis.contexts ??= {})[k] = v; } };\nexport const window = { showInputBox: async () => undefined };\n`);
+fs.writeFileSync(stub, `export const commands = { executeCommand: async (c, k, v) => { if (c === "setContext") (globalThis.contexts ??= {})[k] = v; } };\nexport const window = { showInputBox: async () => undefined };\nexport const TreeItemCollapsibleState = { None: 0, Collapsed: 1, Expanded: 2 };\n`);
 const out = path.join(tmp, "viewQuery.mjs");
 esbuild.buildSync({ entryPoints: [path.join(here, "../src/viewQuery.ts")], bundle: true, platform: "node", format: "esm", outfile: out, alias: { vscode: stub }, logLevel: "error" });
-const { ViewQuery } = await import(pathToFileURL(out).href);
+const { OpenRows, ViewQuery } = await import(pathToFileURL(out).href);
 
 let failed = 0;
 const check = (what, ok, detail = "") => {
@@ -79,6 +79,24 @@ q.setFilter();
 q.setSearch();
 q.mark(9, 9);
 check("neither on: no mark", tree.description === undefined && tree.message === undefined);
+
+// ---- Rows keep their open state across a filter (EDGEfx's finding: VS Code forgets it) ---------------------------------
+let querying = false;
+const handlers = {};
+const fakeTree = { onDidExpandElement: (h) => ((handlers.expand = h), { dispose() {} }), onDidCollapseElement: (h) => ((handlers.collapse = h), { dispose() {} }) };
+const rows = new OpenRows((r) => r.key, () => querying);
+rows.watch(fakeTree);
+const a = { key: "folder:a" }, b = { key: "folder:b" }, line = { key: undefined };
+handlers.expand({ element: a });
+check("a folder opened by hand is given back open", rows.state(a, 1) === 2);
+check("others keep their own state", rows.state(b, 1) === 1 && rows.state(line, 0) === 0);
+querying = true;
+handlers.collapse({ element: a });
+check("while a filter is on, nothing is recorded and the view's own state stands", rows.state(a, 2) === 2);
+querying = false;
+check("and once it's cleared, the folder comes back open as left", rows.state(a, 1) === 2);
+handlers.collapse({ element: a });
+check("closed by hand, given back closed", rows.state(a, 2) === 1);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : "all passed");

@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describeWeathering, libraryFolder, libraryRoot, readPictures, readPrepared, readRecipe, readWeather, recordedLibraryRoot, type LibraryAsset, type PrepareResult } from "./core";
 import { sourceWords } from "./deskView";
-import { ViewQuery } from "./viewQuery";
+import { OpenRows, ViewQuery } from "./viewQuery";
 
 export type LibraryNode =
   | { kind: "folder"; rel: string; name: string }
@@ -53,6 +53,11 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
    * it was made from, its parts and looks, a recipe's weathering). Folders stay where something under them shows.
    */
   readonly query = new ViewQuery("library", "Library", () => this.forget());
+  /** A folder's and an item's open state, kept across a filter or search. */
+  readonly open = new OpenRows<LibraryNode>(
+    (r) => (r.kind === "folder" ? `folder:${r.rel}` : r.kind === "asset" ? `asset:${r.asset.folder}` : undefined),
+    () => !!this.query.filter || !!this.query.search,
+  );
   /** Per query: how many rows show under a folder, at any depth (by its path), and an item's search words (by its folder). */
   private readonly folderShows = new Map<string, number>();
   private readonly words = new Map<string, string[]>();
@@ -220,7 +225,7 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
       // Under a search or filter a folder opens by itself only when few rows show in it (Game Assets caps it too).
       const root = libraryRoot();
       const open = !!on && !!root && this.folderCount(root, node.rel) <= OpenUpTo;
-      const t = new vscode.TreeItem(node.name, open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
+      const t = new vscode.TreeItem(node.name, on ? (open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed) : this.open.state(node, vscode.TreeItemCollapsibleState.Collapsed));
       if (on) t.id = `${on}${node.rel}`;
       t.iconPath = vscode.ThemeIcon.Folder;
       t.resourceUri = vscode.Uri.file(path.join(libraryRoot() ?? "", ...node.rel.split("/")));
@@ -239,7 +244,7 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
       return t;
     }
     const a = node.asset;
-    const t = new vscode.TreeItem(a.title, vscode.TreeItemCollapsibleState.Collapsed);
+    const t = new vscode.TreeItem(a.title, this.open.state(node, vscode.TreeItemCollapsibleState.Collapsed));
     t.description = a.kind === "prop" ? `v${a.version ?? 1}` : a.kind === "weathering" ? "weathering recipe" : a.kind;
     t.iconPath = new vscode.ThemeIcon(a.kind === "prop" ? "package" : a.kind === "weathering" ? "beaker" : "archive");
     t.tooltip = new vscode.MarkdownString(`**${a.title}**, ${a.kind}${a.version ? `, version ${a.version}` : ""}\n\n${a.folder}`);

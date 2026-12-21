@@ -7,7 +7,7 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { projectCarLooks, projectMeshes, projectProps, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./core";
-import { ViewQuery } from "./viewQuery";
+import { OpenRows, ViewQuery } from "./viewQuery";
 
 const RedcodeId = "edgemodders.redcode-cyberpunk";
 
@@ -64,6 +64,8 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   readonly onDidChangeTreeData = this.changed.event;
   /** Filter by a row's name and game paths (the view holds only names, so no Search). */
   readonly query = new ViewQuery("project", "Project view", () => this.changed.fire());
+  /** A group's open state, kept across a filter. */
+  readonly open = new OpenRows<ProjectNode>((r) => (r.kind === "projgroup" ? `group:${r.group}` : undefined), () => !!this.query.filter);
   private project: OpenProject | undefined;
   private watchers: vscode.FileSystemWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;
@@ -184,7 +186,7 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
     }
     if (node.kind === "projgroup") {
       const g = Groups[node.group];
-      const t = new vscode.TreeItem(`${g.label} (${node.rows.length})`, node.rows.length <= OpenUpTo ? C.Expanded : C.Collapsed);
+      const t = new vscode.TreeItem(`${g.label} (${node.rows.length})`, this.open.state(node, node.rows.length <= OpenUpTo ? C.Expanded : C.Collapsed));
       t.iconPath = new vscode.ThemeIcon(g.icon);
       t.tooltip = g.tooltip;
       t.contextValue = "projgroup";

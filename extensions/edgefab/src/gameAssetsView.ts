@@ -5,6 +5,7 @@
 import * as vscode from "vscode";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { filterMeshes, gameMeshes, keptGameMeshes, MeshTree, type MeshNode } from "./core";
+import { OpenRows } from "./viewQuery";
 
 type Note = { kind: "note"; text: string; tip?: string };
 export type GameAssetNode = MeshNode | Note;
@@ -25,6 +26,8 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
   private whole: MeshTree | undefined;
   private filtered: { pattern: string; tree: MeshTree } | undefined;
   private tree: vscode.TreeView<GameAssetNode> | undefined;
+  /** A folder's open state, kept across a filter (VS Code forgets it once the filter has hidden the folder). */
+  private readonly open = new OpenRows<GameAssetNode>((r) => (r.kind === "folder" ? r.path.toLowerCase() : undefined), () => !!this.filtered);
 
   constructor(
     private readonly withBridge: WithBridge,
@@ -35,7 +38,7 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
 
   register(): vscode.Disposable {
     this.tree = vscode.window.createTreeView("edgefab.gameAssets", { treeDataProvider: this, showCollapseAll: true });
-    return vscode.Disposable.from(this.tree, this.changed);
+    return vscode.Disposable.from(this.tree, this.changed, ...this.open.watch(this.tree));
   }
 
   /**
@@ -129,7 +132,7 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
     }
     const f = this.filtered;
     if (node.kind === "folder") {
-      const t = new vscode.TreeItem(node.name, f && f.tree.count <= ExpandUpTo ? C.Expanded : C.Collapsed);
+      const t = new vscode.TreeItem(node.name, f ? (f.tree.count <= ExpandUpTo ? C.Expanded : C.Collapsed) : this.open.state(node, C.Collapsed));
       // Filtered and plain folders differ in their children, so their ids must too.
       t.id = `${f ? `f:${f.pattern}:` : ""}${node.path.toLowerCase()}`;
       t.description = node.meshes.toLocaleString("en-US");
