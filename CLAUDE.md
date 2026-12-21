@@ -8,6 +8,8 @@ Open issues labelled `request` at https://github.com/Edgemodders/EDGEfab/issues?
 
 ## Status and next step
 
+- **HOLD on the game folder (since the night of 2026-12-20, until the owner says it is repaired):** a REDbridge session's script cleared `E:\SteamLibrary\steamapps\common\Cyberpunk 2077`. Write nothing there (no deploy, no EDGEdeck deploy, undo or install, nothing against it), don't start, close or restart the game (no REDnode, no Shadow Box), no Steam verify, repair nothing. Reading game files through REDbridge is fine; a failed read is the damage, so report it and leave it. Remove this line when the owner lifts the hold.
+
 - Scaffold created 2026-10-16 by the EDGEmat session: README, license, docs site (HUD layout, dev setup), brand sources and images (icon "EF", activity bar icon), Pages workflow. No code.
 - **Design draft 0.1 is a brief, not decisions.** Written from the custom-asset goals the owner set on 2026-10-16 (EDGEmat's design, "Custom assets") and what EDGEmat's M0 learned against the game.
 - **Extended 2026-10-19** by the EDGEmat session at the owner's request: clothing fitted to the body (the game's body types, the body dummies and refitters in WolvenKit's Blender add-on, fitting steps), Blender MCP servers, and materials from EDGEmat's new **M4 Make** (generated from words through an AI image service, or picked from the game). EDGEmat moved M4 Make ahead of its preview for EDGEfab.
