@@ -582,7 +582,7 @@
         {
           "command": "edgefab.connectAssistant",
           "when": "view == edgefab.desk",
-          "group": "9_mcp@1"
+          "group": "z_assistant@1"
         },
         {
           "command": "edgefab.wiki.project",

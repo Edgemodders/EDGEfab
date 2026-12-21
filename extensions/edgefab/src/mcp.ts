@@ -109,7 +109,7 @@ export async function connectAssistant(context: vscode.ExtensionContext, log: Lo
 
   if (picked.action === "copy") {
     await vscode.env.clipboard.writeText(line);
-    void vscode.window.showInformationMessage("Copied. Paste it in a terminal, then start a new Claude Code session.");
+    void vscode.window.showInformationMessage("Copied. Paste it in a terminal, then start a new Claude Code session in your project's folder.");
     log(`MCP: ${line}`);
     return;
   }
@@ -127,7 +127,7 @@ export async function connectAssistant(context: vscode.ExtensionContext, log: Lo
   const added = await shell(line);
   if (added.ok) {
     log(`MCP: ${added.out}`);
-    void vscode.window.showInformationMessage((await hasKeyStore()) ? "EDGEfab is connected to Claude Code. Start a new Claude Code session and ask it to make a prop. It uses your Tripo and OpenAI keys from REDcode's Keys, shared by every EDGE tool." : "EDGEfab is connected to Claude Code. Start a new Claude Code session and ask it to make a prop. To make models from words there too, the server needs TRIPO_API_KEY (and OPENAI_API_KEY for the picture) in its environment, or a REDcode with its Keys view: EDGEfab doesn't hand on the keys you keep in VS Code.");
+    void vscode.window.showInformationMessage((await hasKeyStore()) ? "EDGEfab is connected to Claude Code. Start a new Claude Code session in your project's folder and ask it to make a prop. It uses your Tripo and OpenAI keys from REDcode's Keys, shared by every EDGE tool." : "EDGEfab is connected to Claude Code. Start a new Claude Code session in your project's folder and ask it to make a prop. To make models from words there too, the server needs TRIPO_API_KEY (and OPENAI_API_KEY for the picture) in its environment, or a REDcode with its Keys view: EDGEfab doesn't hand on the keys you keep in VS Code.");
     return;
   }
   log(`MCP: claude mcp add failed: ${added.out}`);
