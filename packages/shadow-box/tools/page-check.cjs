@@ -186,6 +186,13 @@ async function main() {
   check("Close", posts.some((p) => p.type === "close"));
   await click(`document.querySelector("rn-window").shadowRoot.querySelector(".close")`);
   check("the panel's own close button closes the box, and the page stays", posts.some((p) => p.type === "close") && (await shown("rn-window")));
+  // Esc is the page's while the box holds the mouse (ui.takeMouse, REDnode #73): it closes the box, never the game's menu.
+  posts.length = 0;
+  await mouse("mouseMove", 700, 500);
+  wc.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  wc.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+  await wait(100);
+  check("Esc closes the box", posts.some((p) => p.type === "close"), JSON.stringify(posts));
 
   await say({ ...Box, objects: [...Box.objects, { key: "post", title: "Lamp post", by: "EDGEfab" }] });
   await click(`document.querySelector(".thing rn-button")`);

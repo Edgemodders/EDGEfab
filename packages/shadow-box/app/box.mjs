@@ -67,6 +67,7 @@ let camera = null; // { id, ref }
 let home = null; // the view a double click goes back to
 let was = {}; // the game's state as last heard
 let interactive = false; // the player has had the mouse in the box since it opened
+let took = false; // the box took the mouse itself (REDnode 0.102.0's ui.takeMouse, REDnode #73), so no F10 is needed
 
 /** The box in plain values, for callers and the page. */
 export function state() {
@@ -75,6 +76,8 @@ export function state() {
     opening: box.opening,
     // Whether the player has the mouse in REDnode's windows (F10). Without it the game keeps it, and the panel is hidden.
     mouse: was.overlay === 'interactive',
+    // Whether the box took the mouse itself, or will as soon as the game is in front: no F10 to press.
+    takes: took,
     by: box.by,
     title: box.title,
     objects: [...objects.values()].map((o) => ({ key: o.key, title: o.title, by: o.by, ...o.what, at: o.at, yaw: o.yaw, entityId: o.id?.hash ?? '' })),
@@ -393,6 +396,9 @@ async function makeRoom() {
     remember({ restricted: true });
     await restrict(true).catch((err) => console.log(`V can still fire and move: ${err.message}`));
     interactive = was.overlay === 'interactive'; // opened with the cursor already there: leaving it closes the box
+    // The mouse, the keys and Esc for the box at once, with only its window shown (the owner, SB1 run 5: no control
+    // until F10, and Esc opened the game's menu). F10 still wins, and closes the box as before.
+    if (typeof ui.takeMouse === 'function') took = await ui.takeMouse(true).catch((err) => (console.log(`The mouse stays the game's: ${err.message}`), false));
   } catch (err) {
     box.open = true; // so giveBack takes out what came
     await giveBack();
@@ -421,6 +427,8 @@ async function giveBack() {
   if (was.volumes) await tries('The sound', () => volumes(was.volumes));
   if (was.restricted) await tries("V's weapons and movement", () => restrict(false));
   for (const s of world.spawned()) await world.remove(s.id).catch(() => false);
+  if (took) await ui.takeMouse(false).catch(() => undefined);
+  took = false;
   await ui.solo(false).catch(() => undefined);
   objects.clear();
   dirty.clear();

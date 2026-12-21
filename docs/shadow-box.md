@@ -60,7 +60,7 @@ Exactly one of `record`, `entity` and `mesh`; the rest is optional.
 | `remove(key)` | Takes one out |
 | `turn({ to, by })`, `look({ around, above, distance, height, right, reset })`, `light({ around, above, distance, brightness, color })` | What the mouse does, for a tool or an assistant |
 | `time('stopped' \| 'running')` | Running lets an animation or an effect play |
-| `state()` | What is in it, who showed it, the view, the lamp, the time, and `mouse`: whether the player has the mouse there (F10) |
+| `state()` | What is in it, who showed it, the view, the lamp, the time, `mouse`: whether the player has the mouse there, and `takes`: whether the box took the mouse itself, or will once the game is in front (0.1.6 on REDnode 0.102.0) |
 | `close()` | Gives the game back |
 | `open(options)`, `stage()` | For a package that spawns its own objects, such as a person playing a clip: an empty box, and where the middle of its floor is. It takes its own objects out when `closed` comes |
 | Events `opened`, `changed`, `closed` | What `state()` answers, sent to every package that connected |
@@ -79,7 +79,7 @@ Showing the same object again keeps the view where the player left it. That make
 - **Ask when the modder asks.** Open the box from a button, not by itself.
 - **Say `r.say`.** The client's refusals are in plain words for the modder: the game isn't running, no save is loaded, the box isn't installed, the player said no.
 - **The first call from each tool on the PC waits for the player's Allow** in the game (REDnode's Editor request window, F10). It lasts until the game restarts.
-- **Say F10 when `mouse` is false.** Opened from a desktop tool, the box comes up while the game still has the mouse, and its panel is hidden. `show` answers `mouse: false` then: tell the modder to press F10 once, and that a second press closes the box.
+- **Say F10 only when `mouse` and `takes` are both false.** Since 0.1.6, on REDnode 0.102.0 or later, the box takes the mouse itself as it opens (REDnode's `ui.takeMouse`): only its window shows, the player drags at once, and Esc closes the box without reaching the game's menu. On an older REDnode the box comes up while the game still has the mouse, and its panel is hidden: `show` answers both false then, so tell the modder to press F10 once, and that a second press closes the box.
 - **A call takes at most 30 seconds** from the PC. Pack first, then call.
 
 ## What ends it
@@ -96,6 +96,6 @@ The package and the client live in EDGEfab (`packages/shadow-box`), and a need g
 |---|---|
 | Is the room dark by day, and is the exposure the same at noon and at night | **Settled 2026-12-17** (SB1 in the game): pitch black with the lamp at 0, the brightness steady, a car the same at noon and at midnight. REDnode #71 isn't needed for the box. If that ever changes, EDGEspace's darkness spike (2026-12-18) found a sector-free fallback worth trying first: the game's own `24h_cyberspace_v002.envparam`, whose 600 m far plane leaves no sky, through an environment area (notifier priority in the game's range, about 6 or 7) |
 | Does everything spawned show while time is stopped | **Settled 2026-12-17:** a car, the drum and a person added beside them with time stopped, all shown |
-| Taking the mouse by itself when opened from a desktop tool | Asked as [REDnode #73](https://github.com/Edgemodders/REDnode/issues/73). Until then the player presses F10 once |
+| Taking the mouse by itself when opened from a desktop tool | Done in 0.1.6 with REDnode 0.102.0's `ui.takeMouse` ([REDnode #73](https://github.com/Edgemodders/REDnode/issues/73)). On an older REDnode the player presses F10 once |
 | How players get it | Today by hand, through EDGEdeck. It is one folder with its archive inside, so a tool could offer to install it, as REDcode does with its own package. The owner's to decide |
 | A picture from the box for a tool or a chat | Not yet: an assistant uses REDnode's `game_image` |

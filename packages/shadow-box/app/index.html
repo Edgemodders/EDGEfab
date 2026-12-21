@@ -116,6 +116,12 @@
     channel.post({ type: 'zoom', steps: e.deltaY / 100 });
   }, { passive: false });
   view.addEventListener('dblclick', () => channel.post({ type: 'reset' }));
+  // Esc is the page's while the box holds the mouse (REDnode's Keyboard Lock through ui.takeMouse): it leaves the box.
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || document.body.classList.contains('closed')) return;
+    e.preventDefault();
+    channel.post({ type: 'close' });
+  });
 
   $('bright').addEventListener('change', (e) => channel.post({ type: 'light', light: { brightness: Number(e.detail?.value ?? $('bright').value) } }));
   $('time').addEventListener('change', (e) => channel.post({ type: 'time', time: (e.detail?.checked ?? $('time').checked) ? 'running' : 'stopped' }));

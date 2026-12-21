@@ -90,7 +90,31 @@ globalThis.__rednode = {
     spawned: () => [...g.spawned.values()],
     onRespawn: (h) => on.respawn.push(h),
   },
-  ui: { solo: async (x) => void (g.solo = x) },
+  ui: {
+    solo: async (x) => void (g.solo = x),
+    // REDnode 0.102.0's take (#73), only while g.takes is on (an older REDnode has none): interactive mode as a
+    // package's change, and the mode from before given back.
+    get takeMouse() {
+      if (!g.takes) return undefined;
+      return async (take) => {
+        g.calls.push(`takeMouse ${take}`);
+        if (take) {
+          g.modeBefore = g.state.overlay;
+          g.taken = true;
+          g.state = { ...g.state, overlay: "interactive", overlayBy: "package" };
+        } else {
+          g.taken = false;
+          g.state = { ...g.state, overlay: g.modeBefore ?? "passive", overlayBy: "package" };
+        }
+        // The plugin's mode event comes after the call answers.
+        const now = { ...g.state };
+        setTimeout(() => {
+          for (const h of on.state) h(now);
+        }, 1);
+        return true;
+      };
+    },
+  },
   channel: { post: (d) => g.posts.push(d), on: (h) => on.channel.push(h) },
   service: { caller: () => g.caller, emit: (name, data) => g.events.push({ name, data }) },
 };
@@ -240,6 +264,22 @@ try {
   g.onSpawn = null;
   check("closed by F10, then shown again: it stays open", closedFirst && s.state().open && s.state().objects.length === 1);
   await s.close();
+
+  // REDnode 0.102.0's ui.takeMouse (#73): the box takes the mouse as it opens, so no F10 (the owner, SB1 run 5).
+  g.takes = true;
+  await gameState({ overlay: "hidden" });
+  await s.show([{ mesh: Drum }]);
+  await settle();
+  check("with REDnode 0.102: it takes the mouse as it opens, no F10", g.taken && s.state().open && s.state().takes && s.state().mouse && g.calls.includes("takeMouse true"));
+  await page({ type: "close" });
+  await settle();
+  check("Esc on its page closes it and gives the mouse back, the overlay as it was", !s.state().open && !g.taken && g.state.overlay === "hidden" && !s.state().takes && given());
+  await s.show([{ mesh: Drum }]);
+  await settle();
+  await gameState({ overlay: "passive", overlayBy: "player" });
+  check("F10 during the take still closes it", !s.state().open && given());
+  g.takes = false;
+  await gameState({ overlay: "passive", overlayBy: "player" });
 
   g.refuseSpawn = (o) => /nothere/.test(o.mesh ?? "");
   check("opened for something the game hasn't got: it closes again", /Is its file in the game/.test(await refused(() => s.show([{ mesh: "mod\\nothere.mesh" }]))) && given() && !s.state().open && !g.posts.at(-1).state.opening);
