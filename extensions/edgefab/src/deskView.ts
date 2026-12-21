@@ -27,6 +27,8 @@ export interface DeskEntry {
   model?: string;
   /** Its last four-view picture (picture first), when it has one. */
   picture?: PictureTake;
+  /** Every picture's words, for the Search (a prop found by an older picture's words too). */
+  pictureWords?: string[];
   /** Where Add to Library put it, under the Library's root, and its version there. */
   library?: { path: string; version: number };
   /** Its mesh fixed (Fix Mesh), while Undo Fix Mesh can put it back. */
@@ -67,13 +69,15 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const prepared = readPrepared(raw);
       const preview = ["preview.webp", "preview.png", "preview.jpg", "preview.jpeg"].map((f) => path.join(raw, f)).find((f) => fs.existsSync(f));
       const model = [prepared?.view, path.join(raw, "view.glb"), path.join(raw, "original.glb")].find((f): f is string => !!f && fs.existsSync(f));
-      const picture = readPictures(raw)?.takes.at(-1);
+      const takes = readPictures(raw)?.takes ?? [];
+      const picture = takes.at(-1);
+      const pictureWords = takes.map((t) => t.words).filter(Boolean);
       const fixed = prepared ? fixState(folder) : undefined;
       const state = prepared ? editState(folder) : undefined;
       const edited = state && (state.edited || state.record?.saves) ? { record: state.record, undo: state.edited, blend: state.blend } : undefined;
       const looks = prepared ? readWeather(raw).looks : [];
       const gameMaterials = prepared ? readPartMaterials(raw).parts : undefined;
-      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, library: asset.library, fixed, edited, looks, gameMaterials, at: fs.statSync(folder).mtimeMs });
+      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -112,7 +116,7 @@ function searchTexts(e: DeskEntry): string[] {
   return [
     e.title, e.name,
     ...sourceWords(e.from),
-    e.picture?.words,
+    ...(e.pictureWords ?? []),
     ...(e.prepared?.parts ?? []).map((p) => p.name),
     ...(e.looks ?? []).map((l) => l.appearance),
     ...Object.values(e.gameMaterials ?? {}).map(plainChoice),
@@ -142,7 +146,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       const shown = hits.filter((e) => q.passes([e.title, e.name]));
       q.mark(shown.length, all.length); // 0 of 0 clears it, so the Desk's welcome shows
       const note = !shown.length && all.length ? q.emptyNote(hits.length) : undefined;
-      if (note) return [{ kind: "line", label: note, icon: "info" }];
+      if (note) return [{ kind: "line", label: note, icon: "info", tooltip: q.emptyTip(hits.length) }];
       return shown.map((entry) => ({ kind: "desk", entry }));
     }
     if (item.kind === "parts") return (item.entry.prepared?.parts ?? []).map((x) => ({ kind: "part", entry: item.entry, material: x.material, name: x.name, share: x.share }));

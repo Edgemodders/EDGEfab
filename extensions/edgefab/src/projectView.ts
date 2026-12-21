@@ -32,7 +32,7 @@ interface Contents {
 
 type Row = { kind: "projprop"; prop: ProjectProp } | { kind: "projcar"; look: ProjectCarLook } | { kind: "projmesh"; mesh: ProjectMesh };
 type Group = "desk" | "library" | "cars" | "meshes";
-export type ProjectNode = { kind: "projgroup"; group: Group; rows: Row[] } | Row | { kind: "projnote"; text: string };
+export type ProjectNode = { kind: "projgroup"; group: Group; rows: Row[] } | Row | { kind: "projnote"; text: string; tip?: string };
 
 const Groups: Record<Group, { label: string; icon: string; tooltip: string }> = {
   desk: { label: "Props", icon: "package", tooltip: "Props added from EDGEfab's Desk" },
@@ -170,7 +170,7 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
     const kept = groups.map(([g, rows]) => [g, rows.filter(passes)] as [Group, Row[]]);
     const shown = kept.reduce((n, [, rows]) => n + rows.length, 0);
     q.mark(shown, total);
-    if (!shown && total && q.filter) return [{ kind: "projnote", text: q.emptyNote(total)! }];
+    if (!shown && total && q.filter) return [{ kind: "projnote", text: q.emptyNote(total)!, tip: q.emptyTip(total) }];
     return kept.filter(([, rows]) => rows.length).map(([group, rows]) => ({ kind: "projgroup", group, rows }));
   }
 
@@ -179,6 +179,7 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
     if (node.kind === "projnote") {
       const t = new vscode.TreeItem(node.text, C.None);
       t.iconPath = new vscode.ThemeIcon("info");
+      t.tooltip = node.tip;
       return t;
     }
     if (node.kind === "projgroup") {

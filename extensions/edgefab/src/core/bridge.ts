@@ -27,14 +27,20 @@ export async function gameFolder(): Promise<string | undefined> {
 }
 
 /**
- * REDbridge.exe for tools outside VS Code: EDGEFAB_REDBRIDGE first (EDGEchat's plugin sets it, and the MCP
- * server's key store reads it too), then EDGEmat's and REDcode's settings, then PATH. A folder means REDbridge.exe in it.
+ * REDbridge's executable's name on this system: REDbridge.exe on Windows, REDbridge on Linux (REDbridge's
+ * linux-x64 zip holds it at its root; EDGEfab #14).
+ */
+export const BridgeExe = process.platform === "win32" ? "REDbridge.exe" : "REDbridge";
+
+/**
+ * REDbridge for tools outside VS Code: EDGEFAB_REDBRIDGE first (EDGEchat's plugin sets it, and the MCP server's key
+ * store reads it too), then EDGEmat's and REDcode's settings, then PATH. A folder means REDbridge's executable in it.
  */
 function bridgeChoice(settings: SettingsReader): { exe: string; dotnetRoot?: string } | undefined {
   const named = process.env.EDGEFAB_REDBRIDGE?.trim();
   if (named) {
-    const exe = fs.existsSync(named) && fs.statSync(named).isDirectory() ? path.join(named, "REDbridge.exe") : named;
-    if (!fs.existsSync(exe)) throw new Error(`EDGEFAB_REDBRIDGE names ${named}, and there is no REDbridge.exe there.`);
+    const exe = fs.existsSync(named) && fs.statSync(named).isDirectory() ? path.join(named, BridgeExe) : named;
+    if (!fs.existsSync(exe)) throw new Error(`EDGEFAB_REDBRIDGE names ${named}, and there is no ${BridgeExe} there.`);
     return { exe, dotnetRoot: settings("edgemat.dotnetRoot")?.trim() || settings("redcode.dotnetRoot")?.trim() || undefined };
   }
   return resolveBridge(settings);
@@ -46,7 +52,7 @@ export async function startBridge(log: (line: string) => void = () => undefined)
   const game = await resolveGame(settings, {}, true);
   if (!game || !isGameFolder(game.path)) throw new Error("No Cyberpunk 2077 folder found. Set redcode.gamePath in VS Code.");
   const choice = bridgeChoice(settings);
-  if (!choice) throw new Error("REDbridge.exe not found. Set redcode.bridgePath in VS Code (or EDGEFAB_REDBRIDGE), or put REDbridge on PATH.");
+  if (!choice) throw new Error(`${BridgeExe} not found. Set redcode.bridgePath in VS Code (or EDGEFAB_REDBRIDGE), or put REDbridge on PATH.`);
   log(`starting ${choice.exe} for ${game.path}`);
   const client = new BridgeClient({ exe: choice.exe, gamePath: game.path, dotnetRoot: choice.dotnetRoot });
   client.on("log", (line: string) => log(`bridge | ${line}`));

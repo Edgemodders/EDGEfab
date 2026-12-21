@@ -274,7 +274,7 @@ class PictureTab {
   aside h2 { font-size: 1em; font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .history { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 110px); overflow-y: auto; padding-right: 4px; }
   .card { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 8px; cursor: pointer; border: 1px solid var(--line); background: var(--vscode-sideBar-background, transparent); border-radius: 2px; text-align: left; color: inherit; font: inherit; }
-  button.card:hover:not(:disabled) { border-color: var(--muted); background: var(--vscode-list-hoverBackground, var(--vscode-sideBar-background, transparent)); }
+  /* A card's hover and press are buttons.css's, as every button's: its own hover fill outweighed the click's flash. */
   .card[aria-current="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
   .card img { width: 84px; height: 84px; object-fit: contain; background: #fff; }
   .card .t { font-weight: 600; display: flex; align-items: center; gap: 8px; }
@@ -328,6 +328,8 @@ class PictureTab {
   }, true); // in the capture phase, so a button that stops its click still flashes
   let state = { takes: [] };
   let viewed;
+  // A card's click redraws the list at once, so its 0.1 s flash (buttons.css's .hit) goes on the card in its place.
+  let hit = { take: undefined, until: 0 };
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
@@ -393,7 +395,11 @@ class PictureTab {
       text.append(name, el("div", "d", when(x.date)), el("div", "w", x.words));
       card.title = x.words;
       card.append(img, text);
-      card.onclick = () => { viewed = x.take; render(); };
+      card.onclick = () => { hit = { take: x.take, until: Date.now() + 100 }; viewed = x.take; render(); };
+      if (hit.take === x.take && Date.now() < hit.until) {
+        card.classList.add("hit");
+        setTimeout(() => card.classList.remove("hit"), Math.max(0, hit.until - Date.now()));
+      }
       list.append(card);
     }
   }

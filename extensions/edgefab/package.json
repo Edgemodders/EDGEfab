@@ -562,12 +562,12 @@
         {
           "command": "edgefab.openGameProp",
           "when": "view == edgefab.desk",
-          "group": "navigation@3"
+          "group": "1_open@1"
         },
         {
           "command": "edgefab.openGameCar",
           "when": "view == edgefab.desk",
-          "group": "navigation@3"
+          "group": "1_open@2"
         },
         {
           "command": "edgefab.refresh",

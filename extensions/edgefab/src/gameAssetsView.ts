@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { filterMeshes, gameMeshes, keptGameMeshes, MeshTree, type MeshNode } from "./core";
 
-type Note = { kind: "note"; text: string };
+type Note = { kind: "note"; text: string; tip?: string };
 export type GameAssetNode = MeshNode | Note;
 
 /** A Game Assets row's mesh, for the commands the row carries. */
@@ -81,7 +81,7 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
 
   async askFilter(): Promise<void> {
     const pattern = await vscode.window.showInputBox({
-      title: "Filter the game's meshes",
+      title: "EDGEfab: Filter the Game Assets",
       prompt: "Words that must all be in the path (cargo crate), or a pattern with * and ? (ep1\\*crate*.mesh)",
       value: this.filtered?.pattern ?? "",
     });
@@ -92,8 +92,13 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
     try {
       const r = pattern?.trim() ? filterMeshes(await this.meshes(), pattern) : undefined;
       this.filtered = r && { pattern: r.filter.pattern, tree: new MeshTree(r.meshes) };
-      // The mark in the header beside the title, as every view's (viewQuery.ts).
-      if (this.tree) this.tree.description = r ? `Filter: ${r.filter.pattern} (${r.meshes.length.toLocaleString("en-US")} mesh${r.meshes.length === 1 ? "" : "es"})` : undefined;
+      // The mark beside the title and on a line above the rows, as every view's (viewQuery.ts).
+      if (this.tree) {
+        // The whole list is read only with a filter on: clearing it must clear the mark even when a read fails.
+        const text = r ? `Filter: ${r.filter.pattern} (${r.meshes.length.toLocaleString("en-US")} of ${(await this.meshes()).length.toLocaleString("en-US")})` : undefined;
+        this.tree.description = text;
+        this.tree.message = text;
+      }
     } catch (e) {
       this.log(`Game Assets: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -106,7 +111,7 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
     try {
       const tree = this.filtered?.tree ?? (this.whole ??= new MeshTree(await this.meshes()));
       const rows = tree.children(node?.path);
-      return rows.length || node ? rows : [{ kind: "note", text: this.filtered ? `Nothing passes the filter "${this.filtered.pattern}": try fewer words, or Clear the Filter` : "The game's files hold no mesh" }];
+      return rows.length || node ? rows : [{ kind: "note", text: this.filtered ? "Nothing passes the filter" : "The game's files hold no mesh", tip: this.filtered ? `Nothing passes the filter "${this.filtered.pattern}": try fewer words, or Clear the Filter.` : undefined }];
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       this.log(`Game Assets: ${why}`);
@@ -119,6 +124,7 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
     if (node.kind === "note") {
       const t = new vscode.TreeItem(node.text, C.None);
       t.iconPath = new vscode.ThemeIcon("info");
+      t.tooltip = node.tip;
       return t;
     }
     const f = this.filtered;

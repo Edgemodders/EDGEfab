@@ -99,13 +99,25 @@ export class ViewQuery {
       ...(this.search ? [`Search: "${this.search.text}"`] : []),
       ...(this.filter ? [`Filter: ${this.filter.pattern}`] : []),
     ];
-    this.tree.description = parts.length ? `${parts.join(" · ")}${shown !== undefined && total ? ` (${shown}${total !== shown ? ` of ${total}` : ""})` : ""}` : undefined;
+    const text = parts.length ? `${parts.join(" · ")}${shown !== undefined && total ? ` (${shown} of ${total})` : ""}` : undefined;
+    this.tree.description = text;
+    // The whole state on a line above the rows as well: beside the title it is cut short while the pointer is over the
+    // view and the buttons take the header (EDGEweb's run of 2026-12-21). Not with nothing listed, where a message would
+    // hide the view's welcome buttons; the description stays then.
+    this.tree.message = text && total !== 0 ? text : undefined;
   }
 
-  /** What an empty list says: which of the two emptied it (`hits`: the rows before the filter). */
+  /** What an empty list says, short so a side bar's width holds it: which of the two emptied it (`hits`: the rows before the filter). */
   emptyNote(hits: number): string | undefined {
-    if (this.search && hits === 0) return `The search "${this.search.text}" found nothing: try other words, or Clear the Search`;
-    if (this.filter) return `Nothing passes the filter "${this.filter.pattern}": try fewer words, or Clear the Filter`;
+    if (this.search && hits === 0) return "The search found nothing";
+    if (this.filter) return "Nothing passes the filter";
+    return undefined;
+  }
+
+  /** The same in full, for the note's tooltip. */
+  emptyTip(hits: number): string | undefined {
+    if (this.search && hits === 0) return `The search "${this.search.text}" found nothing: try other words, or Clear the Search.`;
+    if (this.filter) return `Nothing passes the filter "${this.filter.pattern}": try fewer words, or Clear the Filter.`;
     return undefined;
   }
 

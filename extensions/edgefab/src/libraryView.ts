@@ -116,6 +116,26 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
     return n;
   }
 
+  /** How many items and files show in a folder, its own and below (the root: the whole Library). */
+  private shownUnder(root: string, rel: string): number {
+    const here = libraryFolder(root, rel);
+    return here.assets.filter(this.assetShows).length + here.files.filter((f) => this.fileShows(rel, f.name)).length + here.folders.reduce((n, f) => n + this.folderCount(root, f.rel), 0);
+  }
+
+  /** How many items and files a folder holds at any depth, shown or not (kept per query, as folderCount is). */
+  private allUnder(root: string, rel: string): number {
+    const key = `all|${rel}`;
+    const known = this.folderShows.get(key);
+    if (known !== undefined) return known;
+    let n = 0;
+    if (depthOf(rel) <= MaxDepth) {
+      const here = libraryFolder(root, rel);
+      n = here.assets.length + here.files.length + here.folders.reduce((m, f) => m + this.allUnder(root, f.rel), 0);
+    }
+    this.folderShows.set(key, n);
+    return n;
+  }
+
   /** How many items the search found in the whole Library, filter aside (for which of the two emptied the list). */
   private searchHits(root: string, rel = ""): number {
     if (!this.query.search || depthOf(rel) > MaxDepth) return 0;
@@ -144,9 +164,11 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
       if (!node) {
         const total = here.folders.length + here.assets.length + here.files.length;
         // Always marked here: an empty Library still shows a row ("Empty so far"), and its only welcome is for none set up.
-        q.mark();
-        const note =!out.length && total && on ? q.emptyNote(q.search ? this.searchHits(root) : total) : undefined;
-        if (note) out.push({ kind: "line", label: note, icon: "info" });
+        // Counted in items and model files, as the Desk and the Project view count rows.
+        if (on) q.mark(this.shownUnder(root, ""), this.allUnder(root, ""));
+        else q.mark();
+        const note = !out.length && total && on ? q.emptyNote(q.search ? this.searchHits(root) : total) : undefined;
+        if (note) out.push({ kind: "line", label: note, icon: "info", tooltip: q.emptyTip(q.search ? this.searchHits(root) : total) });
         else if (!out.length) out.push({ kind: "line", label: "Empty so far", detail: "Add to Library from the Desk", icon: "info", tooltip: root });
       }
       return out;
