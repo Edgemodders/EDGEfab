@@ -23,6 +23,14 @@ const check = (what, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? `: ${detail}` : ""}`);
   if (!ok) failed++;
 };
+/** A scratch WolvenKit project in the scratch folder. */
+const makeProject = (name) => {
+  const dir = path.join(data, name);
+  fs.mkdirSync(path.join(dir, "source", "archive"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "source", "raw"), { recursive: true });
+  fs.writeFileSync(path.join(dir, `${name}.cpmodproj`), `<?xml version="1.0" encoding="utf-8"?>\n<CP77Mod><Name>${name}</Name><ModName>${name}</ModName><Version>1.0.0</Version></CP77Mod>\n`);
+  return dir;
+};
 const throwsLike = (fn, re) => {
   try {
     fn();
@@ -173,6 +181,25 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   fs.rmSync(who.folder, { recursive: true });
 }
 
+// ---- CDd: names, and the Library --------------------------------------------------------------------------------------
+{
+  const who = core.newCharacter({ name: "Night Owl", gender: "female", version: "check" });
+  const n = core.npcNames(who, "My Mod!");
+  check("CDd: an NPC's names: its own folder, record and text key", n.app === "my_mod\\characters\\night_owl\\night_owl.app" && n.ent === "my_mod\\characters\\night_owl\\night_owl.ent" && n.record === "Character.my_mod_night_owl" && n.textKey === "EDGEfab-my_mod-night_owl-name", JSON.stringify(n));
+  check("CDd: a plain citizen of the game for each body", /citizen__default_wa\.ent$/.test(core.NpcBase.female.ent) && /citizen__default_ma\.ent$/.test(core.NpcBase.male.ent));
+  const root = path.join(data, "library");
+  fs.mkdirSync(path.join(root, "Development", "Characters"), { recursive: true });
+  const a = core.addCharacterToLibrary({ folder: who.folder, root, rel: "Development/Characters", tool: "check" });
+  check("CDd: into the Library as <name>.character.asset", a.rel === "Development/Characters/night_owl.character.asset" && a.version === 1 && !a.updated && fs.existsSync(path.join(a.folder, "character.json")));
+  const listed = core.libraryFolder(root, "Development/Characters").assets[0];
+  check("CDd: the Library lists it by its kind", listed?.kind === "character" && listed.title === "Night Owl" && listed.id === who.asset.id);
+  core.setGender(who.folder, "male", "check");
+  const b = core.addCharacterToLibrary({ folder: who.folder, root, rel: "Elsewhere", tool: "check" });
+  check("CDd: again, updated where it is, one version up", b.folder === a.folder && b.version === 2 && b.updated && JSON.parse(fs.readFileSync(path.join(b.folder, "character.json"), "utf8")).gender === "male");
+  check("CDd: the Desk item knows where it went", JSON.parse(fs.readFileSync(path.join(who.folder, "asset.json"), "utf8")).library?.path === a.rel);
+  fs.rmSync(who.folder, { recursive: true });
+}
+
 // ---- the MCP tools -------------------------------------------------------------------------------------------------
 {
   const mcpRequire = createRequire(path.resolve(here, "../../../packages/edgefab-mcp/package.json"));
@@ -193,7 +220,8 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   };
   const { tools } = await client.listTools();
   const mine = tools.filter((t) => t.name.startsWith("fab_character_")).map((t) => t.name).sort();
-  check("six fab_character_ tools", mine.join(",") === "fab_character_box,fab_character_creator,fab_character_list,fab_character_new,fab_character_set,fab_character_wardrobe", mine.join(", "));
+  check("seven fab_character_ tools", mine.join(",") === "fab_character_add,fab_character_box,fab_character_creator,fab_character_list,fab_character_new,fab_character_set,fab_character_wardrobe", mine.join(", "));
+  check("fab_character_add stays on this PC", tools.find((t) => t.name === "fab_character_add")?.annotations?.openWorldHint === false);
   check("fab_character_wardrobe only reads", tools.find((t) => t.name === "fab_character_wardrobe")?.annotations?.readOnlyHint === true);
   const list = tools.find((t) => t.name === "fab_character_list");
   check("fab_character_list only reads", list?.annotations?.readOnlyHint === true && list?.annotations?.openWorldHint === false);
@@ -233,6 +261,11 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
     check("fab_character_set: wear and take_off", !on.error && on.json?.slots?.find((s) => s.slot === "Legs")?.wears?.item === "Items.Pants_01_basic_01", on.error ? on.text : on.json?.said);
     const wrong = await call("fab_character_set", { character: "Ripperdoc", wear: ["Items.Pants_01_basic_01"], random: true });
     check("fab_character_set: wear is a change of its own", wrong.error && /One of choose/.test(wrong.text));
+    const mcpProject = makeProject("McpNpc");
+    const added = await call("fab_character_add", { character: "Ripperdoc", to: "project", project: mcpProject });
+    check("fab_character_add: into a project as an NPC", !added.error && added.json?.record === "Character.mcpnpc_ripperdoc" && added.json.files.some((f) => /ripperdoc\.app$/.test(f)), added.error ? added.text : "");
+    const noProject = await call("fab_character_add", { character: "Ripperdoc", to: "project", project: data });
+    check("fab_character_add: a folder that isn't a project is said", noProject.error && /not a WolvenKit project/.test(noProject.text));
   }
   // Without the game the box says so; it never starts or touches the game.
   const b = await call("fab_character_box", { character: "Ripperdoc" });
@@ -335,6 +368,41 @@ if (withBridge) {
     check("CDc: its meshes for each body, V's own (pwa, pma)", /_pwa_/.test(meshes.female[0] ?? "") && /_pma_/.test(meshes.male[0] ?? ""), JSON.stringify(meshes));
     const dressed = await core.dress(bridge.call, fem.folder, [{ item: "Items.Pants_01_basic_01" }], "check");
     check("CDc: dressed through REDbridge's wardrobe", dressed.said === "Preset check: Comfy rocker aramid-weave slim-fits in Legs", dressed.said);
+
+    // ---- CDd: the design as an NPC in a project ----
+    await core.usePreset(bridge.call, fem.folder, "street", "check");
+    await core.dress(bridge.call, fem.folder, [{ item: "Items.Pants_01_basic_01" }, { item: w.items.find((i) => i.slot === "feet").id }], "check");
+    const project = core.projectFolders(makeProject("NpcCheck"));
+    let t2 = Date.now();
+    const npc = await core.addCharacterToProject({ folder: fem.folder, project, call: bridge.call, version: "check" });
+    const took = Date.now() - t2;
+    const readBack = async (gamePath) => JSON.parse((await bridge.call("cr2w.fileToJson", { file: path.join(project.archive, ...gamePath.split("\\")) })).json).Data.RootChunk;
+    const appRoot = await readBack(npc.names.app);
+    const look = appRoot.appearances[0]?.Data;
+    const comps = look?.components ?? [];
+    const has = (re) => comps.some((c) => re.test(String(v(c.mesh?.DepotPath) ?? v(c.morphResource?.DepotPath) ?? v(c.rig?.DepotPath) ?? "")));
+    check("CDd: the .app, one look by the character's name, cooked", appRoot.appearances.length === 1 && v(look.name) === "preset_check" && !!look.compiledData?.Data, `${comps.length} components in ${took} ms`);
+    check("CDd: the face rig, V's head by its skin tone, hair, body, arms", has(/h0_000_pwa_c__basehead_skeleton\.rig$/) && has(/h0_000_pwa__morphs\.morphtarget$/) && has(/\\hair\\/) && has(/t0_000_pwa_base__full/) && has(/a0_000_pwa_base_hq__[lr]\.mesh$/));
+    check("CDd: the clothes for her body, V's own (pwa)", has(/l1_012_pwa_pants__jeans_tight\.mesh$/) && comps.some((c) => /\\feet\\.*_pwa_/.test(String(v(c.mesh?.DepotPath) ?? ""))));
+    check("CDd: no arm cyberware, first person, photo mode or proxy", !has(/mantisblade|launcher|strongarms|monowire|_fpp_|photo_mode|\\proxy\\/));
+    check("CDd: under shoes, no bare feet", !has(/l0_000_pwa_base__(cs_flat|full)\.mesh$/));
+    const compNames = comps.map((c) => v(c.name));
+    const handleIds = [...JSON.stringify(look).matchAll(/"HandleId":\s*"(\d+)"/g)].map((m) => m[1]);
+    check("CDd: each component and handle once", new Set(compNames).size === compNames.length && new Set(handleIds).size === handleIds.length, `${compNames.length} names, ${handleIds.length} handles`);
+    const entRoot = await readBack(npc.names.ent);
+    check("CDd: the .ent, the plain citizen's with this one look", entRoot.components.length > 100 && entRoot.appearances.length === 1 && v(entRoot.appearances[0].appearanceResource.DepotPath) === npc.names.app && v(entRoot.defaultAppearance) === "preset_check");
+    const yaml = fs.readFileSync(path.join(project.dir, "source", "resources", npc.names.yaml), "utf8");
+    check("CDd: the TweakXL record names the .ent, the look and the name", yaml.includes("Character.npccheck_preset_check:") && yaml.includes(`  $base: ${core.NpcBase.female.record}`) && yaml.includes(`  entityTemplatePath: ${npc.names.ent}`) && yaml.includes("  appearanceName: preset_check") && yaml.includes(`LocKey#${npc.names.textKey}`));
+    const xl = fs.readFileSync(path.join(project.dir, "source", "resources", npc.names.xl), "utf8");
+    const texts = await readBack(npc.names.texts);
+    check("CDd: its name in the game, through the .xl", xl.includes(npc.names.texts) && texts.root.Data.entries[0].secondaryKey === npc.names.textKey && texts.root.Data.entries[0].femaleVariant === "Preset check");
+    const again = await core.addCharacterToProject({ folder: fem.folder, project, call: bridge.call, version: "check" });
+    const lookAgain = (await readBack(again.names.app)).appearances[0].Data;
+    check("CDd: adding again writes the same files over", again.files.join("|") === npc.files.join("|") && lookAgain.components.length === comps.length);
+    const man = core.newCharacter({ name: "Night Owl", gender: "male", version: "check" });
+    const he = await core.addCharacterToProject({ folder: man.folder, project, call: bridge.call, version: "check" });
+    const hisLook = (await readBack(he.names.app)).appearances[0].Data;
+    check("CDd: a man, on his own citizen, his body (pma)", JSON.stringify(hisLook).includes("t0_000_pma_base__full") && (await readBack(he.names.ent)).appearances.length === 1);
   } finally {
     bridge.client.stop();
   }

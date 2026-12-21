@@ -2046,6 +2046,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const b = await redcodeBridge();
       return b ? callOf(b) : undefined;
     },
+    pickProject,
   });
   libraryView = new LibraryView();
   libraryView.refresh();

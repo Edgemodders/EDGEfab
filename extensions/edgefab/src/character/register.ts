@@ -2,8 +2,12 @@
 // the order": CD's code in its own files, small hunks in shared ones).
 
 import * as vscode from "vscode";
+import * as path from "node:path";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
-import { genderWord, newCharacter, CharacterGenders, type CharacterGender } from "../core";
+import {
+  addCharacterToLibrary, addCharacterToProject, genderWord, libraryFolders, libraryRoot, newCharacter, readCharacter, CharacterGenders,
+  type CharacterGender, type ProjectFolders,
+} from "../core";
 import { openCharacter, restoreCharacter, type CharacterTabHooks } from "./characterTab";
 
 declare const __VERSION__: string;
@@ -18,7 +22,11 @@ export interface CharacterDeps {
   withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string) => void) => Promise<T>): Promise<T>;
   /** REDcode's running REDbridge, for small reads with no progress note (icons); undefined without one. */
   quietBridge(): Promise<BridgeCall | undefined>;
+  /** The open REDcode project, or one the modder picks (extension.ts's pickProject). */
+  pickProject(): Promise<ProjectFolders | undefined>;
 }
+
+const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function registerCharacter(context: vscode.ExtensionContext, deps: CharacterDeps): void {
   const hooks: CharacterTabHooks = {
@@ -57,6 +65,56 @@ export function registerCharacter(context: vscode.ExtensionContext, deps: Charac
     vscode.commands.registerCommand("edgefab.openCharacter", (item: unknown) => {
       const folder = typeof item === "string" ? item : deps.folderOf(item);
       if (folder) openCharacter(folder, hooks);
+    }),
+    // CDd: the design into a project as an NPC of its own (its .app, .ent, name and TweakXL record).
+    vscode.commands.registerCommand("edgefab.addCharacterToProject", async (item: unknown) => {
+      const folder = typeof item === "string" ? item : deps.folderOf(item);
+      if (!folder) return;
+      const project = await deps.pickProject();
+      if (!project) return;
+      try {
+        const who = readCharacter(folder);
+        const r = await deps.withBridge(`EDGEfab: ${who.title} into ${project.name}`, (call, step) => addCharacterToProject({ folder, project, call, version: __VERSION__, log: step }));
+        deps.log(`${who.title} into ${project.name}: ${r.names.record}, ${r.files.length} files`);
+        for (const n of r.notes) deps.log(`  ${n}`);
+        const pick = await vscode.window.showInformationMessage(
+          `EDGEfab: ${who.title} is an NPC in ${project.name}: ${r.names.record}, ${r.parts.length} parts.${r.notes.length ? ` ${r.notes.join(" ")}` : ""} Pack the project to put it in the game.`,
+          "Reveal Files",
+        );
+        if (pick) void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(path.join(project.dir, r.files[0])));
+      } catch (e) {
+        deps.log(`Add to Project: ${say(e)}`);
+        void vscode.window.showErrorMessage(`EDGEfab: ${say(e)}`);
+      }
+    }),
+    vscode.commands.registerCommand("edgefab.addCharacterToLibrary", async (item: unknown) => {
+      const folder = typeof item === "string" ? item : deps.folderOf(item);
+      if (!folder) return;
+      const root = libraryRoot();
+      if (!root) {
+        const go = await vscode.window.showInformationMessage("EDGEfab: no EDGE Library is set up yet.", "Set Up the Library");
+        if (go) void vscode.commands.executeCommand("edgefab.library.setRoot");
+        return;
+      }
+      try {
+        const who = readCharacter(folder);
+        const there = (who.asset as { library?: { path: string } }).library;
+        let rel: string | undefined;
+        if (!there) {
+          const picked = await vscode.window.showQuickPick(
+            [{ label: "The Library's top folder", rel: "" }, ...libraryFolders(root).map((f) => ({ label: f, rel: f }))],
+            { title: `EDGEfab: put ${who.title} in which Library folder?`, ignoreFocusOut: true },
+          );
+          if (!picked) return;
+          rel = picked.rel;
+        }
+        const r = addCharacterToLibrary({ folder, root, rel, tool: `EDGEfab ${__VERSION__}` });
+        deps.log(`${who.title} in the Library: ${r.rel}, version ${r.version}`);
+        deps.refreshDesk();
+        void vscode.window.showInformationMessage(`EDGEfab: ${who.title} is in the Library${r.updated ? `, updated to version ${r.version}` : ""}: ${r.rel}`);
+      } catch (e) {
+        void vscode.window.showErrorMessage(`EDGEfab: ${say(e)}`);
+      }
     }),
   );
 }

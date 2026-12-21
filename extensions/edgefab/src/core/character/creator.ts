@@ -58,6 +58,12 @@ export interface CreatorOption {
   visible: boolean;
   /** Left alone by Random (the file's excludedFromRandomize). */
   noRandom?: boolean;
+  /**
+   * Options sharing a link move together: the one marked linkController is chosen (skin_color), the others take its
+   * index (the head's, the body's, the feet's and the neck's .app looks of that skin). Read 2026-12-21.
+   */
+  link?: string;
+  linkController?: boolean;
 }
 
 export interface CreatorControl {
@@ -89,7 +95,8 @@ export interface Creator {
 export const CreatorGroups = ["Skin", "Hair", "Eyes and brows", "Face", "Marks", "Makeup", "Body", "Arms", "Other"] as const;
 export type CreatorGroup = (typeof CreatorGroups)[number];
 
-const CreatorFormat = 1;
+/** 2: options carry their link (2026-12-21). */
+const CreatorFormat = 2;
 
 export const CreatorFiles: Record<CharacterGender, string[]> = {
   female: ["ep1\\gameplay\\gui\\fullscreen\\main_menu\\female_cco_ep1.inkcharcustomization", "base\\gameplay\\gui\\fullscreen\\main_menu\\female_cco.inkcharcustomization"],
@@ -146,7 +153,11 @@ export function parseCreator(root: any, gender: CharacterGender, file: string): 
       const label = cname(o.localizedName);
       const visible = !o.hidden && (o.editTags ?? []).map(cname).includes("NewGame") && !!label && label !== "None";
       const app = kind === "appearance" ? cname(o.resource?.DepotPath) : "";
-      options[name] = { name, part, kind, slot, defaultIndex: o.defaultIndex ?? 0, choices, ...(app && app !== "0" ? { app } : {}), visible, ...(noRandom.has(name) ? { noRandom: true } : {}) };
+      const link = cname(o.link);
+      options[name] = {
+        name, part, kind, slot, defaultIndex: o.defaultIndex ?? 0, choices, ...(app && app !== "0" ? { app } : {}), visible, ...(noRandom.has(name) ? { noRandom: true } : {}),
+        ...(link && link !== "None" ? { link, ...(o.linkController ? { linkController: true } : {}) } : {}),
+      };
       if (!visible) continue;
       const known = controls.get(slot);
       if (known) known.options.push(name);
@@ -230,8 +241,15 @@ export function keptCreator(gender: CharacterGender): Creator | undefined {
   }
 }
 
-/** A choice's value for an option: the one kept, else the option's default. */
-export const valueOf = (creator: Creator, choices: Record<string, number>, option: string): number => choices[option] ?? creator.options[option]?.defaultIndex ?? 0;
+/** A choice's value for an option: the one kept, else the option's default; a linked option takes its controller's. */
+export function valueOf(creator: Creator, choices: Record<string, number>, option: string): number {
+  const o = creator.options[option];
+  if (o?.link && !o.linkController) {
+    const controller = Object.values(creator.options).find((x) => x.link === o.link && x.linkController);
+    if (controller && controller.name !== option) return valueOf(creator, choices, controller.name);
+  }
+  return choices[option] ?? o?.defaultIndex ?? 0;
+}
 
 /**
  * The options in force: an option no switcher names is always in; one a switcher names is in when that switcher is in

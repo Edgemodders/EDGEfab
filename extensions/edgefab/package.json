@@ -419,6 +419,18 @@
         "icon": "$(person)"
       },
       {
+        "command": "edgefab.addCharacterToProject",
+        "title": "Add to Project as an NPC",
+        "category": "EDGEfab",
+        "icon": "$(add)"
+      },
+      {
+        "command": "edgefab.addCharacterToLibrary",
+        "title": "Add to Library",
+        "category": "EDGEfab",
+        "icon": "$(library)"
+      },
+      {
         "command": "edgefab.switchLook",
         "title": "Switch Look...",
         "category": "EDGEfab",
@@ -714,6 +726,16 @@
           "command": "edgefab.openCharacter",
           "when": "view == edgefab.desk && viewItem == character",
           "group": "1@0"
+        },
+        {
+          "command": "edgefab.addCharacterToProject",
+          "when": "view == edgefab.desk && viewItem == character",
+          "group": "1@1"
+        },
+        {
+          "command": "edgefab.addCharacterToLibrary",
+          "when": "view == edgefab.desk && viewItem == character",
+          "group": "1@2"
         },
         {
           "command": "edgefab.view",
@@ -1034,6 +1056,14 @@
       "commandPalette": [
         {
           "command": "edgefab.openCharacter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.addCharacterToProject",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.addCharacterToLibrary",
           "when": "false"
         },
         {
