@@ -1076,7 +1076,7 @@ server.registerTool(
   {
     annotations: OnThisPc,
     description:
-      "The Shadow Box: a black room in the RUNNING GAME with one lamp and time stopped, where an object stands by itself, drawn by the game (the extension's View in the Shadow Box). The player turns it with the mouse; V stays where V is. " +
+      "The Shadow Box: a black room in the RUNNING GAME with one lamp and time stopped, where an object stands by itself, drawn by the game (the extension's View in Shadow Box). The player turns it with the mouse; V stays where V is. " +
       "Needs the game running with REDnode, a save loaded and the Shadow Box installed; the first call waits for the player's Allow in the game (F10): tell the user. `mouse` false in the answer means the game still has the mouse: tell them to press F10 once to turn the object. " +
       "action 'show' puts one thing in it: `prop`, a Desk prop by name or folder (packed as a preview with no project needed: a few minutes the first time, seconds after, only changed materials made again), with `look` for one of its weathered looks; " +
       "or something the game already has: `mesh`, `entity` (an .ent) or `record` (a TweakDB record, such as Vehicle.v_sport2_quadra_type66_player), with `appearance`. Showing the same thing again keeps the view, so a change can be compared. " +

@@ -72,6 +72,7 @@ globalThis.__rednode = {
   world: {
     spawn: async (o) => {
       if (g.refuseSpawn?.(o)) throw new Error("it was not in the world after 10 s");
+      g.onSpawn?.(o);
       const hash = String(g.next++);
       g.spawned.set(hash, { id: { hash }, o, at: o.position, q: o.orientation, paused: g.paused });
       const names = (o.components ?? []).map((c) => c.name);
@@ -224,6 +225,21 @@ try {
   const on10 = await s.show([{ mesh: Drum }]);
   await gameState({ overlay: "passive" });
   check("opened with the cursor already there: Esc closes it too", on10.mouse === true && given() && !s.state().open);
+
+  // F10 in, F10 out (it closes), then shown again with the game's state changing while it builds: the last box's mouse
+  // must not close the new one (the owner, SB1 on 0.1.4: it showed for a moment and went).
+  await s.show([{ mesh: Drum }]);
+  await gameState({ overlay: "interactive" });
+  await gameState({ overlay: "passive" });
+  const closedFirst = !s.state().open;
+  g.onSpawn = (o) => {
+    if (/lamp/.test(o.template ?? "")) for (const h of on.state) h({ ...g.state, scene: true });
+  };
+  await s.show([{ mesh: Drum }]);
+  await settle();
+  g.onSpawn = null;
+  check("closed by F10, then shown again: it stays open", closedFirst && s.state().open && s.state().objects.length === 1);
+  await s.close();
 
   g.refuseSpawn = (o) => /nothere/.test(o.mesh ?? "");
   check("opened for something the game hasn't got: it closes again", /Is its file in the game/.test(await refused(() => s.show([{ mesh: "mod\\nothere.mesh" }]))) && given() && !s.state().open && !g.posts.at(-1).state.opening);

@@ -1,4 +1,4 @@
-// View in the Shadow Box: an object in the running game's black room, drawn by the game (docs/shadow-box.md). What the
+// View in Shadow Box: an object in the running game's black room, drawn by the game (docs/shadow-box.md). What the
 // game can already load goes in as it is: a game mesh, a prop or mesh in the project once it is packed, a game prop or a
 // game car's look on the Desk. A made prop, or a weathered look of any prop, is packed first as a preview of EDGEfab's
 // own (core/boxPreview.ts), with no project needed. The box is shared by every EDGE tool, through

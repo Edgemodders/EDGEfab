@@ -352,6 +352,9 @@ async function makeRoom() {
   if (!s.world) throw new Error('Load a save first: the Shadow Box stands above V.');
   if (s.menu) throw new Error("Close the game's menu first, then open the Shadow Box.");
   const p = await (await player()).GetWorldPosition();
+  // The last box's mouse doesn't count for this one: kept, the first change of state while this one opened closed it
+  // (the owner, SB1 on 0.1.4: F10 twice, then View again, showed it for a moment).
+  interactive = false;
   const why = await mount();
   box.centre = { x: p.X, y: p.Y, z: p.Z + 40 };
   box.yaw = 0;
@@ -423,6 +426,7 @@ async function giveBack() {
   dirty.clear();
   room = lamp = camera = home = box.centre = null;
   box.open = false;
+  interactive = false;
   box.title = '';
   forget();
 }

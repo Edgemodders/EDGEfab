@@ -131,14 +131,14 @@ Built 2026-12-18 (the owner: "You can work on that stuff now while I'm away"; do
 |---|---|---|
 | 1 | Right-click a made prop on the Desk, **Use a Game Material...** | Each part listed with what it wears ("its own texture") and its painted color |
 | 2 | Pick a part, **A game surface...**, type `painted metal`, pick a surface | Each surface says its closest color to the part's paint; then the colors list, closest first, then its own color and "Other words or #rrggbb..." |
-| 3 | Pick the closest color | A progress note while it is drawn (minutes the first time for a big Tripo prop), then "… wears … on the Desk", with **Open in 3D** and **View in the Shadow Box**. **Look:** in 3D, does that part wear the game's surface and the rest their own textures? |
+| 3 | Pick the closest color | A progress note while it is drawn (minutes the first time for a big Tripo prop), then "… wears … on the Desk", with **Open in 3D** and **View in Shadow Box**. **Look:** in 3D, does that part wear the game's surface and the rest their own textures? |
 | 4 | Look under the prop on the Desk | A line **Game materials on 1 part**, the part and its surface beside it; a click opens the 3D view |
 | 5 | **Use a Game Material...** again, the same part, **One of the game's materials...**, type `concrete`, pick one | The part takes it; the Desk line names it |
 | 6 | **Use a Game Material...**, the same part, **Back to its own texture** | The line goes; the part wears its own texture again. On a game prop (Open a Game Prop...), **Use a Game Material...** isn't in its menu |
 | 7 | Under the prop, open **N parts, a material each** | One row per part, each saying what it wears and its share of the surface; a palette icon at its end. A click on a row, or the icon, goes straight to step 2's choices for that part. A right-click shows only **Use a Game Material...**, none of the prop's own commands |
 | 9 | **Use a Game Material...** on a part, **A game surface...**, `painted metal`, a surface; in the colors | When the part's paint is far from every color the surface has: **Exactly its paint** first, with its #rrggbb, saying it is made on a copy of the surface. Pick it: the Desk line says the color and "exact" |
 | 10 | **Use a Game Material...** on another part, **A worn material...**: base `painted metal` and a color; wear `rust`, **patches**, its pattern (stains first); **Done** | The Desk line reads "…, with rust … (patches, stains)"; its 3D view shows the rust over the paint |
-| 8 | With a game material on a part, right-click the prop, **View in the Shadow Box** | With no game EDGEfab can see: at once the warning that the game isn't there, nothing packed. With the game running (the owner's, in part C step 4): the first choice is **As it is**, then **With and without its game materials**; Esc picks nothing |
+| 8 | With a game material on a part, right-click the prop, **View in Shadow Box** | With no game EDGEfab can see: at once the warning that the game isn't there, nothing packed. With the game running (the owner's, in part C step 4): the first choice is **As it is**, then **With and without its game materials**; Esc picks nothing |
 | 11 | With REDcode's main build after 0.10.20 (REDcode #57, its PA steps): click a made prop on the Desk, then right-click one of its parts in the 3D view without dragging | The tab is named by the prop, not `view.glb`. A small menu at the cursor: the part's material name (`<prop>_<part>`), then **Use a Game Material...**; the part outlined. Pick it: step 2's choices for that part, no part list first. After it is drawn, the 3D view shows it, and a right-click offers the action again. With an older REDcode: the tab says `view.glb` and a right-click pans as before. On a game prop or a car: no menu |
 
 | Run | Date | Build | Result |
@@ -150,10 +150,10 @@ Built 2026-12-18 (the owner: "You can work on that stuff now while I'm away"; do
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | From step 3's message (or right-click the prop), **View in the Shadow Box** | **Look:** does the part wear the game's surface under the lamp, the rest their own textures? |
+| 1 | From step 3's message (or right-click the prop), **View in Shadow Box** | **Look:** does the part wear the game's surface under the lamp, the rest their own textures? |
 | 2 | **Add to Project** with a REDcode project open, then **Pack and Play**, and spawn the prop | **Look:** the same as in the box? |
 | 3 | Ask the EDGEfab session to match all of the vending machine's parts (GM4) | Claude says what it chose for each part and why, and shows it in the box. **Look:** does it look better in the game than Tripo's textures did? |
-| 4 | **View in the Shadow Box**, **With and without its game materials** (GM2) | Two of it side by side, the panel naming one "game materials" and the other "as made". **Look:** can you tell which parts changed, and is the game material the better one? |
+| 4 | **View in Shadow Box**, **With and without its game materials** (GM2) | Two of it side by side, the panel naming one "game materials" and the other "as made". **Look:** can you tell which parts changed, and is the game material the better one? |
 
 ## Wiki buttons (EDGEfab #13)
 
@@ -212,7 +212,7 @@ FVa4 started 2026-12-15 (the owner: "start FVa4"; plan.md, "FVa in stages"). The
 
 ## SB1: The Shadow Box
 
-Built 2026-12-16 (the owner: "yes, build the Shadow Box next", with a convenient way for all tools to use it and place objects in it). One REDnode package, `shadow-box` (`packages/shadow-box/app`): `box.mjs` the box and what it changes in the game, `service.mjs` what any package, tool or assistant can call, `index.html` the mouse and the panel. A client file for tools on the PC (`packages/shadow-box/client/shadowBox.ts`). The contract: [The Shadow Box](shadow-box.html). EDGEfab is its first user: **View in the Shadow Box** on a mesh in Game Assets, on the Project view's meshes and props (once packed), and on a game prop or a game car on the Desk.
+Built 2026-12-16 (the owner: "yes, build the Shadow Box next", with a convenient way for all tools to use it and place objects in it). One REDnode package, `shadow-box` (`packages/shadow-box/app`): `box.mjs` the box and what it changes in the game, `service.mjs` what any package, tool or assistant can call, `index.html` the mouse and the panel. A client file for tools on the PC (`packages/shadow-box/client/shadowBox.ts`). The contract: [The Shadow Box](shadow-box.html). EDGEfab is its first user: **View in Shadow Box** on a mesh in Game Assets, on the Project view's meshes and props (once packed), and on a game prop or a game car on the Desk.
 
 It takes the place of SB0, a test app with a button per question (built 2026-12-15, never run; in the history at `48f201a`): this test asks the same questions with the real box.
 
@@ -232,7 +232,7 @@ It takes the place of SB0, a test app with a button per question (built 2026-12-
 |---|---|---|
 | 1 | In the game, press F10 and open REDnode's **Mod Manager**. On **Shadow Box**, allow **Archives** and **Solo**. | Both are allowed, and Shadow Box says it is running. |
 | 2 | Still in F10, click another REDnode window, then click empty screen. | Everything works as always: the closed Shadow Box shows nothing and takes no clicks. |
-| 3 | In VS Code's F5 window, open EDGEfab's **Game Assets**, press **Filter...** and type `barrel_drum_a`. Right-click `barrel_drum_a.mesh` and choose **View in the Shadow Box**. Go to the game, press F10 and **Allow** EDGEfab, then wait without clicking until the drum is there. | **Look:** is there a black room with the oil drum lit in it? |
+| 3 | In VS Code's F5 window, open EDGEfab's **Game Assets**, press **Filter...** and type `barrel_drum_a`. Right-click `barrel_drum_a.mesh` and choose **View in Shadow Box**. Go to the game, press F10 and **Allow** EDGEfab, then wait without clicking until the drum is there. | **Look:** is there a black room with the oil drum lit in it? |
 | 4 | Press F10 **once** if the **Shadow Box** panel isn't at the right yet (a second press closes the box). Drag the drum left and right. | **Look:** does it turn smoothly? |
 | 5 | Roll the wheel in as far as it goes. | **Look:** is the close-up sharp? |
 | 6 | Drag with the right button, then the middle button, then with Shift held. Then double-click. | Right looks around it, middle slides the view, Shift moves the lamp, and a double click goes back to the start. |
@@ -253,17 +253,18 @@ It takes the place of SB0, a test app with a button per question (built 2026-12-
 | 3 | 2026-12-17 | Shadow Box 0.1.2 (deployed), EDGEfab main through F5, REDnode 0.101.0 | **13 of 14 passed** (the owner, with Claude adding the drum and a person in step 12): the mouse, the close-up, the lamp's dark and its steady brightness, everything given back on Esc and on a save load, the car the same at noon and midnight, the drum and a person beside it while time stood still. **Step 9 failed:** the world outside could still be heard. Stopping time doesn't stop the game's sound. **Changed in 0.1.3:** while the box is open the game's effects, dialogue and both radio volumes are set to 0 (the Settings menu's own values, recorded first so a crash gives them back), music stays; step 15 checks they come back. Steps 9, 10 and 15 again on 0.1.3. So REDnode #71 isn't needed: the room is dark and steady without it |
 
 | 4 | 2026-12-21 | Shadow Box 0.1.3 (deployed), EDGEfab main through F5, REDnode 0.101.5, the game folder just repaired | Step 3 with V **indoors** (a market under a roof): no drum, a pale wall lit in a corner, and the box closing by itself after a second F10. Read in the game by Claude: the drum was spawned with its mesh, but 40 m above V the box sat among the building's upper floors, so the camera saw the building's plaster and concrete, not the box's black room, and the lamp lit a wall. The box closes when the overlay leaves interactive mode, and the F10 after **Allow** did that. With V **outdoors** the drum shows. **Step 4 then:** the mouse fired V's gun (sparks behind the drum; no sound, the box mutes it), since after Allow REDnode gives the mouse back to the game until F10 is pressed once. **Changed in 0.1.4:** while the box is open V carries the game's own `GameplayRestriction.NoCombat` and `NoMovement`, noted first so a crash or a load takes them off too (part A 57 checks). Open, the owner's idea to come: what to do when something is over V |
+| 5 | 2026-12-21 | Shadow Box 0.1.4 (deployed), EDGEfab `8da2683` through F5, REDnode 0.101.5 | The owner: no shots now. Still: (1) the box shows with the overlay hidden, so no control of the drum until F10; (2) F10 twice (out), then View again: it showed and went, and a third View worked; (3) Esc closed it and opened the game's pause menu; (4) rename the menu item to **View in Shadow Box**. **(2), the cause:** the box remembered that the last box had the mouse, and the first change of the game's state while the new one was still being built closed it. **Changed in 0.1.5:** forgotten at each open and close (part A 58 checks; the new one fails on 0.1.4). **(4)** renamed everywhere. **(1) and (3)** wait on REDnode #73 (asked again with the shape the box needs, the owner asking REDnode to build it now): without F10 the keys are the game's, so Esc opens its menu; with the mouse taken at once, Esc goes to the page by REDnode's Keyboard Lock |
 
 **What it decides:** whether REDnode's environment call ([REDnode #71](https://github.com/Edgemodders/REDnode/issues/71)) is needed (steps 7, 8 and 11), and whether the box can stop time for every object (steps 12 and 13).
 
-**Part C, in VS Code with the game closed (by script, or the owner):** where **View in the Shadow Box** is offered and what it says when it can't. No game, no key, no Look step. Needs REDcode and REDbridge; a scratch `EDGEFAB_DATA` and a scratch REDcode project with one game mesh under `source\archive`. If a game is running, skip it: a press would open the box in it.
+**Part C, in VS Code with the game closed (by script, or the owner):** where **View in Shadow Box** is offered and what it says when it can't. No game, no key, no Look step. Needs REDcode and REDbridge; a scratch `EDGEFAB_DATA` and a scratch REDcode project with one game mesh under `source\archive`. If a game is running, skip it: a press would open the box in it.
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | **Game Assets**, filter `barrel_drum_a`, right-click the mesh | **View in the Shadow Box** in the menu, beside View in REDcode. Press it: a warning, "EDGEfab: Start the game with REDnode and load a save to use the Shadow Box." with no other button |
+| 1 | **Game Assets**, filter `barrel_drum_a`, right-click the mesh | **View in Shadow Box** in the menu, beside View in REDcode. Press it: a warning, "EDGEfab: Start the game with REDnode and load a save to use the Shadow Box." with no other button |
 | 2 | Right-click the mesh under **Meshes** in the Project view; press it there too | The same, and no **Pack and Play** button (that is for a file the game hasn't got) |
 | 3 | **Add to Desk** on the drum, then right-click it on the Desk | The same |
-| 4 | On the Desk, **Import a Model...** with any GLB, then right-click it; press **View in the Shadow Box** | Offered (SB2 packs a made prop as a preview). Pressed: the same warning at once, and nothing packed (no progress notification, no `%LOCALAPPDATA%\EDGEfab\preview` folder made) |
+| 4 | On the Desk, **Import a Model...** with any GLB, then right-click it; press **View in Shadow Box** | Offered (SB2 packs a made prop as a preview). Pressed: the same warning at once, and nothing packed (no progress notification, no `%LOCALAPPDATA%\EDGEfab\preview` folder made) |
 | 5 | **Open a Game Car...**, a Type-66, then right-click it; press it | Offered; the same warning |
 
 | Run | Date | Part | Build | Result |
@@ -272,7 +273,7 @@ It takes the place of SB0, a test app with a button per question (built 2026-12-
 
 ## SB2: A Desk prop in the Shadow Box
 
-Built 2026-12-16. **View in the Shadow Box** on a prop made in EDGEfab, and on a weathered look of any prop, with no project needed: core `boxPreview.ts` builds its game files as Add to Project does, into a preview project of EDGEfab's own (`%LOCALAPPDATA%\EDGEfab\preview`, the last six kept), packs them as one archive, `edgefab_preview.archive`, and hands it to the box, which swaps it into the running game. The second time only a changed material is made again. With looks, VS Code asks which. MCP `fab_shadowbox`: `show` (a Desk prop, its look, or anything the game has; `beside` to compare), `view`, `state`, `close`. A car look of the modder's own isn't in it yet: its look file reaches the car through ArchiveXL, and whether that can be swapped in live isn't known.
+Built 2026-12-16. **View in Shadow Box** on a prop made in EDGEfab, and on a weathered look of any prop, with no project needed: core `boxPreview.ts` builds its game files as Add to Project does, into a preview project of EDGEfab's own (`%LOCALAPPDATA%\EDGEfab\preview`, the last six kept), packs them as one archive, `edgefab_preview.archive`, and hands it to the box, which swaps it into the running game. The second time only a changed material is made again. With looks, VS Code asks which. MCP `fab_shadowbox`: `show` (a Desk prop, its look, or anything the game has; `beside` to compare), `view`, `state`, `close`. A car look of the modder's own isn't in it yet: its look file reaches the car through ArchiveXL, and whether that can be swapped in live isn't known.
 
 **Part A, offline (Claude):** in `extensions/edgefab`, after `npm run build` and `npm run mcp:build`: `node scripts/shadowbox-check.mjs --edgemat <a bundle of EDGEmat's core>`. A crate made by the script is packed, packed again, renamed and weathered, and each archive is read back through REDbridge; then `fab_shadowbox` against a stand-in for REDnode's editor channel.
 
@@ -286,9 +287,9 @@ Built 2026-12-16. **View in the Shadow Box** on a prop made in EDGEfab, and on a
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | On EDGEfab's Desk, right-click **crate** (the one with the handles) and choose **View in the Shadow Box**. | **Look:** is it your crate, with its wood, frame and handles? |
+| 1 | On EDGEfab's Desk, right-click **crate** (the one with the handles) and choose **View in Shadow Box**. | **Look:** is it your crate, with its wood, frame and handles? |
 | 2 | Now the same with **Neon vending Box2**. The first time takes a few minutes; VS Code shows how far it is. | **Look:** is it the vending machine, with its textures? |
-| 3 | Zoom in on it and leave the box open. In VS Code, **Weather a Part...** on its body: **Rusty edges**, **Painted metal**. Then **View in the Shadow Box** again and pick that look. | **Look:** is it the same view as before, now with rust on it? |
+| 3 | Zoom in on it and leave the box open. In VS Code, **Weather a Part...** on its body: **Rusty edges**, **Painted metal**. Then **View in Shadow Box** again and pick that look. | **Look:** is it the same view as before, now with rust on it? |
 
 
 ## FVa4: The unlock script

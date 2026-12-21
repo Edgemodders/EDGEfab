@@ -1176,10 +1176,10 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
     const pick = await vscode.window.showInformationMessage(
       `EDGEfab: ${what}${others} Add to Project, Add to Library and the Shadow Box carry it into the game.`,
       ...(shown ? ["Open in 3D"] : []),
-      "View in the Shadow Box",
+      "View in Shadow Box",
     );
     if (pick === "Open in 3D" && shown) await openIn3D(shown.view);
-    if (pick === "View in the Shadow Box") await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry });
+    if (pick === "View in Shadow Box") await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry });
   } catch (e) {
     view.refresh();
     log(`Use a Game Material failed: ${message(e)}`);
