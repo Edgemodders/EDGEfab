@@ -30,6 +30,8 @@ import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks
 import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
 import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
+import { closeCharactersUnder } from "./character/characterTab";
+import { registerCharacter } from "./character/register";
 
 declare const __VERSION__: string;
 
@@ -1378,7 +1380,8 @@ const showEntry = (entry: DeskEntry): Promise<void> => {
  * Answers whether any were closed.
  */
 async function releaseFolder(folder: string): Promise<boolean> {
-  const pictures = closePicturesUnder(folder);
+  const characters = closeCharactersUnder(folder);
+  const pictures = closePicturesUnder(folder) || characters;
   // REDcode's openModel tabs are panels with no file to find them by: REDcode closes them.
   const api = redcode();
   const models = typeof api?.closeModel === "function" ? await Promise.resolve(api.closeModel(folder)).catch(() => 0) : 0;
@@ -2034,6 +2037,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   deskView = view;
+  registerCharacter(context, { refreshDesk: () => view.refresh(), log, folderOf: (item) => entryOf(item)?.folder });
   libraryView = new LibraryView();
   libraryView.refresh();
 

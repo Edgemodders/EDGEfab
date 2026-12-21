@@ -8,8 +8,8 @@ import * as path from "node:path";
 import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
-  partMaterialsView, plainChoice, readPartMaterials,
-  type EditRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
+  partMaterialsView, plainChoice, readPartMaterials, describeCharacter, isCharacterFolder, readCharacter,
+  type CharacterItem, type EditRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 
 const GroupWords: Record<string, string> = { body: "Body", glass: "Glass", wheels: "Wheels", lights: "Lights", interior: "Interior", extras: "Stickers and extras" };
@@ -41,6 +41,8 @@ export interface DeskEntry {
   gameMaterials?: Record<string, PartChoice>;
   /** A game car (FVa), a <name>.vehicle.asset item: its looks and parts. */
   vehicle?: VehicleRecord;
+  /** A character (CD), a <name>.character.asset item: its design. */
+  character?: CharacterItem;
 }
 
 /** Reads the asset folders on the Desk, newest first. */
@@ -48,6 +50,15 @@ export function listDesk(base = deskDir()): DeskEntry[] {
   if (!fs.existsSync(base)) return [];
   const entries: (DeskEntry & { at: number })[] = [];
   for (const dir of fs.readdirSync(base)) {
+    if (isCharacterFolder(dir)) {
+      try {
+        const character = readCharacter(path.join(base, dir));
+        entries.push({ folder: character.folder, name: character.name, title: character.title, license: character.asset.license, character, at: fs.statSync(character.folder).mtimeMs });
+      } catch {
+        // half written
+      }
+      continue;
+    }
     if (dir.endsWith(".vehicle.asset")) {
       const folder = path.join(base, dir);
       try {
@@ -123,6 +134,7 @@ function searchTexts(e: DeskEntry): string[] {
     e.license?.source,
     ...(e.vehicle ? ["car", e.vehicle.title, ...e.vehicle.looks.map((l) => l.name)] : []),
     gameProp ? "game prop" : undefined,
+    ...(e.character ? ["character", e.character.record.gender] : []),
   ].filter((t): t is string => typeof t === "string" && !!t);
 }
 
@@ -159,6 +171,14 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
     const { entry } = item;
     const lines: Item[] = [];
     if (entry.vehicle) return [...this.vehicleLines(entry, entry.vehicle), ...this.licenseLine(entry)];
+    if (entry.character) {
+      const d = describeCharacter(entry.character);
+      return [
+        { kind: "line", label: d.doll.body, detail: d.gender === "female" ? "female" : "male", icon: "person", tooltip: `${d.doll.plays}\n${d.doll.anims}\n\nThe Character tab switches female or male and shows the doll.` },
+        { kind: "line", label: "The plain doll so far", detail: "face, body and wardrobe come next", icon: "info", tooltip: d.stage },
+        ...this.licenseLine(entry),
+      ];
+    }
     const p = entry.prepared;
     // A model says the picture it was made from (its record), not the newest one drawn since.
     const madeFrom = (entry.from as { tripo?: { picture?: { take: number; words: string } } } | undefined)?.tripo?.picture;
@@ -327,6 +347,15 @@ Add to Library again updates it there, one version up.` });
       t.contextValue = "vehicle";
       t.resourceUri = vscode.Uri.file(entry.folder);
       if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
+      return t;
+    }
+    if (entry.character) {
+      // "character": its own commands (package.json's menus), none of a prop's.
+      t.iconPath = new vscode.ThemeIcon("person");
+      t.tooltip = new vscode.MarkdownString(`**${entry.title}**\n\nA character, ${entry.character.record.gender}\n\n${entry.folder}`);
+      t.contextValue = "character";
+      t.resourceUri = vscode.Uri.file(entry.folder);
+      t.command = { command: "edgefab.openCharacter", title: "Open Character", arguments: [item] };
       return t;
     }
     t.iconPath = new vscode.ThemeIcon(!entry.prepared && entry.picture ? "file-media" : entry.license?.source === "tripo" ? "sparkle" : "package");

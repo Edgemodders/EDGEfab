@@ -39,6 +39,8 @@
   "activationEvents": [
     "onView:edgefab.desk",
     "onWebviewPanel:edgefab.pictures",
+    "onWebviewPanel:edgefab.character",
+    "onCommand:edgefab.newCharacter",
     "onCommand:edgefab.importGlb",
     "onCommand:edgefab.generate",
     "onCommand:edgefab.setTripoKey",
@@ -405,6 +407,18 @@
         "icon": "$(dashboard)"
       },
       {
+        "command": "edgefab.newCharacter",
+        "title": "New Character...",
+        "category": "EDGEfab",
+        "icon": "$(person-add)"
+      },
+      {
+        "command": "edgefab.openCharacter",
+        "title": "Open Character",
+        "category": "EDGEfab",
+        "icon": "$(person)"
+      },
+      {
         "command": "edgefab.switchLook",
         "title": "Switch Look...",
         "category": "EDGEfab",
@@ -570,6 +584,11 @@
           "group": "1_open@2"
         },
         {
+          "command": "edgefab.newCharacter",
+          "when": "view == edgefab.desk",
+          "group": "1_open@3"
+        },
+        {
           "command": "edgefab.refresh",
           "when": "view == edgefab.desk",
           "group": "navigation@3"
@@ -686,6 +705,16 @@
         }
       ],
       "view/item/context": [
+        {
+          "command": "edgefab.openCharacter",
+          "when": "view == edgefab.desk && viewItem == character",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.openCharacter",
+          "when": "view == edgefab.desk && viewItem == character",
+          "group": "1@0"
+        },
         {
           "command": "edgefab.view",
           "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle)/",
@@ -843,7 +872,7 @@
         },
         {
           "command": "edgefab.reveal",
-          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle|character)/",
           "group": "1@2"
         },
         {
@@ -863,7 +892,7 @@
         },
         {
           "command": "edgefab.delete",
-          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle|character)/",
           "group": "2@1"
         },
         {
@@ -1003,6 +1032,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "edgefab.openCharacter",
+          "when": "false"
+        },
         {
           "command": "edgefab.refresh",
           "when": "false"

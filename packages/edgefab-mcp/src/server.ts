@@ -34,6 +34,7 @@ import {
 import { addToShadowBox, callShadowBox, closeShadowBox, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
+import { registerCharacterTools } from "./character";
 
 declare const __VERSION__: string;
 
@@ -1361,6 +1362,8 @@ server.registerTool(
     }
   },
 );
+
+registerCharacterTools(server, { version: __VERSION__, text, failure, annotations: { reads: Reads, onThisPc: OnThisPc } });
 
 // The bridge goes with the server: when the assistant closes the channel, or the process ends.
 const stopBridge = () => {
