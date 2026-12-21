@@ -19,7 +19,7 @@ EDGEfab is the EDGE fabricator for Cyberpunk 2077, a VS Code extension with an M
 
 ## Roadmap status
 
-As of 2026-12-13. The first build (F1) is released (0.1.0 on 2026-11-18, 0.2.0 on 2026-11-22, 0.2.1 on 2026-11-25); the other phases are proposals ([build plan](plan.html)). EDGEfab covers **props, clothing and wearables, buildings, vehicles, bodies and NPC looks** (the owner, 2026-11-22, 2026-11-26, 2026-12-07 and 2026-12-10); animation editing is REDcode's (2026-11-24). The order, agreed with the owner 2026-11-26, 29, 2026-12-07, 2026-12-10 and 2026-12-13: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9 (**weapons, FG, added 2026-12-13**). 1.0 is props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN); FG comes after it.
+As of 2026-12-13. The first build (F1) is released (0.1.0 on 2026-11-18, 0.2.0 on 2026-11-22, 0.2.1 on 2026-11-25); the other phases are proposals ([build plan](plan.html)). EDGEfab covers **props, clothing and wearables, buildings, vehicles, bodies and NPC looks** (the owner, 2026-11-22, 2026-11-26, 2026-12-07 and 2026-12-10); animation editing is REDcode's (2026-11-24). The order, agreed with the owner 2026-11-26, 29, 2026-12-07, 2026-12-10 and 2026-12-13: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9 (**weapons, FG, added 2026-12-13**). **Since 2026-12-21:** the Character Designer (CDa to CDd) takes FW's place, built by its own session beside the rest: F0, F1, F3, FM, FVa, CD, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9 ([plan](plan.html#the-character-designer-in-the-order-2026-12-21)). 1.0 is props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN); FG comes after it.
 
 | Phase | Status |
 |---|---|

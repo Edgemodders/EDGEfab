@@ -816,6 +816,27 @@ As agreed for animation on 2026-11-24 (animation editing is REDcode's), and for 
 
 **Agreed by the owner, 2026-12-13** (Claude's proposal, taken as it was): **FG right after FVb**, whole (FGa not moved up after FVa). **Order: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9.** **FG is not in 1.0**: 1.0 stays props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN). FGb needs F7a's skeleton tab and FGc needs REDcode's paired clips (#52), both later; FG reuses FVa's and FVb's way of opening a whole asset from its `.app`.
 
+## The Character Designer in the order (2026-12-21)
+
+The owner asked for a character designer on 2026-12-21; the Character Designer session wrote [its design](character-designer.html) (draft 1) the same day. The owner asked this session to slot it into the order, and to run it beside the other work without getting in its way.
+
+**Taken as the draft proposes:** in scope for designing NPCs (V's own look stays the game's creator); one Character tab; **FW's doll and slots (FWa, FWb) become CDa to CDc, and FN's output for a designed character becomes CDd**. FWc (accessories) and FWd (into the game for V) stay, after CDd. FN keeps its other way in (a game NPC opened and changed) in its own place.
+
+**Order: F0, F1, F3, FM, FVa, CD (CDa, CDb, CDc, CDd, then FWc, FWd), FS, F4a, F4b, F2, FN (the rest), FB, F7a, FVb, FG, FA, F8, F9.** CDe (EDGEfab's own clothes in the wardrobe) comes after F4b. 1.0 stays props, clothing, NPC looks and vehicle appearances; CDd is an NPC look, so it joins 1.0 (F1, F3, FM, FVa, CDa to CDd, F4a, F4b, F2, FN).
+
+**Two tracks at once.** The Character Designer session builds CD; this session finishes what waits on tests (FM, GM, FVa, the Shadow Box, F3) and then FS, once the owner says go. They keep out of each other's way like this:
+
+| Rule | Why |
+|---|---|
+| CD works in its own worktree (`.claude/worktrees/character`, branch `character`), rebased on `main` often | Neither session's `git commit -a`, build or `dist` picks up the other's half-done work |
+| CD merges into `main` only when a stage's test has passed | The release gate counts every test since the last release, so an untested stage on `main` would hold up every release |
+| CD's code lives in its own files: `src/character/`, `src/core/character/`, `media/character/`, `scripts/character-*.mjs`, its MCP tools (`fab_character_*`) in a file of their own | Merges stay small |
+| In shared files, only small added hunks: one register call in `extension.ts` and in the MCP server, new entries in `package.json`, `core/index.ts` exports, Desk listing of `.character.asset`, its own lines in the changelog, its own sections in testing.md and CLAUDE.md, its own rows on the dashboard and the Current Tests page (pull or read first, every time) | The same |
+| Tests use scratch data (`EDGEFAB_DATA`, `EDGE_LIBRARY_CONFIG`); a branch build never runs Connect an Assistant | It would put the branch's MCP server in `%LOCALAPPDATA%\EDGEfab\mcp`, where the owner's assistant runs it |
+| Releases stay with this session and the owner | One release path |
+
+**Still the owner's:** the draft's decision 4 (where the 3D lives: A, REDcode's character stage, with C as the first stage's stopgap, proposed) and 5 (EDGEfab bakes the NPC's face, proposed). CDa starts on what doesn't hang on them.
+
 ## Phases
 
 Each phase ends with a test the owner runs, recorded in [Tests](testing.html). After it come the release gate and, from the first preview on, a release. The order goes from small assets to large ones. **Simple textured props come first**, because they are useful alone and every later asset reuses their path into the game. **Characters and NPCs are the big effort**, split into viewing them whole, then editing them.
