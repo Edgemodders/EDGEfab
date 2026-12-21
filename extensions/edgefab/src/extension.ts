@@ -1312,11 +1312,34 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
       await api.openModel(glb, { title: prop.title, partActions: [{ id: GameMaterialAction, label: "Use a Game Material..." }] });
       return;
     }
+    if (await revealOpenTab(glb)) return;
     await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(glb), "redcode.mesh");
   } catch (e) {
     log(`Open in 3D: ${message(e)}`);
     void vscode.window.showErrorMessage(`EDGEfab: REDcode's 3D view didn't open: ${message(e)}`);
   }
+}
+
+/**
+ * Brings forward a tab already showing `target` (a file on disk, or a game path in REDcode's own scheme), in the pane it
+ * is in. Opened again without its pane, VS Code puts a custom editor in the pane in use and closes the other (the
+ * owner, 2026-12-21: a drum's 3D tab restored with the window moved panes on a click). Answers whether there was one.
+ */
+async function revealOpenTab(target: string): Promise<boolean> {
+  const norm = (s: string) => s.replace(/\//g, "\\").replace(/^\\+/, "").toLowerCase();
+  const want = norm(target);
+  for (const group of vscode.window.tabGroups.all) {
+    for (const tab of group.tabs) {
+      const input = tab.input;
+      if (!(input instanceof vscode.TabInputCustom)) continue;
+      const uri = input.uri;
+      const same = uri.scheme === "file" ? norm(uri.fsPath) === want : uri.scheme === "redcode-game" && norm(uri.path) === want;
+      if (!same) continue;
+      await vscode.commands.executeCommand("vscode.openWith", uri, input.viewType, { viewColumn: group.viewColumn, preview: false });
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -1332,7 +1355,9 @@ async function openGameMeshInRedcode(from: MeshTarget, view?: string): Promise<v
     if (!(await redcodeBridge())) return "REDcode's REDbridge isn't running";
     const api = redcode();
     if (typeof api?.openFile !== "function") return "this REDcode can't open a mesh for another tool: update it";
-    await api.openFile(from.file && fs.existsSync(from.file) ? from.file : from.mesh!);
+    const target = from.file && fs.existsSync(from.file) ? from.file : from.mesh!;
+    if (await revealOpenTab(target)) return undefined;
+    await api.openFile(target);
     return undefined;
   })().catch(message);
   if (!why) return;
@@ -2167,6 +2192,8 @@ export function activate(context: vscode.ExtensionContext): void {
       void vscode.window.setStatusBarMessage(`EDGEfab: copied ${mesh}`, 4000);
     }),
     gameAssets.register(),
+    vscode.commands.registerCommand("edgefab.gameAssets.search", () => gameAssets.askSearch()),
+    vscode.commands.registerCommand("edgefab.gameAssets.clearSearch", () => gameAssets.setSearch()),
     vscode.commands.registerCommand("edgefab.gameAssets.filter", () => gameAssets.askFilter()),
     vscode.commands.registerCommand("edgefab.gameAssets.clearFilter", () => gameAssets.setFilter()),
     vscode.commands.registerCommand("edgefab.gameAssets.refresh", () => gameAssets.refresh()),

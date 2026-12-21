@@ -448,6 +448,18 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.gameAssets.search",
+        "title": "Search...",
+        "category": "EDGEfab",
+        "icon": "$(search)"
+      },
+      {
+        "command": "edgefab.gameAssets.clearSearch",
+        "title": "Clear the Search",
+        "category": "EDGEfab",
+        "icon": "$(search-stop)"
+      },
+      {
         "command": "edgefab.gameAssets.filter",
         "title": "Filter...",
         "category": "EDGEfab",
@@ -595,19 +607,29 @@
           "group": "navigation@9"
         },
         {
-          "command": "edgefab.gameAssets.filter",
+          "command": "edgefab.gameAssets.search",
           "when": "view == edgefab.gameAssets",
           "group": "navigation@1"
         },
         {
+          "command": "edgefab.gameAssets.clearSearch",
+          "when": "view == edgefab.gameAssets && edgefab.gameAssetsSearched",
+          "group": "navigation@2"
+        },
+        {
+          "command": "edgefab.gameAssets.filter",
+          "when": "view == edgefab.gameAssets",
+          "group": "navigation@3"
+        },
+        {
           "command": "edgefab.gameAssets.clearFilter",
           "when": "view == edgefab.gameAssets && edgefab.gameAssetsFiltered",
-          "group": "navigation@2"
+          "group": "navigation@4"
         },
         {
           "command": "edgefab.gameAssets.refresh",
           "when": "view == edgefab.gameAssets",
-          "group": "navigation@3"
+          "group": "navigation@5"
         },
         {
           "command": "edgefab.wiki.gameAssets",
@@ -1101,6 +1123,14 @@
         },
         {
           "command": "edgefab.shadowBox",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.gameAssets.search",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.gameAssets.clearSearch",
           "when": "false"
         },
         {

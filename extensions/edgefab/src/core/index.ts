@@ -34,7 +34,7 @@ export {
 } from "./glow";
 export { layerPartFrom } from "./layers";
 export { projectCarLooks, projectMeshes, projectProps, propRecords, ProjectPropsWhere, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./projectProps";
-export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, type MeshNode } from "./gameAssets";
+export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, searchWords, SearchMinLetters, type MeshNode } from "./gameAssets";
 export { compileFilter } from "./treeFilter";
 export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
 export {

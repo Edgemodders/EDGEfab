@@ -112,6 +112,29 @@ export class MeshTree {
   }
 }
 
+/** Letters a Game Assets search needs: shorter ones match too much of the game (REDcode's SearchMin). */
+export const SearchMinLetters = 3;
+
+/**
+ * A Game Assets search's words, as REDcode's (its assetHits.ts `searchWords`): loose words that must all be in a path,
+ * in any order, any case, a part of a name too ("osp" finds osprey). Undefined for nothing typed; `tooShort` under
+ * SearchMinLetters letters.
+ */
+export function searchWords(query: string): { query: string; words: string[]; tooShort: boolean; test(path: string): boolean } | undefined {
+  const norm = (s: string) => s.toLowerCase().replace(/\//g, "\\");
+  const words = query.trim().split(/\s+/).filter(Boolean).map(norm);
+  if (!words.length) return undefined;
+  return {
+    query: query.trim(),
+    words,
+    tooShort: words.join("").length < SearchMinLetters,
+    test: (p) => {
+      const n = norm(p);
+      return words.every((w) => n.includes(w));
+    },
+  };
+}
+
 /** The meshes a filter keeps (REDcode's Game Assets filter: words that must all be in the path, or * and ?). */
 export function filterMeshes(meshes: readonly string[], pattern: string): { filter: TreeFilter; meshes: string[] } | undefined {
   const filter = compileFilter(pattern);
