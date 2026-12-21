@@ -197,7 +197,16 @@ The Character Designer's fourth stage, first part, built 2026-12-21 on the branc
 | 5 | Right-click the character, **Add to Library**, pick a folder | "<name> is in the Library: <folder>/<name>.character.asset"; the Library view shows it there |
 | 6 | **Add to Library** again | No folder asked; "updated to version 2" |
 
-**Part C, in the game (the owner).** Waits for the game folder's repair. Pack the project with the NPC, deploy it, and spawn `Character.<mod>_<name>` beside V (REDnode). **Look:** does the character stand beside V with its skin, hair, makeup and clothes as designed, and V's base face? Its steps are written when the hold lifts.
+**Part C, in the game (the owner, with Claude driving REDnode).** Waits for the game folder's repair; written ahead, to go on the Current Tests page when the hold lifts. **Before:** the game repaired, with ArchiveXL, TweakXL, RED4ext and REDnode; a test project holding one designed character added as an NPC (a woman with eyes, nose and jaw changed from 01, a hairstyle, makeup, pants and shoes), packed into the project's `tests` folder and deployed through EDGEdeck; a save loaded, V outdoors.
+
+| # | Do | Should see |
+|---|---|---|
+| 1 | Claude spawns `Character.<mod>_<name>` two metres in front of V (REDnode `world_spawn` with the record) | The character stands there, idle, not hostile. **Look:** skin, hair, makeup and clothes as designed in the Character tab? |
+| 2 | Walk up close and look at the face (photo mode, or REDnode's camera) | **Look:** is it the face designed (eyes, nose, jaw as chosen, not V's base face), with the eyes inside their lids? |
+| 3 | Watch the face for half a minute | It blinks and moves as an NPC's face does. **Look:** no eyes clipping through the lids, no part of the face torn or stretched? |
+| 4 | Look at its name (scan it) | The character's name from the Desk |
+| 5 | Claude shows the record in the Shadow Box (REDnode `shadow_box__show` with `record`); then closes it | The character in the black room, drawn by the game; the game as it was after |
+| 6 | Claude removes the spawn; the test archive is removed from the game | The character gone; nothing of the test left in the game folder |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
