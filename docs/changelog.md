@@ -46,6 +46,7 @@ With the rename, write the section's **Nexus summary** under its heading: an HTM
 
 **Fixed**
 
+- **A development build leaves your assistant's EDGEfab alone.** EDGEfab run from its source (for testing) no longer replaces the MCP server your assistant uses each time it starts; **Connect an Assistant (MCP)...** still puts that build's server in place when you mean it to. The installed extension keeps your assistant's server up to date as before.
 - **A folder left open stays open after a filter.** A Library or Game Assets folder, a prop on the Desk or a Project group you had open came back folded once a filter or search had hidden it and was cleared; now it comes back as you left it, open or closed.
 - **REDbridge on Linux:** when `EDGEFAB_REDBRIDGE` names REDbridge's folder, EDGEfab looks for `REDbridge` there on Linux, as REDbridge's Linux build names it, and `REDbridge.exe` on Windows (EDGEfab #14).
 - **A model without normals comes out smooth, and a dense one is no longer refused.** For a GLB that carries no normals, EDGEfab made flat ones: every triangle its own three corners, so curved surfaces looked faceted and a part over about 16,000 triangles was refused as too detailed, since its corners couldn't be joined or simplified. Now it makes them as Blender's Auto Smooth does: smooth, with edges sharper than 30° kept sharp (a box stays a box), and a dense part is simplified to fit like any other.

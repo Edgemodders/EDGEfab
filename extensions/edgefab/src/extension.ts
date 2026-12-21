@@ -2043,7 +2043,10 @@ export function activate(context: vscode.ExtensionContext): void {
     return b ? callOf(b) : undefined;
   }, log);
 
-  installServer(context.extensionPath, log);
+  // A development build (F5, a branch's worktree) leaves the installed server alone, so the owner's assistant keeps
+  // the one it was given; Connect an Assistant still copies it on purpose (the Character Designer session's finding).
+  if (context.extensionMode !== vscode.ExtensionMode.Development) installServer(context.extensionPath, log);
+  else log("MCP: a development build leaves the installed server as it is; Connect an Assistant (MCP)... puts this build's in place");
   context.subscriptions.push(
     output,
     // Each tree carries its Search and Filter's mark in its header (viewQuery.ts).
