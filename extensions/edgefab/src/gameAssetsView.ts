@@ -92,7 +92,8 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
     try {
       const r = pattern?.trim() ? filterMeshes(await this.meshes(), pattern) : undefined;
       this.filtered = r && { pattern: r.filter.pattern, tree: new MeshTree(r.meshes) };
-      if (this.tree) this.tree.message = r ? `Filter: ${r.filter.pattern} (${r.meshes.length.toLocaleString("en-US")} mesh${r.meshes.length === 1 ? "" : "es"})` : undefined;
+      // The mark in the header beside the title, as every view's (viewQuery.ts).
+      if (this.tree) this.tree.description = r ? `Filter: ${r.filter.pattern} (${r.meshes.length.toLocaleString("en-US")} mesh${r.meshes.length === 1 ? "" : "es"})` : undefined;
     } catch (e) {
       this.log(`Game Assets: ${e instanceof Error ? e.message : String(e)}`);
     }

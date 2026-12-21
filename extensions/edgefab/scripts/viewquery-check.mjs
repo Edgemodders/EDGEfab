@@ -25,7 +25,7 @@ const check = (what, ok, detail = "") => {
 };
 let changes = 0;
 const q = new ViewQuery("desk", "Desk", () => changes++);
-const tree = { message: undefined };
+const tree = { description: undefined };
 q.attach(tree);
 
 // ---- Filter -----------------------------------------------------------------------------------------------------------
@@ -54,23 +54,23 @@ check("only an empty search clears it", !q.search);
 q.setSearch("rusty");
 q.setFilter("barrel");
 q.mark(2, 9);
-check("both marks in the header at once, with the counts", tree.message === 'Search: "rusty" · Filter: barrel (2 of 9)', tree.message);
+check("both marks in the header at once, with the counts", tree.description === 'Search: "rusty" · Filter: barrel (2 of 9)', tree.description);
 q.setSearch();
 q.mark(3, 9);
-check("clearing the search keeps the filter", !!q.filter && tree.message === "Filter: barrel (3 of 9)", tree.message);
+check("clearing the search keeps the filter", !!q.filter && tree.description === "Filter: barrel (3 of 9)", tree.description);
 q.setSearch("rusty");
 q.setFilter();
 q.mark(4, 9);
-check("clearing the filter keeps the search", !!q.search && tree.message === 'Search: "rusty" (4 of 9)', tree.message);
+check("clearing the filter keeps the search", !!q.search && tree.description === 'Search: "rusty" (4 of 9)', tree.description);
 check("an empty list says the search emptied it", /search "rusty" found nothing/.test(q.emptyNote(0)));
 q.setFilter("zzz");
 check("or the filter, when the search found some", /Nothing passes the filter "zzz"/.test(q.emptyNote(5)));
 q.mark(0, 0);
-check("nothing listed at all: no mark, so the view's welcome shows", tree.message === undefined);
+check("nothing listed at all: the mark stays, without counts (it's the description, which leaves the welcome alone)", tree.description === 'Search: "rusty" · Filter: zzz', tree.description);
 q.setFilter();
 q.setSearch();
 q.mark(9, 9);
-check("neither on: no mark", tree.message === undefined);
+check("neither on: no mark", tree.description === undefined);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : "all passed");

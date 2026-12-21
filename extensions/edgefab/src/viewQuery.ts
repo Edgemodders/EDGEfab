@@ -87,20 +87,17 @@ export class ViewQuery {
 
   /**
    * The header's mark, `shown` of `total` rows: both states at once. Call after each change of what is listed.
-   * Cleared when neither is on.
+   * Cleared when neither is on. It is the view's description, beside its title in the header: unlike a message, it
+   * doesn't hide the view's welcome buttons when nothing is listed, so the mark stays while the state does (review
+   * round 4: an empty Desk with a filter on showed no mark).
    */
   mark(shown?: number, total?: number): void {
     if (!this.tree) return;
-    // Nothing listed at all: no mark, so the view's own welcome (its buttons) shows; VS Code hides it under a message.
-    if (total === 0) {
-      this.tree.message = undefined;
-      return;
-    }
     const parts = [
       ...(this.search ? [`Search: "${this.search.text}"`] : []),
       ...(this.filter ? [`Filter: ${this.filter.pattern}`] : []),
     ];
-    this.tree.message = parts.length ? `${parts.join(" · ")}${shown !== undefined ? ` (${shown}${total !== undefined && total !== shown ? ` of ${total}` : ""})` : ""}` : undefined;
+    this.tree.description = parts.length ? `${parts.join(" · ")}${shown !== undefined && total ? ` (${shown}${total !== shown ? ` of ${total}` : ""})` : ""}` : undefined;
   }
 
   /** What an empty list says: which of the two emptied it (`hits`: the rows before the filter). */

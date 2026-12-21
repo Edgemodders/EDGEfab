@@ -17,6 +17,9 @@ export type LibraryNode =
 
 /** Under a search or filter, a folder with this many rows or fewer showing opens by itself. */
 const OpenUpTo = 40;
+/** How deep a search or filter looks: the Library's own walk (core/library.ts) goes 16 levels. */
+const MaxDepth = 16;
+const depthOf = (rel: string) => rel.split("/").filter(Boolean).length;
 
 const metres = (n: number) => (n >= 1 ? `${n.toFixed(2)} m` : `${Math.round(n * 100)} cm`);
 
@@ -96,25 +99,29 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
   private assetShows = (a: LibraryAsset) => (!this.query.search || this.query.score(this.searchTexts(a)) > 0) && this.assetPasses(a);
   private fileShows = (rel: string, name: string) => (!this.query.search || this.query.score([name]) > 0) && this.filePasses(rel, name);
 
-  /** How many items and files show under a folder, at any depth (a folder shows when it is more than 0). */
-  private folderCount(root: string, rel: string, depth = 0): number {
+  /**
+   * How many items and files show under a folder, at any depth (a folder shows when it is more than 0), to the Library's
+   * own depth (core/library.ts walks 16 levels). The depth is the folder's own, from its path, so a count kept by path
+   * is the same whichever folder asked first (review round 4).
+   */
+  private folderCount(root: string, rel: string): number {
     const known = this.folderShows.get(rel);
     if (known !== undefined) return known;
     let n = 0;
-    if (depth < 12) {
+    if (depthOf(rel) <= MaxDepth) {
       const here = libraryFolder(root, rel);
-      n = here.assets.filter(this.assetShows).length + here.files.filter((f) => this.fileShows(rel, f.name)).length + here.folders.reduce((m, f) => m + this.folderCount(root, f.rel, depth + 1), 0);
+      n = here.assets.filter(this.assetShows).length + here.files.filter((f) => this.fileShows(rel, f.name)).length + here.folders.reduce((m, f) => m + this.folderCount(root, f.rel), 0);
     }
     this.folderShows.set(rel, n);
     return n;
   }
 
   /** How many items the search found in the whole Library, filter aside (for which of the two emptied the list). */
-  private searchHits(root: string, rel = "", depth = 0): number {
-    if (!this.query.search || depth > 12) return 0;
+  private searchHits(root: string, rel = ""): number {
+    if (!this.query.search || depthOf(rel) > MaxDepth) return 0;
     const here = libraryFolder(root, rel);
     return here.assets.filter((a) => this.query.score(this.searchTexts(a)) > 0).length + here.files.filter((f) => this.query.score([f.name]) > 0).length
-      + here.folders.reduce((n, f) => n + this.searchHits(root, f.rel, depth + 1), 0);
+      + here.folders.reduce((n, f) => n + this.searchHits(root, f.rel), 0);
   }
 
   getChildren(node?: LibraryNode): LibraryNode[] {
