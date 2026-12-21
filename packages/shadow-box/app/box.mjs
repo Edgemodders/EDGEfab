@@ -22,6 +22,11 @@ const TAG = 'edge-shadow-box';
  * owner, SB1 step 9). Music stays. Set as the Settings menu sets them; opening the game's menu closes the box first.
  */
 const QUIET = ['SfxVolume', 'DialogueVolume', 'CarRadioVolume', 'RadioportVolume'];
+/**
+ * The game's own restrictions put on V while the box is open, so a click the overlay doesn't take fires no gun and
+ * moves no one (the owner, SB1 step 4 on 0.1.3: sparks behind the drum). Taken off when the box closes.
+ */
+const RESTRICT = ['GameplayRestriction.NoCombat', 'GameplayRestriction.NoMovement'];
 /** The scene tier that hides the game's HUD, as its cutscenes do. */
 const HUD_HIDDEN = 4;
 
@@ -122,6 +127,15 @@ async function player() {
   return v;
 }
 const timeSystem = () => api.GameInstance.GetTimeSystem(game.instance);
+
+/** RESTRICT on V, or off again. */
+async function restrict(on) {
+  const v = await player();
+  for (const id of RESTRICT) {
+    if (on) await api.$static('StatusEffectHelper', 'ApplyStatusEffect;GameObjectTweakDBIDFloat', v, id, 0);
+    else await api.$static('StatusEffectHelper', 'RemoveStatusEffect;GameObjectTweakDBIDUint32', v, id, 1);
+  }
+}
 
 /** The game's volume settings: read them, or set the ones given. Answers what they were. */
 async function volumes(set) {
@@ -372,6 +386,9 @@ async function makeRoom() {
     await volumes()
       .then((was) => (remember({ volumes: was }), volumes(Object.fromEntries(Object.keys(was).map((k) => [k, 0])))))
       .catch((err) => console.log(`The world's sound stays: ${err.message}`));
+    // Noted first, so a crash takes them off too.
+    remember({ restricted: true });
+    await restrict(true).catch((err) => console.log(`V can still fire and move: ${err.message}`));
     interactive = was.overlay === 'interactive'; // opened with the cursor already there: leaving it closes the box
   } catch (err) {
     box.open = true; // so giveBack takes out what came
@@ -399,6 +416,7 @@ async function giveBack() {
   if (was.paused) await tries('Time', async () => (await timeSystem()).SetPausedState(false, PAUSE));
   if (was.tier !== undefined) await tries('The HUD', () => sceneTier(was.tier));
   if (was.volumes) await tries('The sound', () => volumes(was.volumes));
+  if (was.restricted) await tries("V's weapons and movement", () => restrict(false));
   for (const s of world.spawned()) await world.remove(s.id).catch(() => false);
   await ui.solo(false).catch(() => undefined);
   objects.clear();

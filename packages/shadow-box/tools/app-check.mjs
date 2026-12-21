@@ -30,7 +30,7 @@ const appDir = path.join(tmp, "shadow-box");
 fs.cpSync(app, appDir, { recursive: true });
 fs.writeFileSync(path.join(appDir, "edge_shadowbox.archive"), "stand-in");
 
-const g = { calls: [], spawned: new Map(), next: 100, paused: false, active: "V", tier: 1, lumen: null, color: null, solo: false, posts: [], events: [], caller: null, allowArchives: true, state: { connected: true, menu: false, mainMenu: false, world: true, overlay: "passive" }, refuseSpawn: null };
+const g = { calls: [], spawned: new Map(), next: 100, paused: false, active: "V", tier: 1, lumen: null, color: null, solo: false, posts: [], events: [], caller: null, allowArchives: true, restricted: new Set(), state: { connected: true, menu: false, mainMenu: false, world: true, overlay: "passive" }, refuseSpawn: null };
 const on = { channel: [], state: [], respawn: [] };
 const component = (name) => ({
   Activate: async () => void (g.active = name),
@@ -49,6 +49,13 @@ globalThis.__rednode = {
     GetPlayer: async () => v,
     GetAllBlackboardDefs: async () => ({ $get: async () => ({ $get: async () => "SceneTier" }) }),
     $new: async (type, props) => ({ type, ...props, ...component(props.name) }),
+    // V's restrictions (GameplayRestriction.NoCombat, NoMovement), by the overloads box.mjs names.
+    $static: async (cls, fn, target, id) => {
+      if (cls !== "StatusEffectHelper" || target !== v) throw new Error(`unexpected ${cls}.${fn}`);
+      if (fn === "ApplyStatusEffect;GameObjectTweakDBIDFloat") return void g.restricted.add(id);
+      if (fn === "RemoveStatusEffect;GameObjectTweakDBIDUint32") return void g.restricted.delete(id);
+      throw new Error(`unexpected ${cls}.${fn}`);
+    },
     GameInstance: {
       GetTimeSystem: async () => ({ SetPausedState: async (x, source) => (g.calls.push(`pause ${x} ${source}`), void (g.paused = x)) }),
       GetBlackboardSystem: async () => ({ GetLocalInstanced: async () => board }),
@@ -141,6 +148,7 @@ try {
   check("the view is the box's, the HUD hidden, time stopped under its own name", g.active === "edge_shadowbox_camera" && g.tier === 4 && g.paused && g.calls.at(-1) === "pause true EDGEShadowBox");
   check("everything came before time was stopped", [...g.spawned.values()].every((e) => !e.paused));
   check("the world's sound is down while it is open, the music left", sound.SfxVolume === 0 && sound.DialogueVolume === 0 && sound.CarRadioVolume === 0 && sound.RadioportVolume === 0 && sound.MusicVolume === 50);
+  check("V can't fire or move while it is open", g.restricted.has("GameplayRestriction.NoCombat") && g.restricted.has("GameplayRestriction.NoMovement"));
   check("it says who asked, and sends opened", a.by === "EDGEbuilder" && g.events.at(-1).name === "opened" && g.posts.at(-1).state.open);
 
   // ---- beside it, from an assistant ----------------------------------------------------------------------------------
@@ -201,7 +209,7 @@ try {
   await page({ type: "show", object: { mesh: "nothing" } });
   check("a mistake on the panel is said on the panel", /not a \.mesh/.test(g.posts.at(-1).state.note));
   await gameState({ overlay: "passive" });
-  const given = () => g.active === "V" && !g.paused && g.tier === 1 && !g.solo && !g.spawned.size && !fs.existsSync(path.join(dataDir, "open.json")) && sound.SfxVolume === 80 && sound.DialogueVolume === 90 && sound.CarRadioVolume === 70 && sound.RadioportVolume === 60;
+  const given = () => g.active === "V" && !g.paused && g.tier === 1 && !g.solo && !g.spawned.size && !fs.existsSync(path.join(dataDir, "open.json")) && sound.SfxVolume === 80 && sound.DialogueVolume === 90 && sound.CarRadioVolume === 70 && sound.RadioportVolume === 60 && !g.restricted.size;
   check("Esc closes it: the view, time, the HUD and the sound as they were, nothing left", given() && !s.state().open && g.events.at(-1).name === "closed", `${g.active}, tier ${g.tier}, ${g.spawned.size} left`);
 
   // ---- opened for a package's own objects ----------------------------------------------------------------------------
