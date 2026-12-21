@@ -12,7 +12,7 @@ const require = createRequire(path.join(pkg, "package.json"));
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StdioClientTransport } = require("@modelcontextprotocol/sdk/client/stdio.js");
 
-const reads = ["fab_desk", "fab_library", "fab_character_list"];
+const reads = ["fab_desk", "fab_library", "fab_character_list", "fab_character_creator"];
 const outside = ["fab_picture", "fab_make", "fab_tripo"];
 
 const client = new Client({ name: "annotations-check", version: "1" });

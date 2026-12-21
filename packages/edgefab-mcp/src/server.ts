@@ -1363,7 +1363,7 @@ server.registerTool(
   },
 );
 
-registerCharacterTools(server, { version: __VERSION__, text, failure, annotations: { reads: Reads, onThisPc: OnThisPc } });
+registerCharacterTools(server, { version: __VERSION__, text, failure, annotations: { reads: Reads, onThisPc: OnThisPc }, call: async () => (await getBridge()).call });
 
 // The bridge goes with the server: when the assistant closes the channel, or the process ends.
 const stopBridge = () => {

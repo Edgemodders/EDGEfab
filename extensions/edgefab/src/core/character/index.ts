@@ -1,7 +1,13 @@
 // The Character Designer's core (docs/character-designer.md), no VS Code: shared by the extension and the MCP server.
 
 export {
-  describeCharacter, dollInBox, findCharacter, genderWord, isCharacterFolder, listCharacters, newCharacter, readCharacter, setGender,
+  choicesOf, describeCharacter, dollInBox, findCharacter, genderWord, isCharacterFolder, listCharacters, newCharacter, readCharacter, setChoices, setGender,
   CharacterError, CharacterGenders, CharacterSuffix, Doll,
   type CharacterAsset, type CharacterGender, type CharacterItem, type CharacterRecord, type DollBody, type NewCharacterRequest,
 } from "./character";
+export {
+  activeOptions, chooseIn, controlStates, findControl, keptCreator, parseCreator, randomChoices, readCreator, readPreset, valueOf,
+  CreatorError, CreatorFiles, CreatorGroups,
+  type ControlState, type Creator, type CreatorChoice, type CreatorControl, type CreatorGroup, type CreatorKind, type CreatorOption, type CreatorPart,
+} from "./creator";
+export { characterControls, chooseControls, randomize, startOver, usePreset, type DesignResult } from "./choose";

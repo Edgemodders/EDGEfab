@@ -66,6 +66,11 @@ export const genderWord = (gender: CharacterGender) => (gender === "female" ? "F
 export interface CharacterRecord {
   format: 1;
   gender: CharacterGender;
+  /**
+   * The creator's choices (CDb), in the game's preset form: an option's name and its choice's index, those changed from
+   * the default only. Kept per gender, since the two creators differ: switching back finds the first one's face again.
+   */
+  choices?: Partial<Record<CharacterGender, Record<string, number>>>;
 }
 
 /** asset.json, as every Desk and Library item has it. */
@@ -211,6 +216,20 @@ export function setGender(folder: string, gender: CharacterGender, version: stri
   return readCharacter(folder);
 }
 
+/** The creator's choices kept for the character's gender now. */
+export const choicesOf = (item: CharacterItem): Record<string, number> => item.record.choices?.[item.record.gender] ?? {};
+
+/** Keeps the creator's choices for the character's gender now, `did` in its history. Answers the item as it is now. */
+export function setChoices(folder: string, choices: Record<string, number>, did: string, version: string): CharacterItem {
+  const item = readCharacter(folder);
+  const record: CharacterRecord = { ...item.record, choices: { ...item.record.choices, [item.record.gender]: choices } };
+  writeJson(recordFile(folder), record);
+  item.asset.history.push({ tool: `EDGEfab ${version}`, did, date: new Date().toISOString() });
+  item.asset.tools = { ...item.asset.tools, edgefab: version };
+  writeJson(assetFile(folder), item.asset);
+  return readCharacter(folder);
+}
+
 /** A character in plain words, with the raw values one step away: for the page, the Desk and the MCP server. */
 export function describeCharacter(item: CharacterItem) {
   const doll = Doll[item.record.gender];
@@ -226,7 +245,9 @@ export function describeCharacter(item: CharacterItem) {
       rig: doll.rig,
       meshes: doll.meshes,
     },
-    stage: "CDa: the plain doll. The game's face and body choices (CDb) and the wardrobe (CDc) come next.",
+    /** The creator's choices changed from the game's defaults, by option name (fab_character_creator says them in words). */
+    choices: choicesOf(item),
+    stage: "The game's face and body choices are kept (CDb); seeing them on the doll and the wardrobe (CDc) come next.",
   };
 }
 

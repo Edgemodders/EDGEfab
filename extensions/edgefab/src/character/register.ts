@@ -2,6 +2,7 @@
 // the order": CD's code in its own files, small hunks in shared ones).
 
 import * as vscode from "vscode";
+import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { genderWord, newCharacter, CharacterGenders, type CharacterGender } from "../core";
 import { openCharacter, restoreCharacter, type CharacterTabHooks } from "./characterTab";
 
@@ -13,12 +14,15 @@ export interface CharacterDeps {
   log(line: string): void;
   /** A Desk row's folder, when the row is a character (deskView's entryOf). */
   folderOf(item: unknown): string | undefined;
+  /** REDbridge for a read of the game's files, with a progress note (extension.ts's withBridge). */
+  withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string) => void) => Promise<T>): Promise<T>;
 }
 
 export function registerCharacter(context: vscode.ExtensionContext, deps: CharacterDeps): void {
   const hooks: CharacterTabHooks = {
     changed: deps.refreshDesk,
     log: deps.log,
+    withBridge: deps.withBridge,
     icon: vscode.Uri.joinPath(context.extensionUri, "images", "icon.png"),
   };
   context.subscriptions.push(
