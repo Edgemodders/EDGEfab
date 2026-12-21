@@ -7,6 +7,7 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { projectCarLooks, projectMeshes, projectProps, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./core";
+import { ViewQuery } from "./viewQuery";
 
 const RedcodeId = "edgemodders.redcode-cyberpunk";
 
@@ -31,7 +32,7 @@ interface Contents {
 
 type Row = { kind: "projprop"; prop: ProjectProp } | { kind: "projcar"; look: ProjectCarLook } | { kind: "projmesh"; mesh: ProjectMesh };
 type Group = "desk" | "library" | "cars" | "meshes";
-export type ProjectNode = { kind: "projgroup"; group: Group; rows: Row[] } | Row;
+export type ProjectNode = { kind: "projgroup"; group: Group; rows: Row[] } | Row | { kind: "projnote"; text: string };
 
 const Groups: Record<Group, { label: string; icon: string; tooltip: string }> = {
   desk: { label: "Props", icon: "package", tooltip: "Props added from EDGEfab's Desk" },
@@ -61,6 +62,8 @@ export function projectFileOf(item: unknown): string | undefined {
 export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
+  /** Filter by a row's name and game paths (the view holds only names, so no Search). */
+  readonly query = new ViewQuery("project", "Project view", () => this.changed.fire());
   private project: OpenProject | undefined;
   private watchers: vscode.FileSystemWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;
@@ -151,17 +154,33 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   getChildren(node?: ProjectNode): ProjectNode[] {
     if (node) return node.kind === "projgroup" ? node.rows : [];
     const { props, cars, meshes } = this.contents;
+    const q = this.query;
+    // Filter: a row's name and game paths; the groups stay, those left empty go.
+    const passes = (r: Row) =>
+      r.kind === "projprop" ? q.passes([r.prop.name, r.prop.title, r.prop.entity, r.prop.mesh])
+      : r.kind === "projcar" ? q.passes([r.look.title, r.look.car, r.look.app])
+      : q.passes([r.mesh.mesh]);
     const groups: [Group, Row[]][] = [
       ["desk", props.filter((p) => !p.library).map((prop) => ({ kind: "projprop", prop }))],
       ["library", props.filter((p) => p.library).map((prop) => ({ kind: "projprop", prop }))],
       ["cars", cars.map((look) => ({ kind: "projcar", look }))],
       ["meshes", meshes.map((mesh) => ({ kind: "projmesh", mesh }))],
     ];
-    return groups.filter(([, rows]) => rows.length).map(([group, rows]) => ({ kind: "projgroup", group, rows }));
+    const total = groups.reduce((n, [, rows]) => n + rows.length, 0);
+    const kept = groups.map(([g, rows]) => [g, rows.filter(passes)] as [Group, Row[]]);
+    const shown = kept.reduce((n, [, rows]) => n + rows.length, 0);
+    q.mark(shown, total);
+    if (!shown && total && q.filter) return [{ kind: "projnote", text: q.emptyNote(total)! }];
+    return kept.filter(([, rows]) => rows.length).map(([group, rows]) => ({ kind: "projgroup", group, rows }));
   }
 
   getTreeItem(node: ProjectNode): vscode.TreeItem {
     const C = vscode.TreeItemCollapsibleState;
+    if (node.kind === "projnote") {
+      const t = new vscode.TreeItem(node.text, C.None);
+      t.iconPath = new vscode.ThemeIcon("info");
+      return t;
+    }
     if (node.kind === "projgroup") {
       const g = Groups[node.group];
       const t = new vscode.TreeItem(`${g.label} (${node.rows.length})`, node.rows.length <= OpenUpTo ? C.Expanded : C.Collapsed);

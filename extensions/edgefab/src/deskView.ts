@@ -5,6 +5,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
   partMaterialsView, plainChoice, readPartMaterials,
@@ -89,16 +90,61 @@ type Item =
 
 const metres = (n: number) => (n >= 1 ? `${n.toFixed(2)} m` : `${Math.round(n * 100)} cm`);
 
+/**
+ * The words a person would search a prop's source by: what it was made from (prompts, a picture's words), names, and
+ * file names without their folders. Not ids, folders or settings: a Tripo task id or a "detailed" quality would give
+ * false hits (the review of 2026-12-20).
+ */
+export function sourceWords(v: unknown, key = ""): string[] {
+  if (typeof v === "string") {
+    if (/^(prompt|words|text|what|title|name|description)$/i.test(key)) return [v];
+    if (/^(file|mesh|ent|glb|model)$/i.test(key)) return [path.win32.basename(v).replace(/\.\w+$/, "").replace(/_/g, " ")];
+    return [];
+  }
+  if (Array.isArray(v)) return v.flatMap((x) => sourceWords(x, key));
+  if (v && typeof v === "object") return Object.entries(v).flatMap(([k, x]) => sourceWords(x, k));
+  return [];
+}
+
+/** What the Desk's Search looks through for a prop or car: more than its name. */
+function searchTexts(e: DeskEntry): string[] {
+  const gameProp = !e.vehicle && !!e.from && "game" in e.from;
+  return [
+    e.title, e.name,
+    ...sourceWords(e.from),
+    e.picture?.words,
+    ...(e.prepared?.parts ?? []).map((p) => p.name),
+    ...(e.looks ?? []).map((l) => l.appearance),
+    ...Object.values(e.gameMaterials ?? {}).map(plainChoice),
+    e.license?.source,
+    ...(e.vehicle ? ["car", e.vehicle.title, ...e.vehicle.looks.map((l) => l.name)] : []),
+    gameProp ? "game prop" : undefined,
+  ].filter((t): t is string => typeof t === "string" && !!t);
+}
+
 export class DeskView implements vscode.TreeDataProvider<Item> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
+  /** Filter by a prop's name; Search over the words it was made from, its parts, looks and materials. */
+  readonly query = new ViewQuery("desk", "Desk", () => this.refresh());
 
   refresh(): void {
     this.changed.fire();
   }
 
   getChildren(item?: Item): Item[] {
-    if (!item) return listDesk().map((entry) => ({ kind: "desk", entry }));
+    if (!item) {
+      const all = listDesk();
+      const q = this.query;
+      const hits = q.search
+        ? all.map((entry, i) => ({ entry, i, score: q.score(searchTexts(entry)) })).filter((h) => h.score > 0).sort((a, b) => b.score - a.score || a.i - b.i).map((h) => h.entry)
+        : all;
+      const shown = hits.filter((e) => q.passes([e.title, e.name]));
+      q.mark(shown.length, all.length); // 0 of 0 clears it, so the Desk's welcome shows
+      const note = !shown.length && all.length ? q.emptyNote(hits.length) : undefined;
+      if (note) return [{ kind: "line", label: note, icon: "info" }];
+      return shown.map((entry) => ({ kind: "desk", entry }));
+    }
     if (item.kind === "parts") return (item.entry.prepared?.parts ?? []).map((x) => ({ kind: "part", entry: item.entry, material: x.material, name: x.name, share: x.share }));
     if (item.kind !== "desk") return [];
     const { entry } = item;

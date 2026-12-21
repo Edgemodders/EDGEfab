@@ -5,13 +5,18 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { describeWeathering, libraryFolder, libraryRoot, readPrepared, readRecipe, recordedLibraryRoot, type LibraryAsset, type PrepareResult } from "./core";
+import { describeWeathering, libraryFolder, libraryRoot, readPictures, readPrepared, readRecipe, readWeather, recordedLibraryRoot, type LibraryAsset, type PrepareResult } from "./core";
+import { sourceWords } from "./deskView";
+import { ViewQuery } from "./viewQuery";
 
 export type LibraryNode =
   | { kind: "folder"; rel: string; name: string }
   | { kind: "asset"; asset: LibraryAsset }
   | { kind: "file"; file: string; name: string }
   | { kind: "line"; label: string; detail?: string; icon: string; tooltip?: string };
+
+/** Under a search or filter, a folder with this many rows or fewer showing opens by itself. */
+const OpenUpTo = 40;
 
 const metres = (n: number) => (n >= 1 ? `${n.toFixed(2)} m` : `${Math.round(n * 100)} cm`);
 
@@ -40,26 +45,103 @@ export function viewOf(a: LibraryAsset): string | undefined {
 export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
+  /**
+   * Filter by an item's or file's name, kind and folder path; Search over what an item holds (a prop's title, the words
+   * it was made from, its parts and looks, a recipe's weathering). Folders stay where something under them shows.
+   */
+  readonly query = new ViewQuery("library", "Library", () => this.forget());
+  /** Per query: how many rows show under a folder, at any depth (by its path), and an item's search words (by its folder). */
+  private readonly folderShows = new Map<string, number>();
+  private readonly words = new Map<string, string[]>();
+
+  private forget(): void {
+    this.folderShows.clear();
+    this.words.clear();
+    this.changed.fire();
+  }
 
   refresh(): void {
     void vscode.commands.executeCommand("setContext", "edgefab.hasLibrary", !!libraryRoot());
-    this.changed.fire();
+    this.forget();
+  }
+
+  private assetPasses = (a: LibraryAsset) => this.query.passes([a.rel, a.title, `${a.name}.${a.kind}.asset`, a.kind]);
+  private filePasses = (rel: string, name: string) => this.query.passes([rel ? `${rel}/${name}` : name]);
+
+  /** What the Search looks through for an item: more than its name, read once per query. */
+  private searchTexts(a: LibraryAsset): string[] {
+    let w = this.words.get(a.folder);
+    if (!w) {
+      const raw = path.join(a.folder, "source", "raw", a.name);
+      const recipe = a.kind === "weathering" ? readRecipe(a) : undefined;
+      w = [
+        a.title, a.name, a.kind, KindWords[a.kind],
+        ...sourceWords(a.asset?.from),
+        ...(a.kind === "prop" ? (readPictures(raw)?.takes ?? []).map((t) => t.words) : []),
+        ...(a.kind === "prop" ? (preparedOf(a)?.parts ?? []).map((p) => p.name) : []),
+        ...(a.kind === "prop" ? readWeather(raw).looks.map((l) => l.appearance) : []),
+        a.asset?.license?.source,
+        recipe ? describeWeathering(recipe) : undefined,
+      ].filter((t): t is string => typeof t === "string" && !!t);
+      this.words.set(a.folder, w);
+    }
+    return w;
+  }
+
+  /**
+   * Whether an item or file shows: a search hit (when searching) that passes the filter by its own path or names. A
+   * folder never lets its contents through: a pattern such as *meshes matches a folder's path, not the files in it
+   * (review round 2), as in Game Assets.
+   */
+  private assetShows = (a: LibraryAsset) => (!this.query.search || this.query.score(this.searchTexts(a)) > 0) && this.assetPasses(a);
+  private fileShows = (rel: string, name: string) => (!this.query.search || this.query.score([name]) > 0) && this.filePasses(rel, name);
+
+  /** How many items and files show under a folder, at any depth (a folder shows when it is more than 0). */
+  private folderCount(root: string, rel: string, depth = 0): number {
+    const known = this.folderShows.get(rel);
+    if (known !== undefined) return known;
+    let n = 0;
+    if (depth < 12) {
+      const here = libraryFolder(root, rel);
+      n = here.assets.filter(this.assetShows).length + here.files.filter((f) => this.fileShows(rel, f.name)).length + here.folders.reduce((m, f) => m + this.folderCount(root, f.rel, depth + 1), 0);
+    }
+    this.folderShows.set(rel, n);
+    return n;
+  }
+
+  /** How many items the search found in the whole Library, filter aside (for which of the two emptied the list). */
+  private searchHits(root: string, rel = "", depth = 0): number {
+    if (!this.query.search || depth > 12) return 0;
+    const here = libraryFolder(root, rel);
+    return here.assets.filter((a) => this.query.score(this.searchTexts(a)) > 0).length + here.files.filter((f) => this.query.score([f.name]) > 0).length
+      + here.folders.reduce((n, f) => n + this.searchHits(root, f.rel, depth + 1), 0);
   }
 
   getChildren(node?: LibraryNode): LibraryNode[] {
     const root = libraryRoot();
+    const q = this.query;
     if (!root) {
       const recorded = recordedLibraryRoot();
+      // With no Library set up its welcome shows, which a header mark would hide.
+      q.mark(undefined, recorded ? undefined : 0);
       return recorded ? [{ kind: "line", label: "The Library's folder is missing", detail: recorded, icon: "warning", tooltip: `${recorded}\nA drive may be unplugged. Set the Library Folder to choose another.` }] : [];
     }
     if (!node || node.kind === "folder") {
       const here = libraryFolder(root, node?.kind === "folder" ? node.rel : "");
+      const on = !!q.filter || !!q.search;
       const out: LibraryNode[] = [
-        ...here.folders.map((f) => ({ kind: "folder" as const, rel: f.rel, name: f.name })),
-        ...here.assets.map((asset) => ({ kind: "asset" as const, asset })),
-        ...here.files.map((f) => ({ kind: "file" as const, file: f.file, name: f.name })),
+        ...here.folders.filter((f) => !on || this.folderCount(root, f.rel) > 0).map((f) => ({ kind: "folder" as const, rel: f.rel, name: f.name })),
+        ...here.assets.filter((a) => !on || this.assetShows(a)).map((asset) => ({ kind: "asset" as const, asset })),
+        ...here.files.filter((f) => !on || this.fileShows(here.rel, f.name)).map((f) => ({ kind: "file" as const, file: f.file, name: f.name })),
       ];
-      if (!node && !out.length) out.push({ kind: "line", label: "Empty so far", detail: "Add to Library from the Desk", icon: "info", tooltip: root });
+      if (!node) {
+        const total = here.folders.length + here.assets.length + here.files.length;
+        // Always marked here: an empty Library still shows a row ("Empty so far"), and its only welcome is for none set up.
+        q.mark();
+        const note =!out.length && total && on ? q.emptyNote(q.search ? this.searchHits(root) : total) : undefined;
+        if (note) out.push({ kind: "line", label: note, icon: "info" });
+        else if (!out.length) out.push({ kind: "line", label: "Empty so far", detail: "Add to Library from the Desk", icon: "info", tooltip: root });
+      }
       return out;
     }
     if (node.kind !== "asset") return [];
@@ -103,7 +185,14 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
       return t;
     }
     if (node.kind === "folder") {
-      const t = new vscode.TreeItem(node.name, vscode.TreeItemCollapsibleState.Collapsed);
+      // Filtered, folders open by themselves to show what passed (and their ids differ from the plain tree's).
+      const q = this.query;
+      const on = q.filter || q.search ? `${q.search ? `s:${q.search.text}:` : ""}${q.filter ? `f:${q.filter.pattern}:` : ""}` : "";
+      // Under a search or filter a folder opens by itself only when few rows show in it (Game Assets caps it too).
+      const root = libraryRoot();
+      const open = !!on && !!root && this.folderCount(root, node.rel) <= OpenUpTo;
+      const t = new vscode.TreeItem(node.name, open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
+      if (on) t.id = `${on}${node.rel}`;
       t.iconPath = vscode.ThemeIcon.Folder;
       t.resourceUri = vscode.Uri.file(path.join(libraryRoot() ?? "", ...node.rel.split("/")));
       t.contextValue = "libfolder";

@@ -1,0 +1,117 @@
+// Search and Filter in EDGEfab's side bar views, as every EDGE tool has them (the owner's word, 2026-12-20; the shared
+// rule is EDGEweb's CLAUDE.md, Conventions, "Search and Filter in the tools' side bar views"):
+//
+//   Filter... ($(filter))  narrows what the view shows, in place, keeping its tree: exactly what was typed, in a row's
+//                           name or path, every word required in any order (or a pattern with * and ?). It never adds
+//                           rows, and stays on, marked in the header, until Clear the Filter. Every browsing view has it.
+//   Search... ($(search))  decides what the view shows: loose words, partial names and meanings, over more than names
+//                           (only a view with more than names to search has it). Its hits stay until Clear the Search,
+//                           and Filter narrows them.
+//
+// Both show in the view's header at once, each with its own Clear; clearing one keeps the other; an empty list says
+// which of the two emptied it. One of these per view; the view says what each row is matched by.
+
+import * as vscode from "vscode";
+import { compileFilter, type TreeFilter } from "./core/treeFilter";
+
+/** Words a search ranks by but doesn't require. */
+const StopWords = new Set(["the", "and", "with", "for", "from", "its", "has", "are", "was", "not", "but", "all", "any", "one", "this", "that"]);
+
+export class ViewQuery {
+  filter: TreeFilter | undefined;
+  search: { text: string; words: string[] } | undefined;
+  private tree: vscode.TreeView<unknown> | undefined;
+
+  /** `key` names the context keys (edgefab.<key>Filtered, edgefab.<key>Searched); `what` the rows, in plain words. */
+  constructor(private readonly key: string, private readonly what: string, private readonly changed: () => void) {}
+
+  attach<T>(tree: vscode.TreeView<T>): void {
+    this.tree = tree as vscode.TreeView<unknown>;
+    void this.contexts();
+  }
+
+  async askFilter(): Promise<void> {
+    const pattern = await vscode.window.showInputBox({
+      title: `EDGEfab: Filter the ${this.what}`,
+      prompt: "Words that must all be in the name or path, in any order (cargo crate), or a pattern with * and ?",
+      value: this.filter?.pattern ?? "",
+    });
+    if (pattern !== undefined) this.setFilter(pattern);
+  }
+
+  setFilter(pattern?: string): void {
+    this.filter = pattern?.trim() ? compileFilter(pattern) : undefined;
+    void this.contexts();
+    this.changed();
+  }
+
+  async askSearch(prompt: string): Promise<void> {
+    const text = await vscode.window.showInputBox({ title: `EDGEfab: Search the ${this.what}`, prompt, value: this.search?.text ?? "" });
+    if (text !== undefined) this.setSearch(text);
+  }
+
+  setSearch(text?: string): void {
+    // Every word typed counts, one letter too: a search clears only by Clear the Search, or by nothing typed.
+    const words = (text ?? "").toLowerCase().split(/[\s,;_]+/).filter(Boolean);
+    this.search = words.length ? { text: text!.trim(), words } : undefined;
+    void this.contexts();
+    this.changed();
+  }
+
+  /**
+   * Whether a row passes the filter: every typed word in one of its names or paths (`texts`, each on its own, so words
+   * or a * pattern never span two of them).
+   */
+  passes(texts: (string | undefined)[]): boolean {
+    if (!this.filter) return true;
+    return texts.some((t) => !!t && this.filter!.test(t));
+  }
+
+  /**
+   * How well a row answers the search; 0 is no hit. Each word is matched loosely (a part of a word, in any order, with
+   * spaces, - . / \ and _ not counting, so "neon-sign" finds "Neon sign"), and every meaningful word must be there:
+   * short words and words such as "a" or "the" only rank the hits (review round 3: "a rusty barrel" found everything).
+   * The score is how many of the words a row holds.
+   */
+  score(texts: (string | undefined)[]): number {
+    if (!this.search) return 1;
+    const hay = texts.filter(Boolean).join(" ").toLowerCase();
+    const strip = (s: string) => s.replace(/[\s_\\/.-]+/g, "");
+    const flat = strip(hay);
+    const has = (w: string) => hay.includes(w) || (!!strip(w) && flat.includes(strip(w)));
+    const words = this.search.words;
+    const meaningful = words.filter((w) => strip(w).length >= 3 && !StopWords.has(w));
+    if (!(meaningful.length ? meaningful : words).every(has)) return 0;
+    return words.filter(has).length;
+  }
+
+  /**
+   * The header's mark, `shown` of `total` rows: both states at once. Call after each change of what is listed.
+   * Cleared when neither is on.
+   */
+  mark(shown?: number, total?: number): void {
+    if (!this.tree) return;
+    // Nothing listed at all: no mark, so the view's own welcome (its buttons) shows; VS Code hides it under a message.
+    if (total === 0) {
+      this.tree.message = undefined;
+      return;
+    }
+    const parts = [
+      ...(this.search ? [`Search: "${this.search.text}"`] : []),
+      ...(this.filter ? [`Filter: ${this.filter.pattern}`] : []),
+    ];
+    this.tree.message = parts.length ? `${parts.join(" · ")}${shown !== undefined ? ` (${shown}${total !== undefined && total !== shown ? ` of ${total}` : ""})` : ""}` : undefined;
+  }
+
+  /** What an empty list says: which of the two emptied it (`hits`: the rows before the filter). */
+  emptyNote(hits: number): string | undefined {
+    if (this.search && hits === 0) return `The search "${this.search.text}" found nothing: try other words, or Clear the Search`;
+    if (this.filter) return `Nothing passes the filter "${this.filter.pattern}": try fewer words, or Clear the Filter`;
+    return undefined;
+  }
+
+  private async contexts(): Promise<void> {
+    await vscode.commands.executeCommand("setContext", `edgefab.${this.key}Filtered`, !!this.filter);
+    await vscode.commands.executeCommand("setContext", `edgefab.${this.key}Searched`, !!this.search);
+  }
+}

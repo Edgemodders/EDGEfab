@@ -1,7 +1,7 @@
 // The Pictures tab's core, offline (docs/testing.md, "the Pictures tab"): a stand-in answers for OpenAI and Tripo,
 // so no key or credit is used. Draws, changes any picture, draws new, refuses mistakes, and Make 3D from an older
 // picture, in a scratch Desk (never the modder's).
-// Usage (after npm run build): node scripts/pictures-check.mjs
+// Usage (after npm run build): node scripts/pictures-check.mjs [--keep]
 import { createRequire } from "node:module";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -133,5 +133,7 @@ const after = core.readPictures(path.join(renamed.folder, "source", "raw", path.
 check(after?.takes.length === 5 && after.takes.every((t) => fs.existsSync(t.sheet) && fs.existsSync(t.views.front)) && after.takes[1].from === 1, "after Rename, all five pictures and their froms are there");
 
 console.log(failed ? `${failed} FAILED` : "all passed");
-fs.rmSync(data, { recursive: true, force: true });
+// --keep leaves the scratch Desk, props with pictures and all, for a look at the Pictures tab (EDGEFAB_DATA=<it>).
+if (process.argv.includes("--keep")) console.log(`kept: ${data}`);
+else fs.rmSync(data, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

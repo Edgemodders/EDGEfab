@@ -33,6 +33,7 @@ With the rename, write the section's **Nexus summary** under its heading: an HTM
 
 **Changed**
 
+- **Search and Filter, the same in every view, as in the other EDGE tools.** **Filter...** narrows what a view shows and keeps its tree: every word you type must be in a name or path, in any order (or a pattern with `*` and `?`). **Search...** finds by loose words over more than names: on the Desk, a prop by the words it was made from, its parts, looks and materials; in the Library, the same for its items and a recipe's weathering. Both show in the view's header with their own **Clear**, and an empty list says which one emptied it. The Desk, Project and Library views get Filter; the Desk and the Library get Search too; Game Assets keeps its Filter.
 - **Connect an Assistant (MCP)...** is in the Desk view's **...** menu too, as in the other EDGE tools.
 - **The Pictures tab's buttons answer as the other EDGE tools' do:** yellow when pointed at, and a short flash on each click.
 - **A decal lies flat over a seam.** Put a Decal On (and `fab_decal`) now lays a decal flat over the groove or small step between two flat panels, as a sticker would, instead of leaving a gap along the seam. A curved surface keeps its shape. And when something of the part's own stands in front of the spot (a shelf, its lip, the cans in a vending machine), the decal isn't put on it, and a warning says how much of the decal it hides, so you can pick a spot higher or lower.

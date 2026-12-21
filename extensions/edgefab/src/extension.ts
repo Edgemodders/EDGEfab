@@ -1990,14 +1990,34 @@ export function activate(context: vscode.ExtensionContext): void {
   installServer(context.extensionPath, log);
   context.subscriptions.push(
     output,
-    vscode.window.registerTreeDataProvider("edgefab.desk", view),
+    // Each tree carries its Search and Filter's mark in its header (viewQuery.ts).
+    (() => {
+      const tree = vscode.window.createTreeView("edgefab.desk", { treeDataProvider: view });
+      view.query.attach(tree);
+      return tree;
+    })(),
     // Read again whenever the view comes into sight, in case a change went by unseen.
     (() => {
       const tree = vscode.window.createTreeView("edgefab.project", { treeDataProvider: projectView });
+      projectView.query.attach(tree);
       tree.onDidChangeVisibility((e) => e.visible && projectView.refresh());
       return tree;
     })(),
-    vscode.window.registerTreeDataProvider("edgefab.library", libraryView),
+    (() => {
+      const tree = vscode.window.createTreeView("edgefab.library", { treeDataProvider: libraryView! });
+      libraryView!.query.attach(tree);
+      return tree;
+    })(),
+    vscode.commands.registerCommand("edgefab.desk.filter", () => view.query.askFilter()),
+    vscode.commands.registerCommand("edgefab.desk.clearFilter", () => view.query.setFilter()),
+    vscode.commands.registerCommand("edgefab.desk.search", () => view.query.askSearch("Loose words: what it is or was made from, a part, a look, a material (vending neon, rusty, steel)")),
+    vscode.commands.registerCommand("edgefab.desk.clearSearch", () => view.query.setSearch()),
+    vscode.commands.registerCommand("edgefab.project.filter", () => projectView.query.askFilter()),
+    vscode.commands.registerCommand("edgefab.project.clearFilter", () => projectView.query.setFilter()),
+    vscode.commands.registerCommand("edgefab.library.search", () => libraryView!.query.askSearch("Loose words: what an item is or was made from, a part, a look, a weathering (neon, rust, crate)")),
+    vscode.commands.registerCommand("edgefab.library.clearSearch", () => libraryView!.query.setSearch()),
+    vscode.commands.registerCommand("edgefab.library.filter", () => libraryView!.query.askFilter()),
+    vscode.commands.registerCommand("edgefab.library.clearFilter", () => libraryView!.query.setFilter()),
     vscode.commands.registerCommand("edgefab.project.refresh", () => projectView.refresh()),
     vscode.commands.registerCommand("edgefab.revealInRedcode", async (item: unknown) => {
       const file = projectFileOf(item);

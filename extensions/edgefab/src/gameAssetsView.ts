@@ -105,7 +105,7 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
     try {
       const tree = this.filtered?.tree ?? (this.whole ??= new MeshTree(await this.meshes()));
       const rows = tree.children(node?.path);
-      return rows.length || node ? rows : [{ kind: "note", text: this.filtered ? "No mesh matches: try fewer words" : "The game's files hold no mesh" }];
+      return rows.length || node ? rows : [{ kind: "note", text: this.filtered ? `Nothing passes the filter "${this.filtered.pattern}": try fewer words, or Clear the Filter` : "The game's files hold no mesh" }];
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       this.log(`Game Assets: ${why}`);

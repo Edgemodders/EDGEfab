@@ -480,6 +480,66 @@
         "command": "edgefab.rename",
         "title": "Rename...",
         "category": "EDGEfab"
+      },
+      {
+        "command": "edgefab.desk.search",
+        "title": "Search...",
+        "category": "EDGEfab",
+        "icon": "$(search)"
+      },
+      {
+        "command": "edgefab.desk.clearSearch",
+        "title": "Clear the Search",
+        "category": "EDGEfab",
+        "icon": "$(search-stop)"
+      },
+      {
+        "command": "edgefab.desk.filter",
+        "title": "Filter...",
+        "category": "EDGEfab",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "edgefab.desk.clearFilter",
+        "title": "Clear the Filter",
+        "category": "EDGEfab",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "edgefab.project.filter",
+        "title": "Filter...",
+        "category": "EDGEfab",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "edgefab.project.clearFilter",
+        "title": "Clear the Filter",
+        "category": "EDGEfab",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "edgefab.library.filter",
+        "title": "Filter...",
+        "category": "EDGEfab",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "edgefab.library.clearFilter",
+        "title": "Clear the Filter",
+        "category": "EDGEfab",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "edgefab.library.search",
+        "title": "Search...",
+        "category": "EDGEfab",
+        "icon": "$(search)"
+      },
+      {
+        "command": "edgefab.library.clearSearch",
+        "title": "Clear the Search",
+        "category": "EDGEfab",
+        "icon": "$(search-stop)"
       }
     ],
     "menus": {
@@ -573,6 +633,56 @@
           "command": "edgefab.library.setModder",
           "when": "view == edgefab.library",
           "group": "1@2"
+        },
+        {
+          "command": "edgefab.desk.search",
+          "when": "view == edgefab.desk",
+          "group": "navigation@4"
+        },
+        {
+          "command": "edgefab.desk.clearSearch",
+          "when": "view == edgefab.desk && edgefab.deskSearched",
+          "group": "navigation@5"
+        },
+        {
+          "command": "edgefab.desk.filter",
+          "when": "view == edgefab.desk",
+          "group": "navigation@6"
+        },
+        {
+          "command": "edgefab.desk.clearFilter",
+          "when": "view == edgefab.desk && edgefab.deskFiltered",
+          "group": "navigation@7"
+        },
+        {
+          "command": "edgefab.project.filter",
+          "when": "view == edgefab.project",
+          "group": "navigation@2"
+        },
+        {
+          "command": "edgefab.project.clearFilter",
+          "when": "view == edgefab.project && edgefab.projectFiltered",
+          "group": "navigation@3"
+        },
+        {
+          "command": "edgefab.library.filter",
+          "when": "view == edgefab.library",
+          "group": "navigation@5"
+        },
+        {
+          "command": "edgefab.library.clearFilter",
+          "when": "view == edgefab.library && edgefab.libraryFiltered",
+          "group": "navigation@6"
+        },
+        {
+          "command": "edgefab.library.search",
+          "when": "view == edgefab.library",
+          "group": "navigation@3"
+        },
+        {
+          "command": "edgefab.library.clearSearch",
+          "when": "view == edgefab.library && edgefab.librarySearched",
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [
@@ -1099,6 +1209,46 @@
         },
         {
           "command": "edgefab.rename",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.desk.search",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.desk.clearSearch",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.desk.filter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.desk.clearFilter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.project.filter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.project.clearFilter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.library.filter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.library.clearFilter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.library.search",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.library.clearSearch",
           "when": "false"
         }
       ],

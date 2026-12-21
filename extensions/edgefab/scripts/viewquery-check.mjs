@@ -1,0 +1,77 @@
+// Search and Filter's shared helper (src/viewQuery.ts), run for real with a stand-in for VS Code: the cases the
+// review rounds of 2026-12-20 found (docs/testing.md, "Search and Filter in the side bar views").
+// Usage: node scripts/viewquery-check.mjs
+import { createRequire } from "node:module";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+const esbuild = require("esbuild");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-viewquery-"));
+const stub = path.join(tmp, "vscode.mjs");
+// The bundle carries its own copy of the stand-in, so the context keys it sets are kept on globalThis.
+fs.writeFileSync(stub, `export const commands = { executeCommand: async (c, k, v) => { if (c === "setContext") (globalThis.contexts ??= {})[k] = v; } };\nexport const window = { showInputBox: async () => undefined };\n`);
+const out = path.join(tmp, "viewQuery.mjs");
+esbuild.buildSync({ entryPoints: [path.join(here, "../src/viewQuery.ts")], bundle: true, platform: "node", format: "esm", outfile: out, alias: { vscode: stub }, logLevel: "error" });
+const { ViewQuery } = await import(pathToFileURL(out).href);
+
+let failed = 0;
+const check = (what, ok, detail = "") => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? `: ${detail}` : ""}`);
+  if (!ok) failed++;
+};
+let changes = 0;
+const q = new ViewQuery("desk", "Desk", () => changes++);
+const tree = { message: undefined };
+q.attach(tree);
+
+// ---- Filter -----------------------------------------------------------------------------------------------------------
+q.setFilter("crate barrel");
+check("a filter: every word in one name or path, any order", q.passes(["barrel_crate_a"]) && q.passes(["props\\crate\\barrel.ent"]));
+check("never words split between a name and a path", !q.passes(["crate_a", "props\\barrel\\x.mesh"]));
+q.setFilter("r*l");
+check("a * pattern never spans two names", !q.passes(["rusty drum", "old_barrel"]) && q.passes(["rusty_barrel"]));
+await new Promise((r) => setTimeout(r, 0));
+check("its context key on, for Clear the Filter", globalThis.contexts?.["edgefab.deskFiltered"] === true);
+
+// ---- Search -----------------------------------------------------------------------------------------------------------
+q.setFilter();
+q.setSearch("a rusty barrel");
+check("every meaningful word must be there: 'a rusty barrel' isn't everything", q.score(["crate", "vending machine"]) === 0 && q.score(["Rusty oil barrel"]) > 0);
+check("loosely: part of a word, any order", q.score(["barrels, very rusty"]) > 0);
+check("short and common words only rank", q.score(["a rusty barrel"]) > q.score(["rusty barrel"]) || q.score(["a rusty barrel"]) === 3);
+q.setSearch("neon-sign");
+check("a word with - matches the same words spaced", q.score(["Neon sign"]) > 0 && q.score(["neonsign"]) > 0);
+q.setSearch("v");
+check("a one-letter search stays on (it doesn't clear itself)", !!q.search && q.score(["vending"]) > 0 && q.score(["crate"]) === 0);
+q.setSearch("   ");
+check("only an empty search clears it", !q.search);
+
+// ---- Both, the header, the empty notes ----------------------------------------------------------------------------------
+q.setSearch("rusty");
+q.setFilter("barrel");
+q.mark(2, 9);
+check("both marks in the header at once, with the counts", tree.message === 'Search: "rusty" · Filter: barrel (2 of 9)', tree.message);
+q.setSearch();
+q.mark(3, 9);
+check("clearing the search keeps the filter", !!q.filter && tree.message === "Filter: barrel (3 of 9)", tree.message);
+q.setSearch("rusty");
+q.setFilter();
+q.mark(4, 9);
+check("clearing the filter keeps the search", !!q.search && tree.message === 'Search: "rusty" (4 of 9)', tree.message);
+check("an empty list says the search emptied it", /search "rusty" found nothing/.test(q.emptyNote(0)));
+q.setFilter("zzz");
+check("or the filter, when the search found some", /Nothing passes the filter "zzz"/.test(q.emptyNote(5)));
+q.mark(0, 0);
+check("nothing listed at all: no mark, so the view's welcome shows", tree.message === undefined);
+q.setFilter();
+q.setSearch();
+q.mark(9, 9);
+check("neither on: no mark", tree.message === undefined);
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);
