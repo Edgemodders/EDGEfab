@@ -261,6 +261,21 @@ Built 2026-12-21 on the branch `character`, by the Character Designer session on
 | MCP | `fab_character_new`, `fab_character_list`, `fab_character_set`, `fab_character_box` |
 | Code | `src/core/character/`, `src/character/`, `packages/edgefab-mcp/src/character.ts`, `scripts/character-check.mjs`; small hunks in `extension.ts`, `deskView.ts`, `package.json`, `server.ts` |
 
+### CDb, as built so far
+
+Built 2026-12-21 on the branch `character`, its first part; its test is [CDb: Body and Face](testing.html#cdb-body-and-face). Read from the game the same day: the creator's visible controls are its **uiSlots**, 38 for the woman and 40 for the man (the beard's three), close to the 37 and 39 counted above.
+
+| Part | As built |
+|---|---|
+| The creator | Read from Phantom Liberty's `female_cco_ep1` and `male_cco_ep1` (the base game's when missing) through REDbridge, labels and color names through the game's English text, kept in EDGEfab's folder (`character\creator_<gender>.json`) until `bridge.info`'s counts change. About 2 s the first time, 5 ms after |
+| Controls | By uiSlot, grouped Skin, Hair, Eyes and brows, Face, Marks, Makeup, Body, Arms. A slot can have many options (one hair color list per hairstyle); the **switchers** decide which fills it, through two levels (cyberware, then the hairstyle list, then its hair colors). A control another choice turns off says so |
+| Choices | As the game numbers them ("01" is the first); colors by the game's name (hair, brows: "Black carbon") or numbered with their swatch's words ("02 · Warm ivory", "05 · Gradient green") |
+| Kept | `character.json` `choices`, per gender: the game's preset form, an option's name and its choice's index, only those changed from the default |
+| Presets, Random | The game's corpo, nomad and street presets read from their `.charcustpreset`; Random over the controls the game's Randomize changes (its `excludedFromRandomize` left alone), uniformly, not by the choices' ratings |
+| MCP | `fab_character_creator` (the controls in words, or one control's every choice), `fab_character_set` with `choose`, `preset`, `random`, `start_over` |
+
+**Left for CDb:** the doll showing the choices (face shapes as the head's 100 shape keys, skin, hair and marks as the parts' appearances), which needs a 3D view that changes parts and shape keys live: decision 4. Also the close-up clips per feature, the game's swatch pictures (`OptionsIcons`), and a preset written out as a `.charcustpreset`.
+
 ## Decisions for the owner
 
 | # | Question | Proposed |
