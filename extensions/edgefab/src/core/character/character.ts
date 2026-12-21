@@ -72,6 +72,11 @@ export interface CharacterRecord {
    */
   choices?: Partial<Record<CharacterGender, Record<string, number>>>;
   /**
+   * Where the choices came from, per gender: the game's .inkcharcustomization they were read with. Kept here, not as
+   * asset.json's `from` (the Library's rule: the one game file an item is a copy of, which a character isn't).
+   */
+  creator?: Partial<Record<CharacterGender, string>>;
+  /**
    * The clothes (CDc), by wardrobe slot (wardrobe.ts's BaseSlots ids): each an item's TweakDB record, such as
    * Items.Pants_01_basic_01. One outfit for both bodies: an item is the same record on either, its meshes per body.
    */
@@ -230,9 +235,14 @@ export function setGender(folder: string, gender: CharacterGender, version: stri
 export const choicesOf = (item: CharacterItem): Record<string, number> => item.record.choices?.[item.record.gender] ?? {};
 
 /** Keeps the creator's choices for the character's gender now, `did` in its history. Answers the item as it is now. */
-export function setChoices(folder: string, choices: Record<string, number>, did: string, version: string): CharacterItem {
+export function setChoices(folder: string, choices: Record<string, number>, did: string, version: string, creatorFile?: string): CharacterItem {
   const item = readCharacter(folder);
-  const record: CharacterRecord = { ...item.record, choices: { ...item.record.choices, [item.record.gender]: choices } };
+  const g = item.record.gender;
+  const record: CharacterRecord = {
+    ...item.record,
+    choices: { ...item.record.choices, [g]: choices },
+    ...(creatorFile ? { creator: { ...item.record.creator, [g]: creatorFile } } : {}),
+  };
   writeJson(recordFile(folder), record);
   item.asset.history.push({ tool: `EDGEfab ${version}`, did, date: new Date().toISOString() });
   item.asset.tools = { ...item.asset.tools, edgefab: version };

@@ -333,6 +333,8 @@ if (withBridge) {
     const file = await core.readPreset(bridge.call, street.creator.presets.find((p) => p.name === "street").file);
     const kept = core.choicesOf(street.item);
     check("CDb: the street preset kept as the game's file says, defaults left out", Object.keys(kept).length > 20 && Object.entries(kept).every(([k, v]) => file[k] === v), `${Object.keys(kept).length} kept`);
+    const asset = JSON.parse(fs.readFileSync(path.join(street.item.folder, "asset.json"), "utf8"));
+    check("CDb: where the choices came from in character.json, no from in asset.json", /female_cco_ep1\.inkcharcustomization$/.test(street.item.record.creator?.female ?? "") && !("from" in asset), street.item.record.creator?.female);
     const hairNow = street.controls.find((s) => s.label === "Hair Color");
     check("CDb: the preset's hair color in words", /^[A-Z][a-z]+ [a-z]+/.test(hairNow.choices.find((x) => x.index === hairNow.value)?.label ?? ""), hairNow.choices.find((x) => x.index === hairNow.value)?.label);
     const chosen = await core.chooseControls(bridge.call, fem.folder, [{ which: "Eye Color", value: "gradient green" }], "check");

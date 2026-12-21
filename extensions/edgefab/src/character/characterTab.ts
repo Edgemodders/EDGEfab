@@ -424,7 +424,7 @@ class CharacterTab {
       choices = {};
       did = "Start over: the game's defaults";
     }
-    setChoices(this.folder, choices, did, __VERSION__);
+    setChoices(this.folder, choices, did, __VERSION__, creator.file);
     this.hooks.log(`${item.title}: ${did}`);
     this.note = `${did}.`;
     this.hooks.changed();

@@ -35,7 +35,7 @@ export async function chooseControls(call: Call, folder: string, picks: { which:
     const state = controlStates(creator, choices).find((s) => s.slot === c.slot);
     words.push(`${c.label} ${state?.choices.find((x) => x.index === state.value)?.label ?? p.value}`);
   }
-  const now = setChoices(folder, choices, `Chose ${words.join(", ")}`, version);
+  const now = setChoices(folder, choices, `Chose ${words.join(", ")}`, version, creator.file);
   return result(now, creator, `${now.title}: ${words.join(", ")}`);
 }
 
@@ -49,7 +49,7 @@ export async function usePreset(call: Call, folder: string, preset: string, vers
   // Only what the creator knows, and only what differs from its default: the record stays short.
   const choices: Record<string, number> = {};
   for (const [name, v] of Object.entries(values)) if (creator.options[name] && creator.options[name].defaultIndex !== v) choices[name] = v;
-  const now = setChoices(folder, choices, `The game's ${p.name} preset`, version);
+  const now = setChoices(folder, choices, `The game's ${p.name} preset`, version, creator.file);
   return result(now, creator, `${now.title} wears the game's ${p.name} preset (${Object.keys(choices).length} choices)`);
 }
 
@@ -57,7 +57,7 @@ export async function usePreset(call: Call, folder: string, preset: string, vers
 export async function randomize(call: Call, folder: string, version: string, random?: () => number): Promise<DesignResult> {
   const item = readCharacter(folder);
   const creator = await readCreator(call, item.record.gender);
-  const now = setChoices(folder, randomChoices(creator, random), "Random", version);
+  const now = setChoices(folder, randomChoices(creator, random), "Random", version, creator.file);
   return result(now, creator, `${now.title}, at random`);
 }
 
@@ -65,6 +65,6 @@ export async function randomize(call: Call, folder: string, version: string, ran
 export async function startOver(call: Call, folder: string, version: string): Promise<DesignResult> {
   const item = readCharacter(folder);
   const creator = await readCreator(call, item.record.gender);
-  const now = setChoices(folder, {}, "Start over: the game's defaults", version);
+  const now = setChoices(folder, {}, "Start over: the game's defaults", version, creator.file);
   return result(now, creator, `${now.title} is back on the game's defaults`);
 }
