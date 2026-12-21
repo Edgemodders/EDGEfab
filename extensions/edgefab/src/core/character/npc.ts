@@ -11,9 +11,9 @@
 // - A plain NPC (base\characters\entities\citizen\citizen__default_wa.ent and _ma.ent) is an NPCPuppet .ent of 108
 //   components, none visual, whose appearances name .app looks; its .app look holds every visible part.
 //
-// The face is V's base face for now: the head stays V's morph target, its shapes unset (the owner's decision 5 is to
-// bake them). Unverified until the game can be run: the morph target head on an NPC, V's garments without garment
-// support, the record's $base.
+// The face is baked (faceBake.ts, the owner's decision 5): every morph target part a plain mesh with the design's
+// shapes, the face rig built from V's per-face rigs. Unverified until the game can be run: the baked face moving and
+// talking, V's garments without garment support, the record's $base.
 
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -25,6 +25,7 @@ import { handlesOf, readGameJson } from "../vehicle";
 import { choicesOf, clothesOf, genderWord, readCharacter, type CharacterGender, type CharacterItem } from "./character";
 import { activeOptions, readCreator, valueOf, type Creator } from "./creator";
 import { findItem, readWardrobe, BaseSlots, type Wardrobe } from "./wardrobe";
+import { bakeGlb, baseFaceRig, composeFaceRig, exportMorph, facePicks, rigModelSpace, type FaceFeature } from "./faceBake";
 
 type Call = (method: string, params: Record<string, unknown>) => Promise<unknown>;
 type Json = any;
@@ -93,8 +94,6 @@ export async function npcParts(call: Call, item: CharacterItem, opts: { creator?
     if (!look || look === "None") continue;
     add({ app: o.app, look, from: o.visible ? label(o.slot) : `${label(o.slot)} (${o.name})` });
   }
-  const shapes = Object.values(creator.options).filter((o) => o.kind === "morph" && on.has(o.name) && o.part === "head" && valueOf(creator, choices, o.name) !== o.defaultIndex);
-  if (shapes.length) notes.push(`The face's shapes (${shapes.map((o) => label(o.slot)).join(", ")}) aren't in the NPC yet: it has V's base face until the face is baked.`);
   const clothes = Object.entries(clothesOf(item));
   if (clothes.length) {
     const wardrobe = opts.wardrobe ?? (await readWardrobe(call));
@@ -235,9 +234,81 @@ export interface NpcAddResult {
   /** Every file written, relative to the project folder. */
   files: string[];
   notes: string[];
+  /** The face bake: each part baked with the shapes it took, the rig's game path, and each feature's donor rig. */
+  face: { baked: string[]; rig?: string; donors?: Record<FaceFeature, string> };
 }
 
 const resources = (project: ProjectFolders) => path.join(project.dir, "source", "resources");
+
+/** A morph target component made a plain skinned mesh on `mesh`, as a game NPC's head is (entGarmentSkinnedMeshComponent). */
+function plainComponent(c: Json, mesh: string): Json {
+  const { morphResource: _m, tags: _t, ...rest } = c;
+  return {
+    ...rest,
+    $type: "entGarmentSkinnedMeshComponent",
+    LODMode: "Appearance",
+    forcedLodDistance: "Default",
+    mesh: rp(mesh),
+    navigationImpact: { $type: "NavGenNavigationSetting", navmeshImpact: "Ignored" },
+    order: 0,
+    overrideMeshNavigationImpact: 1,
+    useProxyMeshAsShadowMesh: 0,
+  };
+}
+
+/**
+ * The face bake, in place on the look's components: every morph target part exported, the design's shapes applied,
+ * imported over its own base mesh as `<folder>\face\<morph>.mesh`, its component a plain mesh; the face rig combined and
+ * written as `<folder>\face\<name>_skeleton.rig`, face_rig pointing at it.
+ */
+async function bakeFace(r: NpcAddRequest & { item: CharacterItem; names: NpcNames; components: Json[]; work: string; files: string[]; rel: (f: string) => string; log: (line: string) => void }): Promise<{ notes: string[]; baked: string[]; rig?: string; donors?: Record<FaceFeature, string> }> {
+  const notes: string[] = [];
+  const morphs = r.components.filter((c) => c.$type === "entMorphTargetSkinnedMeshComponent");
+  if (!morphs.length) return { notes, baked: [] };
+  const gender = r.item.record.gender;
+  const creator = await readCreator(r.call, gender);
+  const picks = facePicks(creator, choicesOf(r.item));
+  r.log("Baking the face");
+  const { rig, donors } = await composeFaceRig(r.call, gender, picks);
+  const rigPath = toGame(r.names.folder, "face", `${r.names.name}_skeleton.rig`);
+  const rigFile = onDisk(r.project.archive, rigPath);
+  fs.mkdirSync(path.dirname(rigFile), { recursive: true });
+  await r.call("cr2w.fromJson", { outFile: rigFile, json: JSON.stringify(rig) });
+  r.files.push(r.rel(rigFile));
+  const rigs = { base: await baseFaceRig(r.call, gender), face: rigModelSpace(rig.Data.RootChunk) };
+  const baked: string[] = [];
+  const done = new Map<string, string>();
+  for (const c of morphs) {
+    const morph = String(val(c.morphResource?.DepotPath) ?? "");
+    if (!morph) continue;
+    let mesh = done.get(morph.toLowerCase());
+    if (!mesh) {
+      const stem = path.win32.basename(morph).replace(/\.morphtarget$/i, "");
+      const exp = await exportMorph(r.call, morph, path.join(r.work, "bake", stem));
+      const result = await bakeGlb(exp.glb, picks.morphs, rigs);
+      // Into the project's raw folder at the baked mesh's path, then imported over the morph target's own base mesh.
+      mesh = toGame(r.names.folder, "face", `${stem}.mesh`);
+      const glb = onDisk(r.project.raw, mesh.replace(/\.mesh$/i, ".glb"));
+      fs.mkdirSync(path.dirname(glb), { recursive: true });
+      fs.copyFileSync(exp.glb, glb);
+      const imported = (await r.call("project.import", { file: glb, rawDir: r.project.raw, archiveDir: r.project.archive, keep: false, template: exp.baseMesh })) as { ok: boolean };
+      const meshFile = onDisk(r.project.archive, mesh);
+      if (!imported.ok || !fs.existsSync(meshFile)) throw new NpcError(`REDbridge couldn't import the baked ${stem} over ${exp.baseMesh}.`);
+      r.files.push(r.rel(glb), r.rel(meshFile));
+      done.set(morph.toLowerCase(), mesh);
+      baked.push(`${stem}: ${result.applied.length ? result.applied.join(", ") : "the base shape"}${result.joints ? `, ${result.joints} joints moved` : ""}`);
+    }
+    r.components[r.components.indexOf(c)] = plainComponent(c, mesh);
+  }
+  const faceRig = r.components.find((c) => c.$type === "entAnimatedComponent" && val(c.name) === "face_rig");
+  if (faceRig) faceRig.rig = rp(rigPath);
+  else notes.push("The look has no face_rig: the baked face keeps V's rig.");
+  r.log(`Face baked: ${baked.length} parts, rig from ${FaceFeaturesWords(donors)}`);
+  return { notes, baked, rig: rigPath, donors };
+}
+
+const FaceFeaturesWords = (d: Record<FaceFeature, string>) =>
+  Object.entries(d).map(([f, p]) => `${f} ${(/\\h0_0(\d\d)_/.exec(p) ?? ["", "?"])[1]}`).join(", ");
 
 /** The design written into a project as an NPC: its .app, .ent, name, record and .xl. Adding again replaces them. */
 export async function addCharacterToProject(req: NpcAddRequest): Promise<NpcAddResult> {
@@ -286,6 +357,11 @@ export async function addCharacterToProject(req: NpcAddRequest): Promise<NpcAddR
       }
       for (const d of look.resolvedDependencies ?? []) deps.set(String(val(d.DepotPath)).toLowerCase(), d);
     }
+
+    // The face baked (decision 5): each morph target part a plain mesh with the design's shapes, the face rig built
+    // from the per-face rigs, so the joints match the shapes.
+    const face = await bakeFace({ ...req, item, names: n, components, work, files, rel, log });
+    notes.push(...face.notes);
 
     // The .app: the plain NPC's, with this one look.
     const appJson = structuredClone(template);
@@ -364,11 +440,11 @@ export async function addCharacterToProject(req: NpcAddRequest): Promise<NpcAddR
     // What was added, beside its files in source\raw.
     const record = path.join(req.project.raw, n.recordFile);
     fs.mkdirSync(path.dirname(record), { recursive: true });
-    const added = { format: 1, asset: { id: item.asset.id, name: item.title, kind: "character" }, gender, record: n.record, ent: n.ent, app: n.app, parts, notes, by: `EDGEfab ${req.version}`, date: new Date().toISOString() };
+    const added = { format: 1, asset: { id: item.asset.id, name: item.title, kind: "character" }, gender, record: n.record, ent: n.ent, app: n.app, parts, face: { baked: face.baked, rig: face.rig, donors: face.donors }, notes, by: `EDGEfab ${req.version}`, date: new Date().toISOString() };
     fs.writeFileSync(record, JSON.stringify(added, null, 2));
     files.push(rel(record));
     log(`${item.title} added: ${n.record}`);
-    return { names: n, parts, files, notes };
+    return { names: n, parts, files, notes, face: { baked: face.baked, rig: face.rig, donors: face.donors } };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

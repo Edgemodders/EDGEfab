@@ -226,7 +226,8 @@ export function registerCharacterTools(server: McpServer, kit: ToolKit): void {
         "Puts a Desk character where it is used. to 'project': into a WolvenKit project as an NPC of its own: an .app with one look made of the game's own looks its design names " +
         "(V's head by skin tone, face rig, hair, eyes, brows, teeth, makeup, cyberware, piercings, body, arms, nails, and its clothes for its body), an .ent copied from the game's plain citizen with that look, " +
         "its name in the game, and a TweakXL Character record (Character.<mod>_<name>, by $base on a friendly civilian of the game's) that spawns it; adding again replaces them. " +
-        "The face is V's base face for now: the face's shapes aren't in it yet (said in notes). Pack the project to put it in the game; unverified in the game so far. " +
+        "The face is baked: each morph target part (head, eyes, brows, teeth, marks, the chest) a plain mesh with the design's shapes, and the face rig built from V's per-face rigs (the eyes' rig, then the jaw, ear, nose and mouth bones from theirs), so the eyes sit right. " +
+        "A first add takes about a minute (each part exported and imported through REDbridge). Pack the project to put it in the game; unverified in the game so far. " +
         "to 'library': into the EDGE Library as <name>.character.asset (in folder, under the Library's root), or updated where it is, one version up.",
       inputSchema: {
         character: z.string().describe("The character's name (fab_character_list) or its folder."),
@@ -248,7 +249,7 @@ export function registerCharacterTools(server: McpServer, kit: ToolKit): void {
         const p = projectFolders(project);
         if (!p) throw new Error(`${project} is not a WolvenKit project (no .cpmodproj).`);
         const r = await addCharacterToProject({ folder: item.folder, project: p, call: await kit.call(), version: kit.version, mod });
-        return text({ record: r.names.record, ent: r.names.ent, app: r.names.app, parts: r.parts.map((x) => x.from), files: r.files, notes: r.notes });
+        return text({ record: r.names.record, ent: r.names.ent, app: r.names.app, parts: r.parts.map((x) => x.from), face: r.face, files: r.files, notes: r.notes });
       } catch (e) {
         return failure(e);
       }

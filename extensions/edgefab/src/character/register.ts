@@ -78,7 +78,7 @@ export function registerCharacter(context: vscode.ExtensionContext, deps: Charac
         deps.log(`${who.title} into ${project.name}: ${r.names.record}, ${r.files.length} files`);
         for (const n of r.notes) deps.log(`  ${n}`);
         const pick = await vscode.window.showInformationMessage(
-          `EDGEfab: ${who.title} is an NPC in ${project.name}: ${r.names.record}, ${r.parts.length} parts.${r.notes.length ? ` ${r.notes.join(" ")}` : ""} Pack the project to put it in the game.`,
+          `EDGEfab: ${who.title} is an NPC in ${project.name}: ${r.names.record}, ${r.parts.length} parts, its face baked (${r.face.baked.length} parts).${r.notes.length ? ` ${r.notes.join(" ")}` : ""} Pack the project to put it in the game.`,
           "Reveal Files",
         );
         if (pick) void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(path.join(project.dir, r.files[0])));

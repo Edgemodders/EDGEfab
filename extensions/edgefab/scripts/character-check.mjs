@@ -181,6 +181,27 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   fs.rmSync(who.folder, { recursive: true });
 }
 
+// ---- CDd: the face bake, on a GLB made here ---------------------------------------------------------------------------
+{
+  const { Document, NodeIO } = createRequire(path.resolve(here, "../package.json"))("@gltf-transform/core");
+  const doc = new Document();
+  const buf = doc.createBuffer();
+  const acc = (arr, type) => doc.createAccessor().setArray(new Float32Array(arr)).setType(type).setBuffer(buf);
+  const prim = doc.createPrimitive().setAttribute("POSITION", acc([0, 0, 0, 1, 0, 0, 0, 1, 0], "VEC3")).setAttribute("NORMAL", acc([0, 0, 1, 0, 0, 1, 0, 0, 1], "VEC3"));
+  for (const [name, dz, nx] of [["h051_eyes", 0.1, 0], ["h062_nose", 0.5, 1]]) prim.addTarget(doc.createPrimitiveTarget(name).setAttribute("POSITION", acc([0, 0, dz, 0, 0, dz, 0, 0, dz], "VEC3")).setAttribute("NORMAL", acc([nx, 0, 0, nx, 0, 0, nx, 0, 0], "VEC3")));
+  const mesh = doc.createMesh("face").addPrimitive(prim).setWeights([0, 0]);
+  doc.createScene().addChild(doc.createNode("face").setMesh(mesh));
+  const file = path.join(data, "bake.glb");
+  await new NodeIO().write(file, doc);
+  const r = await core.bakeGlb(file, ["h051", "breast_big"]);
+  const after = await new NodeIO().read(file);
+  const p = after.getRoot().listMeshes()[0].listPrimitives()[0];
+  const z = p.getAttribute("POSITION").getArray()[2];
+  const n = p.getAttribute("NORMAL").getArray();
+  check("CDd bake: the chosen shape applied by its morph name, the other left", r.applied.join() === "h051_eyes" && Math.abs(z - 0.1) < 1e-6, `${r.applied} z ${z}`);
+  check("CDd bake: every target taken out, normals kept whole", p.listTargets().length === 0 && Math.abs(Math.hypot(n[0], n[1], n[2]) - 1) < 1e-6);
+}
+
 // ---- CDd: names, and the Library --------------------------------------------------------------------------------------
 {
   const who = core.newCharacter({ name: "Night Owl", gender: "female", version: "check" });
@@ -374,6 +395,7 @@ if (withBridge) {
     // ---- CDd: the design as an NPC in a project ----
     await core.usePreset(bridge.call, fem.folder, "street", "check");
     await core.dress(bridge.call, fem.folder, [{ item: "Items.Pants_01_basic_01" }, { item: w.items.find((i) => i.slot === "feet").id }], "check");
+    await core.chooseControls(bridge.call, fem.folder, [{ which: "Eyes", value: "05" }, { which: "Nose", value: "08" }, { which: "Jaw", value: "12" }], "check");
     const project = core.projectFolders(makeProject("NpcCheck"));
     let t2 = Date.now();
     const npc = await core.addCharacterToProject({ folder: fem.folder, project, call: bridge.call, version: "check" });
@@ -384,7 +406,24 @@ if (withBridge) {
     const comps = look?.components ?? [];
     const has = (re) => comps.some((c) => re.test(String(v(c.mesh?.DepotPath) ?? v(c.morphResource?.DepotPath) ?? v(c.rig?.DepotPath) ?? "")));
     check("CDd: the .app, one look by the character's name, cooked", appRoot.appearances.length === 1 && v(look.name) === "preset_check" && !!look.compiledData?.Data, `${comps.length} components in ${took} ms`);
-    check("CDd: the face rig, V's head by its skin tone, hair, body, arms", has(/h0_000_pwa_c__basehead_skeleton\.rig$/) && has(/h0_000_pwa__morphs\.morphtarget$/) && has(/\\hair\\/) && has(/t0_000_pwa_base__full/) && has(/a0_000_pwa_base_hq__[lr]\.mesh$/));
+    check("CDd: the face rig, V's head by its skin tone, hair, body, arms", has(/\\face\\preset_check_skeleton\.rig$/) && has(/\\face\\h0_000_pwa__morphs\.mesh$/) && has(/\\hair\\/) && has(/t0_000_pwa_base__full/) && has(/a0_000_pwa_base_hq__[lr]\.mesh$/));
+    // The face bake (decision 5).
+    check("CDd bake: no morph target part left, each a baked mesh", !comps.some((c) => c.$type === "entMorphTargetSkinnedMeshComponent") && comps.filter((c) => /\\face\\.*\.mesh$/.test(String(v(c.mesh?.DepotPath) ?? ""))).length >= 8, `${comps.filter((c) => /\\face\\/.test(String(v(c.mesh?.DepotPath) ?? ""))).length} baked parts`);
+    const head = comps.find((c) => /\\face\\h0_000_pwa__morphs\.mesh$/.test(String(v(c.mesh?.DepotPath) ?? "")));
+    check("CDd bake: the head keeps its skin tone and its bindings", head?.$type === "entGarmentSkinnedMeshComponent" && v(head.meshAppearance) === "03_ca_senna" && !!head.skinning && !head.morphResource);
+    // Labels count from 01, the base: eyes 05 is index 4, its morph h041.
+    check("CDd bake: the head took the eyes, nose and jaw chosen", npc.face.baked.some((b) => /^h0_000_pwa__morphs: .*h041_eyes.*h072_nose.*h114_jaw/.test(b)), npc.face.baked[0]);
+    check("CDd bake: each feature's rig from its choice", /h0_004_/.test(npc.face.donors.eyes) && /h0_007_/.test(npc.face.donors.nose) && /h0_011_/.test(npc.face.donors.jaw) && /h0_000_/.test(npc.face.donors.ear), JSON.stringify(Object.fromEntries(Object.entries(npc.face.donors).map(([f, p]) => [f, path.win32.basename(p)]))));
+    const rig = await readBack(npc.face.rig);
+    const eyes04 = JSON.parse((await bridge.call("cr2w.toJson", { path: npc.face.donors.eyes })).json).Data.RootChunk;
+    const jaw11 = JSON.parse((await bridge.call("cr2w.toJson", { path: npc.face.donors.jaw })).json).Data.RootChunk;
+    const bone = (r, name) => r.boneTransforms[r.boneNames.map((x) => v(x)).indexOf(name)];
+    check("CDd bake: the rig the eyes' with the jaw's jaw bones", rig.boneNames.length === 344 && JSON.stringify(bone(rig, "l_J_eye_lid_up_rowA_0_JNT")) === JSON.stringify(bone(eyes04, "l_J_eye_lid_up_rowA_0_JNT")) && JSON.stringify(bone(rig, "l_J_jaw_nosabial_rowA_0_JNT")) === JSON.stringify(bone(jaw11, "l_J_jaw_nosabial_rowA_0_JNT")));
+    const baked = await readBack(head.mesh.DepotPath.$value);
+    const base = JSON.parse((await bridge.call("cr2w.toJson", { path: "base\\characters\\head\\player_base_heads\\player_female_average\\h0_000_pwa_c__basehead\\h0_000_pwa_c__basehead.mesh" })).json).Data.RootChunk;
+    const brm = (m, name) => m.boneRigMatrices[m.boneNames.map((x) => v(x)).indexOf(name)];
+    check("CDd bake: the baked head's eyelid bound where the rig has it, its Head joint as before", JSON.stringify(brm(baked, "l_J_eye_lid_up_rowA_0_JNT")) !== JSON.stringify(brm(base, "l_J_eye_lid_up_rowA_0_JNT")) && Math.abs(brm(baked, "Head").W.X - brm(base, "Head").W.X) < 1e-4);
+    check("CDd bake: its materials and appearances the base mesh's", baked.appearances.length === base.appearances.length);
     check("CDd: the clothes for her body, V's own (pwa)", has(/l1_012_pwa_pants__jeans_tight\.mesh$/) && comps.some((c) => /\\feet\\.*_pwa_/.test(String(v(c.mesh?.DepotPath) ?? ""))));
     check("CDd: no arm cyberware, first person, photo mode or proxy", !has(/mantisblade|launcher|strongarms|monowire|_fpp_|photo_mode|\\proxy\\/));
     check("CDd: under shoes, no bare feet", !has(/l0_000_pwa_base__(cs_flat|full)\.mesh$/));

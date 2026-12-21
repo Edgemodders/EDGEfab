@@ -19,3 +19,4 @@ export {
 export { characterWardrobe, dress, dressIn, wornOf, type DressPick, type DressResult, type Worn } from "./dress";
 export { addCharacterToProject, npcNames, npcParts, NpcBase, NpcError, type NpcAddRequest, type NpcAddResult, type NpcNames, type NpcPart } from "./npc";
 export { addCharacterToLibrary, type CharacterLibraryResult } from "./characterLibrary";
+export { bakeGlb, composeFaceRig, facePicks, faceRigs, rigModelSpace, FaceFeatures, type BakeResult, type FaceFeature, type FacePicks } from "./faceBake";
