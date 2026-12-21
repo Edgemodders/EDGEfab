@@ -835,6 +835,8 @@ The owner asked for a character designer on 2026-12-21; the Character Designer s
 | Tests use scratch data (`EDGEFAB_DATA`, `EDGE_LIBRARY_CONFIG`); a branch build never runs Connect an Assistant | It would put the branch's MCP server in `%LOCALAPPDATA%\EDGEfab\mcp`, where the owner's assistant runs it |
 | Releases stay with this session and the owner | One release path |
 
+**The go (2026-12-21):** CDa may start now. The session that builds CD (a new one on the owner's dev PC) starts from this section: it makes its worktree, tells the EDGEfab main session when it starts and before each merge into `main`, and keeps to the game folder's hold while the owner has one. CDb, CDc and CDd follow in order on its branch, each built while the one before waits on its test. Once the owner says yes to A, it files the REDcode request for a character stage. Before characters are released into the Library, it files the request to EDGEbuilder for the `character` kind in the shared rules, as `weathering` came through EDGEbuilder #13.
+
 **Still the owner's:** the draft's decision 4 (where the 3D lives: A, REDcode's character stage, with C as the first stage's stopgap, proposed) and 5 (EDGEfab bakes the NPC's face, proposed). CDa starts on what doesn't hang on them.
 
 ## Phases
