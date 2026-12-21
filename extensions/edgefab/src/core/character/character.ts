@@ -71,6 +71,11 @@ export interface CharacterRecord {
    * the default only. Kept per gender, since the two creators differ: switching back finds the first one's face again.
    */
   choices?: Partial<Record<CharacterGender, Record<string, number>>>;
+  /**
+   * The clothes (CDc), by wardrobe slot (wardrobe.ts's BaseSlots ids): each an item's TweakDB record, such as
+   * Items.Pants_01_basic_01. One outfit for both bodies: an item is the same record on either, its meshes per body.
+   */
+  clothes?: Record<string, string>;
 }
 
 /** asset.json, as every Desk and Library item has it. */
@@ -230,6 +235,19 @@ export function setChoices(folder: string, choices: Record<string, number>, did:
   return readCharacter(folder);
 }
 
+/** The clothes the character wears, by slot. */
+export const clothesOf = (item: CharacterItem): Record<string, string> => item.record.clothes ?? {};
+
+/** Keeps the character's clothes, `did` in its history. Answers the item as it is now. */
+export function setClothes(folder: string, clothes: Record<string, string>, did: string, version: string): CharacterItem {
+  const item = readCharacter(folder);
+  writeJson(recordFile(folder), { ...item.record, clothes } satisfies CharacterRecord);
+  item.asset.history.push({ tool: `EDGEfab ${version}`, did, date: new Date().toISOString() });
+  item.asset.tools = { ...item.asset.tools, edgefab: version };
+  writeJson(assetFile(folder), item.asset);
+  return readCharacter(folder);
+}
+
 /** A character in plain words, with the raw values one step away: for the page, the Desk and the MCP server. */
 export function describeCharacter(item: CharacterItem) {
   const doll = Doll[item.record.gender];
@@ -247,7 +265,9 @@ export function describeCharacter(item: CharacterItem) {
     },
     /** The creator's choices changed from the game's defaults, by option name (fab_character_creator says them in words). */
     choices: choicesOf(item),
-    stage: "The game's face and body choices are kept (CDb); seeing them on the doll and the wardrobe (CDc) come next.",
+    /** The clothes by slot, as TweakDB records (fab_character_wardrobe says them in words). */
+    clothes: clothesOf(item),
+    stage: "The game's face and body choices (CDb) and the clothes (CDc) are kept; seeing them on the doll comes next.",
   };
 }
 

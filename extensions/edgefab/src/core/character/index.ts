@@ -11,3 +11,9 @@ export {
   type ControlState, type Creator, type CreatorChoice, type CreatorControl, type CreatorGroup, type CreatorKind, type CreatorOption, type CreatorPart,
 } from "./creator";
 export { characterControls, chooseControls, randomize, startOver, usePreset, type DesignResult } from "./choose";
+export { clothesOf, setClothes } from "./character";
+export {
+  findItem, findSlot, iconFile, itemIcon, itemMeshes, keptWardrobe, readWardrobe, slotItems, BaseSlots, WardrobeError,
+  type IconRef, type Wardrobe, type WardrobeItem, type WardrobeSlot,
+} from "./wardrobe";
+export { characterWardrobe, dress, dressIn, wornOf, type DressPick, type DressResult, type Worn } from "./dress";

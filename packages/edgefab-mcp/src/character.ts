@@ -6,8 +6,17 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import {
   characterControls, chooseControls, describeCharacter, dollInBox, findCharacter, findControl, listCharacters, newCharacter, randomize, setGender, startOver, usePreset, Doll,
-  type CharacterGender, type DesignResult,
+  characterWardrobe, dress, findItem, itemIcon, itemMeshes, slotItems, BaseSlots,
+  type CharacterGender, type DesignResult, type DressResult,
 } from "../../../extensions/edgefab/src/core";
+
+/** What a character wears, slot by slot, in words. */
+const wornInWords = (r: DressResult) => ({
+  character: r.item.title,
+  gender: r.item.record.gender,
+  said: r.said,
+  slots: r.worn.map((x) => ({ slot: x.slot.label, wears: x.item ? { item: x.item.id, name: x.item.name } : x.missing ? `${x.missing}, not in the game now` : "nothing" })),
+});
 import { showInShadowBox } from "../../shadow-box/client/shadowBox";
 
 type Call = (method: string, params: Record<string, unknown>) => Promise<unknown>;
@@ -113,6 +122,50 @@ export function registerCharacterTools(server: McpServer, kit: ToolKit): void {
   );
 
   server.registerTool(
+    "fab_character_wardrobe",
+    {
+      annotations: kit.annotations.reads,
+      description:
+        `A character's Wardrobe: the game's clothes in its base slots (${BaseSlots.map((s) => s.label).join(", ")}). ` +
+        "With only character: each slot and what the character wears there. With slot: that slot's items, each its record (such as Items.Pants_01_basic_01) and its name in the game, " +
+        "by query words when given (the phrase first, the game's own before test records), else by name, limit at a time from offset. " +
+        "With item: that item's meshes for each body (the woman's and the man's) and its icon as a PNG file for the character's body. " +
+        "Read from the game's files through REDbridge the first time (about 10 seconds; the game need not run), then kept. Put clothes on with fab_character_set's wear.",
+      inputSchema: {
+        character: z.string().describe("The character's name (fab_character_list) or its folder."),
+        slot: z.string().optional().describe("A slot by name, such as Legs or Outer Torso."),
+        query: z.string().optional().describe("With slot: words to search its items by, such as 'leather jacket'."),
+        offset: z.number().int().min(0).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        item: z.string().optional().describe("An item's record, such as Items.Pants_01_basic_01: its meshes per body and its icon."),
+      },
+    },
+    async ({ character, slot, query, offset, limit, item }) => {
+      try {
+        const who = findCharacter(character);
+        const call = await kit.call();
+        const r = await characterWardrobe(call, who.folder);
+        if (item) {
+          const it = findItem(r.wardrobe, item);
+          if (!it) throw new Error(`The game has no clothing item ${item}.`);
+          const meshes = await itemMeshes(call, it);
+          const icon = await itemIcon(call, it, who.record.gender).catch(() => undefined);
+          return text({ item: it.id, name: it.name, slot: BaseSlots.find((s) => s.id === it.slot)?.label, meshes, icon: icon ?? "the game has no icon for it" });
+        }
+        if (slot) {
+          const all = slotItems(r.wardrobe, slot, query);
+          const from = offset ?? 0;
+          const n = limit ?? 50;
+          return text({ slot, query, total: all.length, offset: from, items: all.slice(from, from + n).map((i) => ({ item: i.id, name: i.name })) });
+        }
+        return text(wornInWords(r));
+      } catch (e) {
+        return failure(e);
+      }
+    },
+  );
+
+  server.registerTool(
     "fab_character_set",
     {
       annotations: kit.annotations.onThisPc,
@@ -120,7 +173,9 @@ export function registerCharacterTools(server: McpServer, kit: ToolKit): void {
         "Changes a character on the Desk, as the Character tab does. gender puts the doll on the other base body (each gender keeps its own Body and Face choices). " +
         "choose sets Body and Face controls (fab_character_creator lists them): each { control, value } with value a choice's number from fab_character_creator, its label (\"05\"), or a color's words (\"warm ivory\"), applied in order, " +
         "so set a hairstyle before its hair color. preset puts on one of the game's own looks (corpo, nomad, street) in place of the choices; random picks every control the game's Randomize changes; start_over goes back to the game's defaults. " +
-        "One of these per call, gender first if both. The doll does not show Body and Face choices yet; they are kept with the character, in the game's own preset form.",
+        "One of these per call, gender first if both. The doll does not show Body and Face choices yet; they are kept with the character, in the game's own preset form. " +
+        "wear puts clothes on (items from fab_character_wardrobe, each into its own slot, replacing what was there) and take_off empties slots by name; both together are one change, done in that order. " +
+        "Clothes are one outfit for both bodies.",
       inputSchema: {
         character: z.string().describe("The character's name (fab_character_list) or its folder."),
         gender: Gender.optional(),
@@ -128,17 +183,24 @@ export function registerCharacterTools(server: McpServer, kit: ToolKit): void {
         preset: z.string().optional().describe("corpo, nomad or street"),
         random: z.boolean().optional(),
         start_over: z.boolean().optional(),
+        wear: z.array(z.string()).optional().describe("Items' records, such as Items.Pants_01_basic_01."),
+        take_off: z.array(z.string()).optional().describe("Slots by name, such as Legs."),
       },
     },
-    async ({ character, gender, choose, preset, random, start_over }) => {
+    async ({ character, gender, choose, preset, random, start_over, wear, take_off }) => {
       try {
         let item = findCharacter(character);
         if (gender) item = setGender(item.folder, gender as CharacterGender, kit.version);
-        const asks = [choose?.length, preset, random, start_over].filter(Boolean).length;
-        if (asks > 1) throw new Error("One of choose, preset, random or start_over per call.");
+        const dressing = !!(wear?.length || take_off?.length);
+        const asks = [choose?.length, preset, random, start_over, dressing].filter(Boolean).length;
+        if (asks > 1) throw new Error("One of choose, preset, random, start_over or wear and take_off per call.");
         if (!asks) {
-          if (!gender) throw new Error("Nothing to change: pass gender, choose, preset, random or start_over.");
+          if (!gender) throw new Error("Nothing to change: pass gender, choose, preset, random, start_over, wear or take_off.");
           return text(describeCharacter(item));
+        }
+        if (dressing) {
+          const picks = [...(wear ?? []).map((i) => ({ item: i })), ...(take_off ?? []).map((s) => ({ slot: s, item: null }))];
+          return text(wornInWords(await dress(await kit.call(), item.folder, picks, kit.version)));
         }
         const call = await kit.call();
         const r = choose?.length

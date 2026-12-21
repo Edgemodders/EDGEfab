@@ -1,8 +1,9 @@
-// CDa, the doll, and CDb, Body and Face (docs/testing.md, "CDa: The doll" and "CDb: Body and Face"), part A: the
-// character item on a scratch Desk, the creator's switchers on a small creator made here, the MCP tools through the
-// built server, and with --bridge the game's side read through REDbridge (reads only: the game need not run): every
-// doll file is in the game, each .anims names the doll's rig and holds its idle at the length recorded, the inventory
-// graph's default state plays that idle, and the game's own creators, presets, choices by words and Random.
+// CDa the doll, CDb Body and Face and CDc the Wardrobe (docs/testing.md, their sections), part A: the character item on
+// a scratch Desk, the creator's switchers on a small creator made here, dressing on a small wardrobe made here, the MCP
+// tools through the built server, and with --bridge the game's side read through REDbridge (reads only: the game need
+// not run): every doll file is in the game, each .anims names the doll's rig and holds its idle at the length recorded,
+// the inventory graph's default state plays that idle, the game's own creators, presets, choices by words and Random,
+// and the game's clothes with their icons and each body's meshes.
 // Usage (after node esbuild.mjs): node scripts/character-check.mjs [--bridge]
 import { createRequire } from "node:module";
 import * as fs from "node:fs";
@@ -146,6 +147,32 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   fs.rmSync(who.folder, { recursive: true });
 }
 
+// ---- CDc: dressing, on a small wardrobe made here --------------------------------------------------------------------
+{
+  const item = (id, name, slot) => ({ id, name, slot, entity: "e", appearance: "a_", icons: {} });
+  const w = { format: 1, items: [item("Items.Pants_A", "Rocker pants", "legs"), item("Items.Pants_B", "Cargo pants", "legs"), item("Items.Boots_A", "Boots", "feet"), item("Items.Jacket_A", "Leather jacket", "outer_torso")] };
+  check("CDc: nine base slots, found by label, id or the game's area", core.BaseSlots.length === 9 && core.findSlot("Outer Torso").id === "outer_torso" && core.findSlot("legs").id === "legs" && core.findSlot("LegArmor").id === "legs");
+  check("CDc: a slot's items by name", core.slotItems(w, "Legs").map((i) => i.name).join(",") === "Cargo pants,Rocker pants");
+  check("CDc: a slot's items by search words", core.slotItems(w, "legs", "rocker")[0]?.id === "Items.Pants_A");
+  check("CDc: an item found with or without Items.", core.findItem(w, "pants_b")?.id === "Items.Pants_B" && core.findItem(w, "Items.Boots_A")?.slot === "feet");
+  let r = core.dressIn(w, {}, [{ item: "Items.Pants_A" }, { slot: "Feet", item: "Items.Boots_A" }]);
+  check("CDc: an item goes in its own slot", r.clothes.legs === "Items.Pants_A" && r.clothes.feet === "Items.Boots_A" && r.said.join("|") === "Rocker pants in Legs|Boots in Feet");
+  r = core.dressIn(w, r.clothes, [{ item: "Items.Pants_B" }]);
+  check("CDc: another item replaces what the slot wore", r.clothes.legs === "Items.Pants_B");
+  r = core.dressIn(w, r.clothes, [{ slot: "Legs", item: null }]);
+  check("CDc: a slot taken off", !("legs" in r.clothes) && r.said[0] === "Legs off");
+  check("CDc: an item for another slot is refused in words", throwsLike(() => core.dressIn(w, {}, [{ slot: "Feet", item: "Items.Jacket_A" }]), /Leather jacket goes in Outer Torso, not Feet/));
+  check("CDc: an item the game hasn't got is refused", throwsLike(() => core.dressIn(w, {}, [{ item: "Items.Nope" }]), /no clothing item Items.Nope/));
+  check("CDc: a slot the game hasn't got is refused", throwsLike(() => core.dressIn(w, {}, [{ slot: "Wings", item: null }]), /No slot Wings/));
+  const worn = core.wornOf(w, { feet: "Items.Boots_A", head: "Items.Gone" });
+  check("CDc: what is worn, a record the game no longer has said", worn.find((x) => x.slot.id === "feet").item?.name === "Boots" && worn.find((x) => x.slot.id === "head").missing === "Items.Gone" && !worn.find((x) => x.slot.id === "legs").item);
+  const who = core.newCharacter({ name: "Clothes", gender: "female", version: "check" });
+  core.setClothes(who.folder, { feet: "Items.Boots_A" }, "Wears Boots in Feet", "check");
+  const now = core.setGender(who.folder, "male", "check");
+  check("CDc: clothes kept in character.json, one outfit for both bodies", core.clothesOf(now).feet === "Items.Boots_A" && now.asset.history.some((h) => h.did === "Wears Boots in Feet"));
+  fs.rmSync(who.folder, { recursive: true });
+}
+
 // ---- the MCP tools -------------------------------------------------------------------------------------------------
 {
   const mcpRequire = createRequire(path.resolve(here, "../../../packages/edgefab-mcp/package.json"));
@@ -166,7 +193,8 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   };
   const { tools } = await client.listTools();
   const mine = tools.filter((t) => t.name.startsWith("fab_character_")).map((t) => t.name).sort();
-  check("five fab_character_ tools", mine.join(",") === "fab_character_box,fab_character_creator,fab_character_list,fab_character_new,fab_character_set", mine.join(", "));
+  check("six fab_character_ tools", mine.join(",") === "fab_character_box,fab_character_creator,fab_character_list,fab_character_new,fab_character_set,fab_character_wardrobe", mine.join(", "));
+  check("fab_character_wardrobe only reads", tools.find((t) => t.name === "fab_character_wardrobe")?.annotations?.readOnlyHint === true);
   const list = tools.find((t) => t.name === "fab_character_list");
   check("fab_character_list only reads", list?.annotations?.readOnlyHint === true && list?.annotations?.openWorldHint === false);
   check("fab_character_creator only reads", tools.find((t) => t.name === "fab_character_creator")?.annotations?.readOnlyHint === true);
@@ -195,6 +223,16 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
     check("fab_character_set: the game's nomad preset", !pr.error && /nomad preset/.test(pr.json?.said ?? ""), pr.error ? pr.text : "");
     const two = await call("fab_character_set", { character: "Ripperdoc", random: true, start_over: true });
     check("fab_character_set: one change per call", two.error && /One of choose/.test(two.text));
+    const wr = await call("fab_character_wardrobe", { character: "Ripperdoc" });
+    check("fab_character_wardrobe: the nine slots, nothing worn", !wr.error && wr.json?.slots?.length === 9 && wr.json.slots.every((s) => s.wears === "nothing"), wr.error ? wr.text : "");
+    const legs = await call("fab_character_wardrobe", { character: "Ripperdoc", slot: "Legs", query: "pants", limit: 5 });
+    check("fab_character_wardrobe: a slot's items by words, a page at a time", !legs.error && legs.json?.items?.length === 5 && legs.json.total > 5, legs.error ? legs.text : `${legs.json?.total} found`);
+    const one = await call("fab_character_wardrobe", { character: "Ripperdoc", item: "Items.Pants_01_basic_01" });
+    check("fab_character_wardrobe: an item's meshes for each body and its icon", !one.error && /pma_/.test(one.json?.meshes?.male?.[0] ?? "") && /pwa_/.test(one.json?.meshes?.female?.[0] ?? "") && /\.png$/.test(one.json?.icon ?? ""), one.error ? one.text : JSON.stringify(one.json?.meshes));
+    const on = await call("fab_character_set", { character: "Ripperdoc", wear: ["Items.Pants_01_basic_01"], take_off: ["Feet"] });
+    check("fab_character_set: wear and take_off", !on.error && on.json?.slots?.find((s) => s.slot === "Legs")?.wears?.item === "Items.Pants_01_basic_01", on.error ? on.text : on.json?.said);
+    const wrong = await call("fab_character_set", { character: "Ripperdoc", wear: ["Items.Pants_01_basic_01"], random: true });
+    check("fab_character_set: wear is a change of its own", wrong.error && /One of choose/.test(wrong.text));
   }
   // Without the game the box says so; it never starts or touches the game.
   const b = await call("fab_character_box", { character: "Ripperdoc" });
@@ -270,6 +308,33 @@ if (withBridge) {
     check("CDb: Random leaves genitals alone", !Object.keys(core.choicesOf(rnd.item)).some((k) => /^(genitals|penis|vagina)/.test(k)) && Object.keys(core.choicesOf(rnd.item)).length > 20);
     const clean = await core.startOver(bridge.call, fem.folder, "check");
     check("CDb: Start Over empties the choices", Object.keys(core.choicesOf(clean.item)).length === 0);
+
+    // ---- CDc on the game's own clothes ----
+    let t1 = Date.now();
+    const w = await core.readWardrobe(bridge.call, { rebuild: true });
+    const wRead = Date.now() - t1;
+    t1 = Date.now();
+    await core.readWardrobe(bridge.call);
+    const wKept = Date.now() - t1;
+    const per = Object.fromEntries(core.BaseSlots.map((s) => [s.id, w.items.filter((i) => i.slot === s.id).length]));
+    check("CDc: the game's clothes with an appearance, in the nine slots", w.items.length > 1800 && core.BaseSlots.every((s) => per[s.id] > 0), `${w.items.length} items in ${wRead} ms, kept ${wKept} ms: ${JSON.stringify(per)}`);
+    const withIcon = w.items.filter((i) => i.icons.female || i.icons.male).length;
+    check("CDc: nearly every item has an icon (clothing_ and outfit_, plain and TPP_)", withIcon / w.items.length > 0.99, `${withIcon} of ${w.items.length}`);
+    check("CDc: the kept read is quick", wKept < 200, `${wKept} ms`);
+    const pants = core.findItem(w, "Items.Pants_01_basic_01");
+    check("CDc: an item's name in the game", pants?.name === "Comfy rocker aramid-weave slim-fits", pants?.name);
+    const icon = await core.itemIcon(bridge.call, pants, "female");
+    const png = icon && fs.readFileSync(icon);
+    const pw = png ? png.readUInt32BE(16) : 0;
+    const ph = png ? png.readUInt32BE(20) : 0;
+    check("CDc: its icon cut from the 1080p atlas, a real picture", !!png && png.slice(1, 4).toString() === "PNG" && pw > 20 && ph > 40 && ph > pw, `${pw}x${ph}`);
+    const outfit = w.items.find((i) => i.slot === "outfit" && i.icons.female);
+    const oicon = outfit && (await core.itemIcon(bridge.call, outfit, "female"));
+    check("CDc: an outfit's icon too (UIIcon.outfit_)", !!oicon && fs.existsSync(oicon), outfit?.id);
+    const meshes = await core.itemMeshes(bridge.call, pants);
+    check("CDc: its meshes for each body, V's own (pwa, pma)", /_pwa_/.test(meshes.female[0] ?? "") && /_pma_/.test(meshes.male[0] ?? ""), JSON.stringify(meshes));
+    const dressed = await core.dress(bridge.call, fem.folder, [{ item: "Items.Pants_01_basic_01" }], "check");
+    check("CDc: dressed through REDbridge's wardrobe", dressed.said === "Preset check: Comfy rocker aramid-weave slim-fits in Legs", dressed.said);
   } finally {
     bridge.client.stop();
   }

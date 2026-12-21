@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
-  partMaterialsView, plainChoice, readPartMaterials, describeCharacter, isCharacterFolder, readCharacter,
+  partMaterialsView, plainChoice, readPartMaterials, describeCharacter, isCharacterFolder, readCharacter, choicesOf, clothesOf, findItem, keptWardrobe, BaseSlots,
   type CharacterItem, type EditRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 
@@ -175,7 +175,8 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       const d = describeCharacter(entry.character);
       return [
         { kind: "line", label: d.doll.body, detail: d.gender === "female" ? "female" : "male", icon: "person", tooltip: `${d.doll.plays}\n${d.doll.anims}\n\nThe Character tab switches female or male and shows the doll.` },
-        { kind: "line", label: "The plain doll so far", detail: "face, body and wardrobe come next", icon: "info", tooltip: d.stage },
+        ...this.characterLines(entry.character),
+        { kind: "line", label: "The doll stands plain", detail: "seeing the choices on it comes next", icon: "info", tooltip: d.stage },
         ...this.licenseLine(entry),
       ];
     }
@@ -266,6 +267,18 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
     if (entry.library) lines.push({ kind: "line", label: `In the Library, version ${entry.library.version}`, detail: entry.library.path, icon: "library", tooltip: `${entry.library.path}
 Add to Library again updates it there, one version up.` });
     return [...lines, ...this.licenseLine(entry)];
+  }
+
+  /** A character's Body and Face choices and clothes (CDb, CDc), named from the game's wardrobe as last read. */
+  private characterLines(c: CharacterItem): Item[] {
+    const choices = Object.keys(choicesOf(c)).length;
+    const clothes = Object.entries(clothesOf(c));
+    const w = keptWardrobe();
+    const names = clothes.map(([slot, id]) => `${BaseSlots.find((s) => s.id === slot)?.label ?? slot}: ${(w && findItem(w, id)?.name) ?? id}`);
+    return [
+      { kind: "line", label: choices ? `Body and Face: ${choices} choices` : "Body and Face: the game's defaults", icon: "smiley", tooltip: "Changed from the game's defaults, in the Character tab's Body and Face." },
+      { kind: "line", label: clothes.length ? `Wears ${clothes.length} item${clothes.length === 1 ? "" : "s"}` : "No clothes yet", detail: names.join("; "), icon: "tag", tooltip: names.join("\n") || "The Character tab's Wardrobe dresses it." },
+    ];
   }
 
   private licenseLine(entry: DeskEntry): Item[] {

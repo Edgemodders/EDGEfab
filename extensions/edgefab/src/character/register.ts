@@ -16,6 +16,8 @@ export interface CharacterDeps {
   folderOf(item: unknown): string | undefined;
   /** REDbridge for a read of the game's files, with a progress note (extension.ts's withBridge). */
   withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string) => void) => Promise<T>): Promise<T>;
+  /** REDcode's running REDbridge, for small reads with no progress note (icons); undefined without one. */
+  quietBridge(): Promise<BridgeCall | undefined>;
 }
 
 export function registerCharacter(context: vscode.ExtensionContext, deps: CharacterDeps): void {
@@ -23,6 +25,7 @@ export function registerCharacter(context: vscode.ExtensionContext, deps: Charac
     changed: deps.refreshDesk,
     log: deps.log,
     withBridge: deps.withBridge,
+    quietBridge: deps.quietBridge,
     icon: vscode.Uri.joinPath(context.extensionUri, "images", "icon.png"),
   };
   context.subscriptions.push(

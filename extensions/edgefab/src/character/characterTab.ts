@@ -11,7 +11,8 @@ import * as path from "node:path";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import {
   chooseIn, choicesOf, controlStates, dollInBox, findControl, genderWord, keptCreator, randomChoices, readCharacter, readCreator, readPreset, setChoices, setGender, CreatorGroups, Doll,
-  type CharacterGender, type CharacterItem, type Creator,
+  clothesOf, dressIn, findItem, findSlot, iconFile, itemIcon, keptWardrobe, readWardrobe, setClothes, slotItems, wornOf,
+  type CharacterGender, type CharacterItem, type Creator, type WardrobeItem,
 } from "../core";
 import { gameIsThere, NoGame, showInShadowBox } from "../../../../packages/shadow-box/client/shadowBox";
 
@@ -44,9 +45,21 @@ export interface CharacterTabHooks {
   log(line: string): void;
   /** REDbridge for a read of the game's files, with a progress note. */
   withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string) => void) => Promise<T>): Promise<T>;
+  /** REDcode's running REDbridge, for small reads with no progress note (icons). */
+  quietBridge(): Promise<BridgeCall | undefined>;
   /** The tab's icon (EDGEfab's). */
   icon?: vscode.Uri;
 }
+
+/** An item as the page shows it: its name and its icon once cut. */
+interface PageItem {
+  id: string;
+  name: string;
+  icon?: string;
+}
+
+/** How many items a slot's grid shows at a time. */
+const ItemsPage = 60;
 
 /** A control as the page draws it: its choices without the game's raw values. */
 interface PageControl {
@@ -67,6 +80,8 @@ interface PageState {
   shown: boolean;
   /** The game's creator for this gender, grouped; absent until it has been read on this PC. */
   creator?: { groups: { name: string; controls: PageControl[] }[]; presets: string[]; changed: number };
+  /** The base slots and what each wears; absent until the game's clothes have been read on this PC. */
+  wardrobe?: { slots: { id: string; label: string; item?: PageItem; missing?: string }[] };
   busy?: string;
   note?: string;
   error?: string;
@@ -81,7 +96,11 @@ type FromPage =
   | { type: "choose"; slot: string; option?: string; value: number }
   | { type: "preset"; name: string }
   | { type: "random" }
-  | { type: "startOver" };
+  | { type: "startOver" }
+  | { type: "readWardrobe" }
+  | { type: "items"; slot: string; query: string; offset: number }
+  | { type: "wear"; item: string }
+  | { type: "off"; slot: string };
 
 const tabs = new Map<string, CharacterTab>();
 const keyOf = (folder: string) => path.resolve(folder).toLowerCase();
@@ -145,7 +164,8 @@ class CharacterTab {
   private disposed = false;
 
   constructor(readonly folder: string, private readonly hooks: CharacterTabHooks, restored?: vscode.WebviewPanel) {
-    const options = { enableScripts: true, localResourceRoots: [] as vscode.Uri[] };
+    // The clothes' icons, cut from the game's atlases into EDGEfab's folder (wardrobe.ts's iconFile).
+    const options = { enableScripts: true, localResourceRoots: [vscode.Uri.file(path.dirname(iconFile("x")))] };
     if (restored) {
       this.panel = restored;
       this.panel.webview.options = options;
@@ -197,6 +217,7 @@ class CharacterTab {
       doll: { body: doll.label, clip: doll.idle, seconds: doll.idleSeconds, anims: doll.anims },
       shown: !!this.dollAnims && animsTabs(this.dollAnims).length > 0,
       creator: this.creatorState(item),
+      wardrobe: this.wardrobeState(item),
       busy: this.busy,
       note: this.note,
       error: this.error,
@@ -226,6 +247,95 @@ class CharacterTab {
     return { groups, presets: creator.presets.map((p) => p.name), changed: Object.keys(choicesOf(item)).length };
   }
 
+  /** An item for the page: its icon's webview address when it has been cut (the rest come as icon messages). */
+  private pageItem(i: WardrobeItem, gender: CharacterGender): PageItem {
+    const ref = i.icons[gender] ?? i.icons[gender === "female" ? "male" : "female"];
+    const file = ref ? iconFile(ref.part) : undefined;
+    return { id: i.id, name: i.name, ...(file && fs.existsSync(file) ? { icon: this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString() } : {}) };
+  }
+
+  /** The base slots and what the character wears in each, as last read on this PC. */
+  private wardrobeState(item: CharacterItem): PageState["wardrobe"] {
+    const w = keptWardrobe();
+    if (!w) return undefined;
+    const worn = wornOf(w, clothesOf(item));
+    const missing = worn.filter((x) => x.item && !this.pageItem(x.item, item.record.gender).icon).map((x) => x.item!);
+    if (missing.length) void this.cutIcons(missing, item.record.gender);
+    return {
+      slots: worn.map((x) => ({ id: x.slot.id, label: x.slot.label, ...(x.item ? { item: this.pageItem(x.item, item.record.gender) } : {}), ...(x.missing ? { missing: x.missing } : {}) })),
+    };
+  }
+
+  /** Icons cut one after another through REDcode's REDbridge, each sent to the page as it is ready. Quietly none without a bridge. */
+  private cutting = Promise.resolve();
+  private cutIcons(items: WardrobeItem[], gender: CharacterGender): Promise<void> {
+    this.cutting = this.cutting.then(async () => {
+      const call = await this.hooks.quietBridge().catch(() => undefined);
+      if (!call) return;
+      for (const i of items) {
+        if (this.disposed) return;
+        try {
+          const file = await itemIcon(call, i, gender);
+          if (file) void this.panel.webview.postMessage({ type: "icon", id: i.id, uri: this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString() });
+        } catch (e) {
+          this.hooks.log(`Icon of ${i.id}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+    });
+    return this.cutting;
+  }
+
+  /** A slot's items for the page's grid, a page at a time, by search words when given. */
+  private sendItems(m: Extract<FromPage, { type: "items" }>): void {
+    const item = this.item();
+    const w = keptWardrobe();
+    if (!item || !w) return;
+    const all = slotItems(w, m.slot, m.query);
+    const shown = all.slice(m.offset, m.offset + ItemsPage);
+    const gender = item.record.gender;
+    const page = shown.map((i) => this.pageItem(i, gender));
+    void this.panel.webview.postMessage({ type: "items", slot: m.slot, query: m.query, offset: m.offset, total: all.length, items: page });
+    const uncut = shown.filter((_, k) => !page[k].icon);
+    if (uncut.length) void this.cutIcons(uncut, gender);
+    if (m.offset === 0 && !m.query) void this.playSlotClip(m.slot);
+  }
+
+  /** The doll beside plays a slot's check clip, as the game's inventory does, when the doll is open and the slot has one. */
+  private async playSlotClip(slot: string): Promise<void> {
+    const item = this.item();
+    const s = findSlot(slot);
+    if (!item || !s || !this.dollAnims || !animsTabs(this.dollAnims).length) return;
+    const api = await redcodeAnimations();
+    const doll = Doll[item.record.gender];
+    await api?.openAnimation?.(doll.anims, s.clip ?? doll.idle).catch(() => undefined);
+    this.panel.reveal(this.panel.viewColumn, true);
+  }
+
+  private async readWardrobe(): Promise<void> {
+    this.busy = "Reading the game's clothes and their icons...";
+    this.post();
+    const w = await this.hooks.withBridge("EDGEfab: reading the game's clothes", (call, step) => readWardrobe(call, { rebuild: true, log: step }));
+    this.hooks.log(`Wardrobe: ${w.items.length} items`);
+  }
+
+  /** An item put on (its slot is the item's) or a slot emptied, kept in the character's record. */
+  private wear(m: Extract<FromPage, { type: "wear" | "off" }>): void {
+    const item = this.item();
+    const w = keptWardrobe();
+    if (!item || !w) return;
+    const picks = m.type === "wear" ? [{ item: m.item }] : [{ slot: m.slot, item: null }];
+    const { clothes, said } = dressIn(w, clothesOf(item), picks);
+    if (!said.length) return;
+    setClothes(this.folder, clothes, `Wears ${said.join(", ")}`, __VERSION__);
+    this.hooks.log(`${item.title}: ${said.join(", ")}`);
+    this.note = `${said.join(", ")}.`;
+    this.hooks.changed();
+    if (m.type === "wear") {
+      const worn = findItem(w, m.item);
+      if (worn) void this.playSlotClip(worn.slot);
+    }
+  }
+
   /** The kept creator for the character's gender, read through REDbridge first when there is none. */
   private async creator(item: CharacterItem): Promise<Creator> {
     const kept = keptCreator(item.record.gender);
@@ -244,9 +354,23 @@ class CharacterTab {
   private async onMessage(m: FromPage): Promise<void> {
     if (m.type === "ready") {
       this.post();
-      // The first time on this PC, the game's creator is read for the page's left side.
+      // The first time on this PC, the game's creator (the left side) and clothes (the right) are read, one after the other.
       const item = this.item();
-      if (item && !keptCreator(item.record.gender) && !this.busy) void this.onMessage({ type: "read" });
+      if (item && !this.busy)
+        void (async () => {
+          if (!keptCreator(item.record.gender)) await this.onMessage({ type: "read" });
+          if (!keptWardrobe()) await this.onMessage({ type: "readWardrobe" });
+        })();
+      return;
+    }
+    // A slot's grid asks while anything else runs: it only reads what is kept.
+    if (m.type === "items") {
+      try {
+        this.sendItems(m);
+      } catch (e) {
+        this.error = e instanceof Error ? e.message : String(e);
+        this.post();
+      }
       return;
     }
     if (this.busy) return;
@@ -259,7 +383,9 @@ class CharacterTab {
       else if (m.type === "read") {
         const item = this.item();
         if (item) await this.readCreator(item);
-      } else await this.change(m);
+      } else if (m.type === "readWardrobe") await this.readWardrobe();
+      else if (m.type === "wear" || m.type === "off") this.wear(m);
+      else await this.change(m);
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
       this.hooks.log(`Character: ${this.error}`);
@@ -362,7 +488,7 @@ class CharacterTab {
 
   private html(): string {
     const nonce = crypto.randomBytes(16).toString("base64");
-    const csp = `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`;
+    const csp = `default-src 'none'; img-src ${this.panel.webview.cspSource}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`;
     const folder = JSON.stringify(this.folder).replace(/</g, "\\u003c");
     return `<!doctype html>
 <html lang="en">
@@ -387,7 +513,7 @@ class CharacterTab {
   .gender { display: inline-flex; border: 1px solid var(--line); border-radius: 2px; }
   .gender button { border-radius: 0; color: var(--vscode-foreground); background: transparent; padding: 5px 16px; }
   .gender button[aria-pressed="true"] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-  .layout { display: grid; grid-template-columns: minmax(320px, 1.6fr) minmax(240px, 1fr) minmax(180px, 1fr); gap: 22px; align-items: start; max-width: 1240px; }
+  .layout { display: grid; grid-template-columns: minmax(320px, 1.5fr) minmax(220px, .9fr) minmax(300px, 1.4fr); gap: 22px; align-items: start; max-width: 1400px; }
   .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
   .tools .count { color: var(--muted); font-size: .9em; }
   select { font: inherit; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, var(--line)); padding: 3px 4px; border-radius: 2px; min-width: 0; }
@@ -398,6 +524,21 @@ class CharacterTab {
   .row button { padding: 2px 8px; color: var(--vscode-foreground); background: transparent; border-color: var(--line); }
   .row.none { color: var(--muted); }
   .row.changed .name::after { content: " •"; color: var(--vscode-charts-yellow, var(--accent)); }
+  .slot { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 4px 6px; margin: 0 0 4px; color: var(--vscode-foreground); background: transparent; border: 1px solid var(--line); }
+  .slot[aria-expanded="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .slot .pic, .tile .pic { width: 44px; height: 44px; object-fit: contain; background: rgba(128,128,128,.12); border-radius: 2px; }
+  .slot .what { overflow: hidden; }
+  .slot .what b { display: block; font-weight: 600; }
+  .slot .what span { display: block; color: var(--muted); font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot .off { padding: 2px 8px; }
+  .picker { margin: 4px 0 12px; padding: 8px; border: 1px solid var(--line); border-radius: 2px; }
+  .picker input { width: 100%; font: inherit; padding: 4px 6px; margin-bottom: 8px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; color: var(--vscode-foreground); background: transparent; border: 1px solid var(--line); font-size: .85em; }
+  .tile .pic { width: 64px; height: 64px; }
+  .tile span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-align: center; }
+  .tile[aria-current="true"] { border-color: var(--accent); }
+  .more { margin-top: 8px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
   @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
   section { border: 1px solid var(--line); padding: 14px 16px; border-radius: 2px; }
   h2 { font-size: .9em; font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
@@ -438,12 +579,12 @@ class CharacterTab {
     <h2>The Doll</h2>
     <div class="body" id="body"></div>
     <div class="plays" id="plays"></div>
-    <p class="later">The doll stands plain for now: your Body and Face choices are kept with the character, and seeing them on it comes next.</p>
+    <p class="later">The doll stands plain for now: your Body and Face choices and the clothes are kept with the character, and seeing them on it comes next. Picking a slot plays its check clip on the doll, as the game's inventory does.</p>
     <details class="raw"><summary>Game files</summary><div id="raw"></div></details>
   </section>
   <section>
     <h2>Wardrobe</h2>
-    <p class="later">Every clothing slot the game has comes here after that, each item by its icon and name, worn by the doll as you pick it.</p>
+    <div id="wardrobe"></div>
   </section>
 </div>
 <script nonce="${nonce}">
@@ -478,6 +619,7 @@ class CharacterTab {
     else if (state.error) status.append(el("span", "error", state.error));
     else if (state.note) status.append(el("span", "", state.note));
     renderCreator(busy);
+    renderWardrobe(busy);
   }
 
   // A choice's words in a list: "05" or "02 · Warm ivory".
@@ -552,7 +694,106 @@ class CharacterTab {
   $("male").onclick = () => vscode.postMessage({ type: "gender", gender: "male" });
   $("show").onclick = () => vscode.postMessage({ type: "show" });
   $("box").onclick = () => vscode.postMessage({ type: "box" });
-  window.addEventListener("message", (e) => { if (e.data.type === "state") { state = e.data.state; render(); } });
+  // ---- the Wardrobe: the slots, and one slot's items open below it ----
+  // The slot open, its search words, the items the extension sent, and icons as they are cut (by item id).
+  let open = { slot: undefined, query: "", items: [], total: 0 };
+  const icons = {};
+  const pic = (item) => {
+    const img = el("img", "pic");
+    img.alt = "";
+    const uri = item && (icons[item.id] || item.icon);
+    if (uri) img.src = uri;
+    img.dataset.item = item ? item.id : "";
+    return img;
+  };
+  function askItems(offset) {
+    vscode.postMessage({ type: "items", slot: open.slot, query: open.query, offset });
+  }
+  let searchTimer;
+  function renderWardrobe(busy) {
+    const box = $("wardrobe");
+    const w = state.wardrobe;
+    const focused = document.activeElement && document.activeElement.id === "itemsearch";
+    box.textContent = "";
+    if (!w) {
+      const p = el("p", "later", "Every clothing slot the game has goes here, each item by its icon and name. The game's clothes are read from its files once on this PC.");
+      const read = el("button", "secondary", "Read Clothes");
+      read.title = "Reads the game's clothes and their icons through REDbridge (about 10 seconds, the game need not run).";
+      read.disabled = busy;
+      read.onclick = () => vscode.postMessage({ type: "readWardrobe" });
+      box.append(p, read);
+      return;
+    }
+    for (const s of w.slots) {
+      const row = el("button", "slot");
+      row.setAttribute("aria-expanded", String(open.slot === s.id));
+      row.title = s.item ? s.item.name + " (" + s.item.id + "). Click to change it." : "Click to pick one of the game's items for " + s.label + ".";
+      const what = el("div", "what");
+      what.append(el("b", "", s.label), el("span", "", s.item ? s.item.name : s.missing ? "Not in the game now: " + s.missing : "Nothing"));
+      row.append(pic(s.item), what);
+      if (s.item) {
+        const off = el("button", "off", "Off");
+        off.title = "Takes " + s.item.name + " off";
+        off.disabled = busy;
+        off.onclick = (e) => { e.stopPropagation(); vscode.postMessage({ type: "off", slot: s.id }); };
+        row.append(off);
+      } else row.append(el("span"));
+      row.onclick = () => {
+        if (open.slot === s.id) open = { slot: undefined, query: "", items: [], total: 0 };
+        else { open = { slot: s.id, query: "", items: [], total: 0 }; askItems(0); }
+        render();
+      };
+      box.append(row);
+      if (open.slot !== s.id) continue;
+      const picker = el("div", "picker");
+      const search = el("input");
+      search.id = "itemsearch";
+      search.placeholder = "Search " + s.label + " by name or words";
+      search.setAttribute("aria-label", "Search " + s.label);
+      search.value = open.query;
+      search.oninput = () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => { open.query = search.value; open.items = []; askItems(0); }, 250);
+      };
+      const grid = el("div", "grid");
+      for (const it of open.items) {
+        const tile = el("button", "tile");
+        tile.title = it.name + " (" + it.id + ")";
+        tile.setAttribute("aria-current", String(!!s.item && s.item.id === it.id));
+        tile.disabled = busy;
+        tile.append(pic(it), el("span", "", it.name));
+        tile.onclick = () => vscode.postMessage({ type: "wear", item: it.id });
+        grid.append(tile);
+      }
+      const more = el("div", "more");
+      more.append(el("span", "", open.items.length + " of " + open.total));
+      if (open.items.length < open.total) {
+        const next = el("button", "secondary", "Show More");
+        next.onclick = () => askItems(open.items.length);
+        more.append(next);
+      }
+      picker.append(search, grid, more);
+      box.append(picker);
+      if (focused) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
+    }
+  }
+  window.addEventListener("message", (e) => {
+    const m = e.data;
+    if (m.type === "state") {
+      // Another body has its own icons: an open slot's items are asked again.
+      const switched = state && state.gender !== m.state.gender;
+      state = m.state;
+      render();
+      if (switched && open.slot) { open.items = []; askItems(0); }
+    } else if (m.type === "items" && m.slot === open.slot && m.query === open.query) {
+      open.items = m.offset === 0 ? m.items : open.items.concat(m.items);
+      open.total = m.total;
+      render();
+    } else if (m.type === "icon") {
+      icons[m.id] = m.uri;
+      for (const img of document.querySelectorAll("img.pic")) if (img.dataset.item === m.id) img.src = m.uri;
+    }
+  });
   vscode.postMessage({ type: "ready" });
 </script>
 </body>

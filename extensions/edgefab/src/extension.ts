@@ -2037,7 +2037,16 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   deskView = view;
-  registerCharacter(context, { refreshDesk: () => view.refresh(), log, folderOf: (item) => entryOf(item)?.folder, withBridge });
+  registerCharacter(context, {
+    refreshDesk: () => view.refresh(),
+    log,
+    folderOf: (item) => entryOf(item)?.folder,
+    withBridge,
+    quietBridge: async () => {
+      const b = await redcodeBridge();
+      return b ? callOf(b) : undefined;
+    },
+  });
   libraryView = new LibraryView();
   libraryView.refresh();
 
