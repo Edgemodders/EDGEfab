@@ -49,6 +49,24 @@ interface REDcodeApi {
   openFile?(target: string): Promise<void>;
   /** A sound's audio in a form a webview decodes; a .wem game path comes back as Ogg Vorbis. */
   sound?(ref: { path: string }): Promise<{ data: Uint8Array; mime: string }>;
+  /** A GLB in REDcode's 3D view under a title of its own (REDcode #29, 0.10.15); `partActions` after 0.10.20 (REDcode #57). */
+  openModel?(file: string, options?: { title?: string; partActions?: { id: string; label: string }[] }): Promise<void>;
+  /** Closes the tabs openModel opened for a file or every file under a folder; answers how many. */
+  closeModel?(fileOrFolder: string): Promise<number> | number;
+  /** A part action picked on a model this extension opened (REDcode #57). */
+  onPartAction?(listener: (e: PartAction) => void): vscode.Disposable;
+}
+
+/** REDcode's pick of a part action (its docs/api.md, "Actions on a clicked part"). */
+interface PartAction {
+  file: string;
+  action: string;
+  material: string;
+  submesh: number;
+  lod: number;
+  point: { x: number; y: number; z: number };
+  space: "gltf" | "game";
+  appearance?: string;
 }
 
 /** REDcode's API, only when REDcode is already active (activating it here could race its own start). */
@@ -1286,6 +1304,14 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
     return;
   }
   try {
+    // A made Desk prop's parts take Use a Game Material... on a right-click (GM3, REDcode #57), its tab its name.
+    const api = redcode();
+    const prop = deskPropOf(glb);
+    if (prop && typeof api?.openModel === "function" && typeof api.onPartAction === "function") {
+      listenForParts(api);
+      await api.openModel(glb, { title: prop.title, partActions: [{ id: GameMaterialAction, label: "Use a Game Material..." }] });
+      return;
+    }
     await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(glb), "redcode.mesh");
   } catch (e) {
     log(`Open in 3D: ${message(e)}`);
@@ -1315,6 +1341,31 @@ async function openGameMeshInRedcode(from: MeshTarget, view?: string): Promise<v
   void vscode.window.showWarningMessage(`EDGEfab shows a game mesh in REDcode, but ${why}.`);
 }
 
+const GameMaterialAction = "edgefab.gameMaterial";
+
+/** The made Desk prop a model file belongs to (its view, a look's view, its game materials' view); not a game prop or a car. */
+function deskPropOf(file: string): DeskEntry | undefined {
+  const entry = listDesk().find((e) => isInside(file, e.folder));
+  if (!entry?.prepared || entry.vehicle) return undefined;
+  return isGameItem(path.join(entry.folder, "source", "raw", entry.name)) ? undefined : entry;
+}
+
+/** REDcode's part picks, heard once per window: Use a Game Material... on the part clicked. */
+let partListener: vscode.Disposable | undefined;
+let partSubscriptions: vscode.Disposable[] | undefined;
+function listenForParts(api: REDcodeApi): void {
+  if (partListener || typeof api.onPartAction !== "function") return;
+  partListener = api.onPartAction((e) => {
+    if (e.action !== GameMaterialAction) return;
+    const prop = deskPropOf(e.file);
+    if (!prop || !deskView) return;
+    // A part with no name of its own ("" or "default") leaves the choice of part to the modder.
+    const given = prop.prepared?.materials.includes(e.material) ? e.material : undefined;
+    void gameMaterialDeskPart(prop, deskView, given).catch((err) => void vscode.window.showErrorMessage(`EDGEfab: ${message(err)}`));
+  });
+  partSubscriptions?.push(partListener);
+}
+
 /** A Desk item as a click shows it: a game prop's own mesh, any other's model. */
 const showEntry = (entry: DeskEntry): Promise<void> => {
   const game = !entry.vehicle ? (entry.from as { game?: { mesh?: string; file?: string } } | undefined)?.game : undefined;
@@ -1328,6 +1379,10 @@ const showEntry = (entry: DeskEntry): Promise<void> => {
  */
 async function releaseFolder(folder: string): Promise<boolean> {
   const pictures = closePicturesUnder(folder);
+  // REDcode's openModel tabs are panels with no file to find them by: REDcode closes them.
+  const api = redcode();
+  const models = typeof api?.closeModel === "function" ? await Promise.resolve(api.closeModel(folder)).catch(() => 0) : 0;
+  if (models && !pictures) await new Promise((r) => setTimeout(r, 300));
   const inside = (uri: vscode.Uri | undefined) => !!uri && uri.scheme === "file" && isInside(uri.fsPath, folder);
   const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => {
     const input = t.input;
@@ -1337,7 +1392,7 @@ async function releaseFolder(folder: string): Promise<boolean> {
   });
   if (!tabs.length) {
     if (pictures) await new Promise((r) => setTimeout(r, 300));
-    return pictures;
+    return pictures || models > 0;
   }
   await vscode.window.tabGroups.close(tabs);
   // Give the views a moment to let go of their watches.
@@ -1970,6 +2025,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const edgematContext = () => void vscode.commands.executeCommand("setContext", "edgefab.hasEdgemat", hasEdgemat());
   edgematContext();
   context.subscriptions.push(vscode.extensions.onDidChange(edgematContext));
+  partSubscriptions = context.subscriptions;
   const view = new DeskView();
   // A Pictures tab open when the window reloads comes back.
   context.subscriptions.push(
