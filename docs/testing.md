@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [CDc: The Wardrobe](#cdc-the-wardrobe) | Offline by Claude (a scratch Desk, a wardrobe made in the script, the MCP server, REDbridge reads); VS Code steps by script or the owner | CD (Character Designer), branch `character` | 2026-12-21 | Part A **pass** (65 checks, 111 with the game's files). Part B **not run** (8 VS Code steps) |
 | [CDb: Body and Face](#cdb-body-and-face) | Offline by Claude (a scratch Desk, a creator made in the script, the MCP server, REDbridge reads); VS Code steps by script or the owner | CD (Character Designer), branch `character` | 2026-12-21 | Part A **pass** (52 checks, 85 with the game's files). Part B **not run** (10 VS Code steps) |
 | [CDa: The doll](#cda-the-doll) | Offline by Claude (a scratch Desk, the MCP server, REDbridge reads); VS Code steps by script or the owner; the game by the owner | CD (Character Designer), branch `character` | 2026-12-21 | Part A **pass** (33 checks, 44 with the game's files; in CDb's run, 52 and 85). Part B **not run** (8 VS Code steps). Part C **not run** (3 steps; waits for the game folder's repair) |
 | [Search and Filter in the side bar views](#search-and-filter-in-the-side-bar-views) | Offline by Claude (an adversarial review in five rounds; `scripts/viewquery-check.mjs`); on screen by EDGEweb's script | The EDGE tools' convention | 2026-12-21 | Part A **pass**: the review's 17 findings over five rounds all fixed (the fifth found nothing against the rule), the helper's check 22 of 22. Part B **pass** (EDGEweb, on screen): run 1 found 5, fixed the same night; run 2 on `ffbeca0` all 18 as expected. The Pictures tab's History card is a Look for the owner. Since then: rows keep their open state across a filter (helper's check 27 of 27), for the next run to see |
@@ -101,7 +102,7 @@ Read from the game for it (2026-12-21): the inventory graph `player_paperdoll.an
 
 | # | Do | Should see |
 |---|---|---|
-| 1 | The Desk's "..." menu, **New Character...**; name it Night market fixer; pick **Female** | The **Character: Night market fixer** tab, **Female** pressed, "Base female body", "Plays the game's inventory idle, 11.1 seconds, looping". On the Desk a row with a person icon, its lines "Base female body, female" and "The plain doll so far" |
+| 1 | The Desk's "..." menu, **New Character...**; name it Night market fixer; pick **Female** | The **Character: Night market fixer** tab, **Female** pressed, "Base female body", "Plays the game's inventory idle, 11.1 seconds, looping". On the Desk a row with a person icon, its lines "Base female body, female", "Body and Face: the game's defaults", "No clothes yet" and "The doll stands plain" (the last three since CDb and CDc) |
 | 2 | **Show Doll** | REDcode's animation view opens in the group beside, on `ui_female.anims` at `UI_full_shot`; the tab's note says the body is beside it. **Look:** does the grey woman stand and breathe in the inventory's idle, turning when dragged and zooming with the wheel? |
 | 3 | **Male** | The female doll's tab beside closes and the male's opens (`ui_male.anims`, 14.6 seconds); the Desk's line says "Base male body". **Look:** is it the man's body in the same idle? |
 | 4 | **Female** | Back to the woman's doll beside, the man's tab gone |
@@ -148,6 +149,31 @@ The Character Designer's second stage, first part, built 2026-12-21 on the branc
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1 | 2026-12-21 | `character` branch, `6c87ea0` | Part A **pass**: 52 checks offline, 85 with `--bridge` (game 2.5, REDbridge 0.24.0, reads only); the annotations check, the smoke test (the F3d crate), and the page's script parsed. Part B not run |
+
+## CDc: The Wardrobe
+
+The Character Designer's third stage, first part, built 2026-12-21 on the branch `character` (with CDa and CDb). The Character tab's **Wardrobe** holds the game's clothes in the nine base slots (Head, Face, Outer Torso, Inner Torso, Legs, Feet, Outfit, Underwear Top and Bottom, by the game's equip areas): 1,903 items with an appearance, read through edgemat-core's `loadItems` the first time on a PC (about 9 s; reads only) and kept until the game's files change. Each slot shows what the character wears there with its icon, and **Off**; a click opens the slot's grid of items, each with the game's own icon (cut from the inventory's atlas for the character's body and kept) and its name, a search box and **Show More**; a click on an item puts it on, in its own slot. With the doll open beside, picking a slot plays its check clip (jacket, pants, boots), as the game's inventory does. The clothes are kept in `character.json` by slot, one outfit for both bodies. The Desk says how many items it wears. MCP: `fab_character_wardrobe` (reads: the slots, a slot's items by words, an item's meshes for each body and its icon), `fab_character_set` with `wear` and `take_off`.
+
+**Not in this part:** the doll wearing them (the garments' meshes on the doll, decision 4); Equipment-EX's slots (they exist only with the mod installed: read from an installed copy once the game folder is repaired); hiding a garment under another for the NPC.
+
+**Part A, offline (Claude):** `node scripts/character-check.mjs --bridge`, as CDa's. Offline (65 checks): CDa's and CDb's, plus a small wardrobe made in the script: the nine slots found by label, id or the game's area, a slot's items by name and by words, an item with or without `Items.`, an item into its own slot, a second replacing the first, a slot taken off, refusals in words (an item for another slot, an item or a slot the game hasn't got), a record the game no longer has said rather than dropped, the clothes in `character.json` and its history, one outfit across a gender switch; `fab_character_wardrobe` reads only, six `fab_character_` tools. With `--bridge` (111): the game's clothes in the nine slots, an icon for over 99% of them, the kept read under 200 ms, an item's name in the game, its icon cut as a real picture, an outfit's icon, its meshes for each body (V's own `pwa`, `pma`), dressing through REDbridge's wardrobe; through the MCP server the slots, a slot's items by words a page at a time, an item's meshes and icon, wear and take_off, wear as a change of its own. The annotations check and the smoke test.
+
+**Part B, in VS Code (by script or the owner).** **Before:** as CDa's part B. A character on the Desk (from CDb's run is fine).
+
+| # | Do | Should see |
+|---|---|---|
+| 1 | Open the character | The first time on this PC, after the creator, "Reading the game's clothes and their icons..." with a progress box (about 10 s), then **Wardrobe** lists Head, Face, Outer Torso, Inner Torso, Legs, Feet, Outfit, Underwear Top, Underwear Bottom, each "Nothing" |
+| 2 | Click **Legs** | Legs is outlined and opens a grid of items (60 of about 312), each with its name; icons appear over a few seconds. **Look:** are they the game's own inventory pictures of each item? |
+| 3 | Type "rocker" in its search box | The grid narrows to the items with those words (Comfy rocker aramid-weave slim-fits among them) |
+| 4 | Click **Comfy rocker aramid-weave slim-fits** | Legs shows it with its icon and **Off**; the status says "Comfy rocker aramid-weave slim-fits in Legs."; the Desk's line says "Wears 1 item" |
+| 5 | **Show Doll**, then click **Outer Torso** | The doll beside plays the jacket check clip; Outer Torso opens its grid (about 649 items); **Show More** adds 60 more |
+| 6 | Pick a jacket, then **Male** | The man's icons replace the woman's in the open grid and in the slots; the clothes stay on |
+| 7 | Legs: **Off** | Legs says "Nothing"; the Desk says "Wears 1 item" (the jacket) |
+| 8 | Developer: **Reload Window** | The tab comes back with the jacket on, its icon shown |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-21 | `character` branch, `be47e47` | Part A **pass**: 65 checks offline, 111 with `--bridge` (game 2.5, REDbridge 0.24.0, reads only); the annotations check, the smoke test (the F3d crate), and the page's script parsed. Part B not run |
 
 ## Search and Filter in the side bar views
 

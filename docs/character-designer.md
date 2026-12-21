@@ -276,6 +276,27 @@ Built 2026-12-21 on the branch `character`, its first part; its test is [CDb: Bo
 
 **Left for CDb:** the doll showing the choices (face shapes as the head's 100 shape keys, skin, hair and marks as the parts' appearances), which needs a 3D view that changes parts and shape keys live: decision 4. Also the close-up clips per feature, the game's swatch pictures (`OptionsIcons`), and a preset written out as a `.charcustpreset`.
 
+### CDc, as built so far
+
+Built 2026-12-21 on the branch `character`, its first part; its test is [CDc: The Wardrobe](testing.html#cdc-the-wardrobe). Read from the game the same day:
+
+| What | Read |
+|---|---|
+| Items | edgemat-core's `loadItems`: 2,074 Clothing records, **1,903 with an appearance** (the rest are templates such as `Items.ArmoredInnerChestClothing`) |
+| Base slots | The equip areas: HeadArmor 266, FaceArmor 159, ChestArmor (outer torso) 649, InnerChest 263, LegArmor 312, Feet 215, Outfit 37, UnderwearTop 1, UnderwearBottom 1 (items with an appearance) |
+| Icons | `UIIcon.clothing_<entity>_<appearance>_<Female\|Male>_` (694 items), the same with `TPP_` after it (1,169), and `UIIcon.outfit_...` for outfits: **1,901 of 1,903** have one. Each is a part of an `.inkatlas`, a UV rectangle on its texture; the atlas's second slot is a 1080p copy (`*_1080p.xbm`). An item's own `icon` flat is the generic `UIIcon.ItemIcon` |
+| Meshes | `itemMaterials` per body: V's own garments (`l1_012_pwa_pants__jeans_tight.mesh`, `..._pma_...`) |
+| Check clips | `ui_check_jacket`, `ui_check_pants`, `ui_check_boots` in both bodies' ui `.anims` |
+
+| Part | As built |
+|---|---|
+| The wardrobe | Read once a game version into EDGEfab's folder (`character\wardrobe.json`, about 9 s the first time, 5 ms after); icons cut as they are needed into `character\icons\` (130 to 250 ms each, the atlas's texture read once a session) |
+| Kept | `character.json` `clothes`: slot to item record, one outfit for both bodies (an item is the same record on either, its meshes per body) |
+| The tab | Wardrobe: the slots with what each wears and its icon, Off; a slot's grid with icons, search and Show More; a slot's check clip on the doll when it is open beside |
+| MCP | `fab_character_wardrobe` (slots, a slot's items, an item's meshes per body and its icon), `fab_character_set` `wear`, `take_off` |
+
+**Left for CDc:** the doll wearing the clothes (decision 4); **Equipment-EX's slots as a switch**, read from an installed copy of the mod (its slots exist only with it installed, made by its scripts; reading an installed copy waits for the game folder's repair); hiding a garment under another for the NPC (the `chunkMask`s an NPV maker sets).
+
 ## Decisions for the owner
 
 | # | Question | Proposed |
