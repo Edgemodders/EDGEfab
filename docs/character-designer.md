@@ -317,25 +317,43 @@ Built 2026-12-21 on the branch `character`, its first part (the main session's g
 | The Library | `<name>.character.asset` (`asset.json`, `character.json`), updated in place by its id; the kind asked of EDGEbuilder's shared rules as [EDGEbuilder #18](https://github.com/Edgemodders/EDGEbuilder/issues/18) |
 | MCP | `fab_character_add` (`project`, `library`) |
 
-**Left for CDd:** the face bake and its facial rig (decision 5); in the game: spawning beside V and in the Shadow Box (after the hold); garments hidden under others; the Library item back onto a Desk; the Project view listing characters.
+**The face bake, built the same day** (the owner's decision 5; core `faceBake.ts`). Read from the game for it:
+
+| What | Read |
+|---|---|
+| The shapes | The creator's eyes, nose, mouth, jaw and ears each choose one morph name (label 01 the base, then `h011`, `h021`, ... for the eyes, the region digit last: 1 eyes, 2 nose, 3 mouth, 4 jaw, 5 ears). REDbridge exports a `.morphtarget` as a GLB whose 105 targets are named `h011_eyes` ... `h215_ear`, with POSITION, NORMAL and TANGENT offsets; each `.morphtarget` names its base mesh |
+| The joints | Each face's joints sit elsewhere: one skeleton rig per face in V's head folders, **22 for the woman, 21 for the man** (`player_female_average\h0_0NN_pwa_...\..._skeleton.rig`, `player_man_average\h0_0NN_pma_...`), with a facial setup beside each. A rig is 344 bones with local `boneTransforms`; faces 000 and 011 differ in 128 eye, 72 mouth, 54 jaw, 11 nose and 21 other bones. Each morph target entry also carries its own `boneRigMatrices` |
+| The bind pose | REDbridge's export of the face has inverse bind matrices C · inverse(rig model space) · C⁻¹, C = (x, z, −y): checked on rig 000 to 1e-7. WolvenKit's import takes a mesh's bone matrices from the GLB's (read back: the baked head's eyelid moved, its Head joint as before) |
+
+| Part | As built |
+|---|---|
+| The rig | As the RED modding wiki's NPV guide builds it ("fixing eye clipping in NPVs by replacing facial rigs"): the eyes choice's rig, then the `_jaw_`, `_ear_`, `_nose_` and `_mug_` (mouth) bones from those choices' rigs, then `_eye_` again, by name; the choice's index the folder's number. Written as `<folder>\face\<name>_skeleton.rig`; `face_rig` points at it (its `facialSetup` left as V's, as the guide's script method does) |
+| The meshes | Every morph target part of the look (head, eyes, brows, teeth, makeup, cyberware, earrings, the body for the chest, nails) exported, the chosen shapes applied, every target taken out, the joints that moved given the combined rig's bind pose; imported over its own base mesh (its materials and appearances kept) as `<folder>\face\<morph>.mesh`; its component a plain mesh (`entGarmentSkinnedMeshComponent`, as a game NPC's head is) with the same appearance and bindings |
+| Seen | Rendered in Blender beside V's base face (eyes 05, nose 08, jaw 12): a clean face, the eyes narrower, the nose longer, the jaw changed; nothing torn |
+| Time | About 16 s for a whole character (14 parts) |
+
+**Unverified until the game:** the baked face moving and talking in the game, the eyes not clipping, the facial setup left as V's.
+
+**Left for CDd:** in the game: spawning beside V and in the Shadow Box (after the hold); garments hidden under others; the Library item back onto a Desk; the Project view listing characters.
 
 ## Decisions for the owner
 
-| # | Question | Proposed |
-|---|---|---|
-| 1 | The character creator was **out of scope** (2026-11-26). In now, for designing NPCs? | **Yes**, for NPCs; V's own look stays the game's |
-| 2 | One Character tab that FW's doll and slots and FN's output become stages of? | **Yes** (CDa to CDd above) |
-| 3 | Where in the order? Today: F0, F1, F3, FM, FVa, FW, FS, ... | **In FW's place** (CDa to CDc), with CDd straight after, ahead of FS |
-| 4 | Where the 3D lives | **A**: ask REDcode for a character stage in its 3D view |
-| 5 | The NPC's face | **EDGEfab bakes it** into plain meshes and sets the matching facial rig, as the wiki's NPV guides do by hand ([above](#what-this-means-for-edgefab)) |
-| 6 | Put on V and From V (the design on V in the running game, and V's look into a design) | **Later**, after CDd, through REDnode |
+| # | Question | Proposed | Decided |
+|---|---|---|---|
+| 1 | The character creator was **out of scope** (2026-11-26). In now, for designing NPCs? | **Yes**, for NPCs; V's own look stays the game's | Yes (plan.md, 2026-12-21) |
+| 2 | One Character tab that FW's doll and slots and FN's output become stages of? | **Yes** (CDa to CDd above) | Yes (plan.md, 2026-12-21) |
+| 3 | Where in the order? Today: F0, F1, F3, FM, FVa, FW, FS, ... | **In FW's place** (CDa to CDc), with CDd straight after, ahead of FS | Yes (plan.md, 2026-12-21) |
+| 4 | Where the 3D lives | **A**: ask REDcode for a character stage in its 3D view | **A**, the owner, 2026-12-21: asked as [REDcode #60](https://github.com/Edgemodders/REDcode/issues/60); C (REDcode's animation view) stays the stopgap until it ships |
+| 5 | The NPC's face | **EDGEfab bakes it** into plain meshes and sets the matching facial rig, as the wiki's NPV guides do by hand ([above](#what-this-means-for-edgefab)) | **Yes**, the owner, 2026-12-21: built (above) |
+| 6 | Put on V and From V (the design on V in the running game, and V's look into a design) | **Later**, after CDd, through REDnode | Later |
 
-## Requests this needs (proposed; not filed)
+## Requests this needs
 
 | Tool | Request | For |
 |---|---|---|
-| REDcode | A character stage in the 3D view: skinned parts added, removed and swapped on one rig while a clip plays, shape key weights, camera presets, from `REDcodeApi` | CDa to CDc |
-| REDbridge | An entity's or `.app` appearance's parts exported one by one (each part a GLB, cached), and an `.inkatlas` part as a picture | CDa, CDc |
+| REDcode | **Filed as [REDcode #60](https://github.com/Edgemodders/REDcode/issues/60)** (2026-12-21, decision 4 A): a character stage in the 3D view: skinned parts added, removed and swapped on one rig while a clip plays, shape key weights, camera presets, from `REDcodeApi` (`openStage`, checked with `typeof`) | CDa to CDc |
+| EDGEbuilder | **Filed as [EDGEbuilder #18](https://github.com/Edgemodders/EDGEbuilder/issues/18)** (2026-12-21): the Library's kind `character` (draft 8) | CDd |
+| REDbridge | Not needed so far: the parts are read as JSON, the icons cut from the atlas's texture by EDGEfab | (was CDa, CDc) |
 | REDnode | The Shadow Box showing a whole character entity (an NPC look, or the doll), playing a clip | CDa, CDd |
 | REDnode | V's look read and set through the game's character customization system (`GetUnitedOptions`, `ApplyChangeToOption`, `FinalizeState`) | Put on V, From V (later) |
 
