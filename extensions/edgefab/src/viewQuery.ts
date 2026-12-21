@@ -51,8 +51,10 @@ export class ViewQuery {
   }
 
   setSearch(text?: string): void {
-    // Every word typed counts, one letter too: a search clears only by Clear the Search, or by nothing typed.
-    const words = (text ?? "").toLowerCase().split(/[\s,;_]+/).filter(Boolean);
+    // Every word typed counts, one letter too: a search clears only by Clear the Search, or by nothing typed. Words are
+    // the letters and digits between anything else, so quotes, brackets, - and . never stay in one (review round 5:
+    // "neon sign" typed in quotes found nothing).
+    const words = (text ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     this.search = words.length ? { text: text!.trim(), words } : undefined;
     void this.contexts();
     this.changed();
@@ -69,14 +71,14 @@ export class ViewQuery {
 
   /**
    * How well a row answers the search; 0 is no hit. Each word is matched loosely (a part of a word, in any order, with
-   * spaces, - . / \ and _ not counting, so "neon-sign" finds "Neon sign"), and every meaningful word must be there:
-   * short words and words such as "a" or "the" only rank the hits (review round 3: "a rusty barrel" found everything).
-   * The score is how many of the words a row holds.
+   * anything but letters and digits not counting, so "neon-sign" finds "Neon sign" and "neonsign"), and every
+   * meaningful word must be there: short words and words such as "a" or "the" only rank the hits (review round 3:
+   * "a rusty barrel" found everything). The score is how many of the words a row holds.
    */
   score(texts: (string | undefined)[]): number {
     if (!this.search) return 1;
     const hay = texts.filter(Boolean).join(" ").toLowerCase();
-    const strip = (s: string) => s.replace(/[\s_\\/.-]+/g, "");
+    const strip = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "");
     const flat = strip(hay);
     const has = (w: string) => hay.includes(w) || (!!strip(w) && flat.includes(strip(w)));
     const words = this.search.words;

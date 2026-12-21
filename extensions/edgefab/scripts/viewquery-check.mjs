@@ -45,6 +45,10 @@ check("loosely: part of a word, any order", q.score(["barrels, very rusty"]) > 0
 check("short and common words only rank", q.score(["a rusty barrel"]) > q.score(["rusty barrel"]) || q.score(["a rusty barrel"]) === 3);
 q.setSearch("neon-sign");
 check("a word with - matches the same words spaced", q.score(["Neon sign"]) > 0 && q.score(["neonsign"]) > 0);
+q.setSearch('"neon sign"');
+check("quotes and brackets never stay in a word", q.score(["Neon sign"]) > 0 && q.search.words.join() === "neon,sign");
+q.setSearch("barrel (rusty)!");
+check("nor other punctuation", q.score(["Rusty oil barrel"]) > 0);
 q.setSearch("v");
 check("a one-letter search stays on (it doesn't clear itself)", !!q.search && q.score(["vending"]) > 0 && q.score(["crate"]) === 0);
 q.setSearch("   ");
