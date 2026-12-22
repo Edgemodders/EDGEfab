@@ -25,6 +25,7 @@ import { crop, decode, encodePng, resize, type Pixels } from "./pixels";
 import { quiet } from "./quiet";
 import { ensureLibrary } from "./vehicle";
 import { itemOf, partOf } from "./weather";
+import { benchNormal, buildMatch } from "./matchBuild";
 
 export class PartMaterialError extends Error {}
 
@@ -87,6 +88,29 @@ export interface ComposeChoice {
   layers: ComposeWear[];
 }
 
+/** One color region of a part's own picture and the surface it was given, largest region first. */
+export interface MatchedRegion extends ComposeSurface {
+  /** Its share of the part's picture, 0 to 1. */
+  share: number;
+  roughness?: string;
+  metal?: string;
+}
+
+/**
+ * A material matched to the part's own picture (GM6; EDGEmat's buildFromPicture, edgemat-core 0.6): each color region
+ * of the painted texture a game surface, placed by masks made from the picture. Kept as the choices, not the files: the
+ * same picture and choices build it again in any project.
+ */
+export interface MatchChoice {
+  kind: "match";
+  title: string;
+  regions: MatchedRegion[];
+  /** Words every surface had to fit, such as "metal painted". */
+  words?: string;
+  /** How far it is from the picture, as EDGEmat measures it (mean OKLab distance: under 0.02 looks the same, over 0.1 clearly differs). */
+  difference?: number;
+}
+
 /** EDGEmat's coverage words, from most to least. */
 export const CoverageWords = ["all", "most", "half", "patches", "light wear", "scratches", "specks"] as const;
 
@@ -108,7 +132,7 @@ export const WearPatterns: { name: string; plain: string }[] = [
   { name: "dots_01", plain: "dots" },
 ];
 
-export type PartChoice = (SurfaceChoice | GameMiChoice | ComposeChoice) & {
+export type PartChoice = (SurfaceChoice | GameMiChoice | ComposeChoice | MatchChoice) & {
   /** When, and who chose: "You", or an assistant's name. */
   set: string;
   by: string;
@@ -146,7 +170,7 @@ function tryRemove(target: string): boolean {
   }
 }
 
-function writePartMaterials(raw: string, r: PartMaterials): void {
+export function writePartMaterials(raw: string, r: PartMaterials): void {
   if (!Object.keys(r.parts).length) {
     if (!tryRemove(partMaterialsDir(raw))) {
       tryRemove(partMaterialsFile(raw));
@@ -163,14 +187,25 @@ export function renamePartMaterials(raw: string, renamed: (s: string) => string)
   const r = readPartMaterials(raw);
   if (!Object.keys(r.parts).length) return;
   writePartMaterials(raw, { format: 1, parts: Object.fromEntries(Object.entries(r.parts).map(([m, c]) => [renamed(m), c])) });
+  // A match's masks of what each part uses (GM6) are named by the parts too.
+  const used = path.join(partMaterialsDir(raw), "used");
+  if (fs.existsSync(used)) for (const f of fs.readdirSync(used)) {
+    const to = `${renamed(path.basename(f, ".png"))}.png`;
+    if (to !== f) fs.renameSync(path.join(used, f), path.join(used, to));
+  }
   // The view names its materials by the parts: drawn again by the next change.
   tryRemove(partMaterialsView(raw));
 }
 
 /** A choice in plain words: "polished steel, dark grey". */
-export function plainChoice(c: PartChoice | SurfaceChoice | GameMiChoice | ComposeChoice): string {
+export function plainChoice(c: PartChoice | SurfaceChoice | GameMiChoice | ComposeChoice | MatchChoice): string {
   if (c.kind === "game") return `${c.title} (a game material)`;
   const one = (s: ComposeSurface) => [s.title, s.colorTitle ?? s.color].filter(Boolean).join(", ");
+  if (c.kind === "match") {
+    // The two largest say what it is; the rest are counted.
+    const rest = c.regions.length - 2;
+    return `${c.regions.slice(0, 2).map(one).join(" with ")}${rest > 0 ? ` and ${rest} more` : ""} (matched)`;
+  }
   const pattern = (m?: string) => (m ? `, ${WearPatterns.find((p) => p.name === m)?.plain ?? m.replace(/_/g, " ")}` : "");
   if (c.kind === "compose") return `${one(c.base)}, with ${c.layers.map((l) => `${one(l)} (${l.coverage}${pattern(l.microblend)})`).join(" and ")}`;
   return [c.title, c.colorTitle ?? c.color, c.tile ? `${c.tile} repeats` : undefined].filter(Boolean).join(", ");
@@ -414,10 +449,14 @@ export async function applyPartMaterials(req: {
   materials: string[];
   partName: (material: string) => string;
   call: BridgeCall;
+  /** Only these parts' choices, by material; left out, all of them. */
+  only?: string[];
+  /** The model's normal maps as game textures, by material, when the project has them; made for a match otherwise. */
+  normals?: Record<string, string | undefined>;
   log?: (line: string) => void;
 }): Promise<{ applied: Record<string, AppliedPart>; notes: string[] }> {
   const log = req.log ?? (() => undefined);
-  const choices = readPartMaterials(req.raw).parts;
+  const choices = Object.fromEntries(Object.entries(readPartMaterials(req.raw).parts).filter(([m]) => !req.only || req.only.includes(m)));
   const applied: Record<string, AppliedPart> = {};
   const notes: string[] = [];
   for (const m of Object.keys(choices)) if (!req.materials.includes(m)) notes.push(`A game material was chosen for ${req.partName(m)}, which the model no longer has: left out.`);
@@ -447,6 +486,10 @@ export async function applyPartMaterials(req: {
           base: { surface: c.base.surface, color: c.base.color },
           layers: c.layers.map((l) => ({ surface: l.surface, color: l.color, coverage: l.coverage, microblend: l.microblend })),
         });
+      } else if (c.kind === "match") {
+        if (!lib) throw new Error(`EDGEmat's library of the game's surfaces couldn't be read (${libError ?? "not built"})`);
+        const normal = req.normals?.[material] ?? (await benchNormal({ raw: req.raw, archive: req.archive, mesh: req.mesh, material, bridge }));
+        r = await buildMatch({ raw: req.raw, archive: req.archive, mesh: req.mesh, material, bridge, lib, choice: c, normal });
       } else {
         r = await useGameMaterial(bridge, req.archive, req.mesh, material, c.mi, { force: c.force });
       }
@@ -502,7 +545,14 @@ export async function drawPartMaterials(req: { raw: string; view: string; mesh: 
       fs.rmSync(req.work, { recursive: true, force: true });
     }
   }
-  const byName = new Map(Object.entries(made).map(([k, r]) => [k.toLowerCase(), r]));
+  return paintParts({ raw: req.raw, view: req.view, made, names, notes });
+}
+
+/** The model with `names`' parts wearing their rendered game materials (`made`), written to the item's view.glb. */
+export async function paintParts(req: { raw: string; view: string; made: Record<string, RenderedMaterial>; names: string[]; notes?: string[] }): Promise<{ view: string; drawn: string[]; plain: string[]; notes: string[] }> {
+  const { names } = req;
+  const notes = req.notes ?? [];
+  const byName = new Map(Object.entries(req.made).map(([k, r]) => [k.toLowerCase(), r]));
   const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(req.view);
   const drawn: string[] = [], plain: string[] = [];
@@ -553,6 +603,8 @@ export interface PartLook {
   picture?: Buffer;
   /** Its painted texture, cropped to where the part uses it, the rest blacked out, as a PNG (only when asked). */
   texture?: Buffer;
+  /** Where the part uses its texture, white on black, 512 square (only when asked): EDGEmat's `used`. */
+  used?: Buffer;
   /** What it wears now; undefined: the model's own texture. */
   chosen?: PartChoice;
 }
@@ -658,6 +710,16 @@ function uvMask(tris: number[][], size: number): Uint8Array {
   return mask;
 }
 
+/** A mask as a picture, white where it is 1. */
+function maskPicture(mask: Uint8Array, size: number): Buffer {
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < mask.length; i++) {
+    const v = mask[i] ? 255 : 0;
+    data.set([v, v, v, 255], i * 4);
+  }
+  return encodePng({ width: size, height: size, data });
+}
+
 const hex = (rgb: number[]) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("")}`;
 
 /**
@@ -666,7 +728,7 @@ const hex = (rgb: number[]) => `#${rgb.map((v) => Math.round(Math.max(0, Math.mi
  * square (default 384), blacked out where the part doesn't use it, so an assistant sees what the part is painted as.
  * Read offline from the item; nothing is changed.
  */
-export async function describeParts(item: string, opts: { pictures?: boolean; pictureSize?: number } = {}): Promise<PartLook[]> {
+export async function describeParts(item: string, opts: { pictures?: boolean; pictureSize?: number; used?: boolean } = {}): Promise<PartLook[]> {
   const { raw, prepared } = deskProp(item);
   const file = prepared.view && fs.existsSync(prepared.view) ? prepared.view : prepared.glb;
   const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(file);
@@ -725,7 +787,7 @@ export async function describeParts(item: string, opts: { pictures?: boolean; pi
     const colorTex = mat?.getBaseColorTexture();
     let color = hex(factor.slice(0, 3).map((f) => 255 * Math.pow(f, 1 / 2.2)));
     let variation = 0;
-    let picture: Buffer | undefined, texture: Buffer | undefined;
+    let picture: Buffer | undefined, texture: Buffer | undefined, used: Buffer | undefined;
     let pix: Pixels | undefined;
     if (colorTex?.getImage()) {
       pix = decode(colorTex.getImage()!, colorTex.getMimeType());
@@ -733,6 +795,7 @@ export async function describeParts(item: string, opts: { pictures?: boolean; pi
       // to that, so a part using a corner of a shared texture still fills it.
       const M = 512;
       const full = tris.length ? uvMask(tris, M) : new Uint8Array(M * M).fill(1);
+      if (opts.used) used = maskPicture(full, M);
       let [bx0, by0, bx1, by1] = [M, M, -1, -1];
       for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) if (full[y * M + x]) [bx0, by0, bx1, by1] = [Math.min(bx0, x), Math.min(by0, y), Math.max(bx1, x), Math.max(by1, y)];
       if (bx1 < 0) [bx0, by0, bx1, by1] = [0, 0, M - 1, M - 1];
@@ -794,7 +857,7 @@ export async function describeParts(item: string, opts: { pictures?: boolean; pi
       roughness = +mat.getRoughnessFactor().toFixed(2);
       metal = +mat.getMetallicFactor().toFixed(2);
     }
-    out.push({ name, material, share: info?.share, triangles, size: box, color, variation, metal, roughness, ...(picture ? { picture } : {}), ...(texture ? { texture } : {}), ...(choices[material] ? { chosen: choices[material] } : {}) });
+    out.push({ name, material, share: info?.share, triangles, size: box, color, variation, metal, roughness, ...(picture ? { picture } : {}), ...(texture ? { texture } : {}), ...(used ? { used } : {}), ...(choices[material] ? { chosen: choices[material] } : {}) });
   }
   return out;
 }

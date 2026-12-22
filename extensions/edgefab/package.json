@@ -307,6 +307,17 @@
         "icon": "$(symbol-color)"
       },
       {
+        "command": "edgefab.matchMaterials",
+        "title": "Match Materials",
+        "category": "EDGEfab",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "edgefab.undoMatch",
+        "title": "Undo Match Materials",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.removeWeather",
         "title": "Remove Weathering...",
         "category": "EDGEfab"
@@ -952,6 +963,21 @@
           "group": "1@10"
         },
         {
+          "command": "edgefab.matchMaterials",
+          "when": "view == edgefab.desk && viewItem =~ /^desk(?!.*\\.game)/",
+          "group": "1@8"
+        },
+        {
+          "command": "edgefab.undoMatch",
+          "when": "view == edgefab.desk && viewItem =~ /^desk.*\\.matched/",
+          "group": "1@10"
+        },
+        {
+          "command": "edgefab.matchMaterials",
+          "when": "view == edgefab.desk && viewItem == propPart",
+          "group": "1@2"
+        },
+        {
           "command": "edgefab.gameMaterial",
           "when": "view == edgefab.desk && viewItem =~ /^desk(?!.*\\.game)/",
           "group": "1@9"
@@ -1112,6 +1138,14 @@
         },
         {
           "command": "edgefab.gameMaterial",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.matchMaterials",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.undoMatch",
           "when": "false"
         },
         {
@@ -1360,6 +1394,7 @@
   "scripts": {
     "vscode:prepublish": "node ../../tools/release/notes.mjs --extension && node esbuild.mjs && node ../../tools/release/notices.mjs --extension",
     "build": "node esbuild.mjs",
+    "build:edgemat": "node esbuild.mjs --edgemat ../../../EDGEmat",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "node scripts/smoke.mjs",

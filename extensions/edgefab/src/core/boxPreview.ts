@@ -12,7 +12,7 @@ import { dataDir } from "./config";
 import type { AssetRecord } from "./make";
 import { readPrepared } from "./prepare";
 import { readWeather } from "./weather";
-import { drawPartMaterials, partMaterialsView, readPartMaterials } from "./partMaterials";
+import { applyPartMaterials, drawPartMaterials, partMaterialsView, readPartMaterials } from "./partMaterials";
 
 const Mod = "edgefab_preview";
 /** Preview projects kept: each holds a prop's game textures, up to about 100 MB. */
@@ -55,8 +55,9 @@ export function previewLooks(item: string): string[] {
   return readWeather(path.join(item, "source", "raw", name)).looks.map((l) => l.appearance.slice(name.length + 1));
 }
 
-function projectFor(id: string): ProjectFolders {
-  const dir = path.join(previewDir(), id);
+const projectFor = (id: string): ProjectFolders => foldersAt(path.join(previewDir(), id));
+
+function foldersAt(dir: string): ProjectFolders {
   const folders = { dir, name: Mod, archive: path.join(dir, "source", "archive"), raw: path.join(dir, "source", "raw") };
   fs.mkdirSync(folders.archive, { recursive: true });
   fs.mkdirSync(folders.raw, { recursive: true });
@@ -137,9 +138,38 @@ export async function packPreview(req: PreviewRequest): Promise<Preview> {
 }
 
 /**
- * The Desk's view of a prop's game materials (GM1): its game files built into its preview project (the same one the
- * Shadow Box packs, so the second time is quick), then the chosen parts drawn from them into the item's
- * game_materials\view.glb. Answers undefined when no part has one.
+ * A bench to build and draw a prop's game materials on (GM6): its mesh in game form in a project of its own, without
+ * the model's own textures, which are most of the time an add takes and which game materials don't use. Nothing on it
+ * is packed. `done` takes it away.
+ */
+export async function buildBench(req: { item: string; call: BridgeCall; log?: (line: string) => void }): Promise<{ project: ProjectFolders; mesh: string; prepared: NonNullable<ReturnType<typeof readPrepared>>; raw: string; done: () => void }> {
+  const itemName = path.basename(req.item).replace(/\.prop\.asset$/, "");
+  const raw = path.join(req.item, "source", "raw", itemName);
+  const prepared = readPrepared(raw);
+  if (!prepared) throw new Error(`${itemName} has no model yet: make one first.`);
+  // A folder per use, so two at once (a pass and a hand choice) don't meet.
+  fs.mkdirSync(path.join(dataDir(), "bench"), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(dataDir(), "bench", "b-"));
+  const project = foldersAt(dir);
+  const done = () => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // held open: the next bench's folder is its own
+    }
+  };
+  try {
+    const added = await addToProject({ item: req.item, project, name: "p", mod: Mod, call: req.call, log: req.log, collision: "none", gameMaterials: false, modelTextures: false });
+    return { project, mesh: added.mesh, prepared, raw, done };
+  } catch (e) {
+    done();
+    throw e;
+  }
+}
+
+/**
+ * The Desk's view of a prop's game materials (GM1): its mesh and the chosen materials built on a bench, then the
+ * chosen parts drawn from them into the item's game_materials\view.glb. Answers undefined when no part has one.
  */
 export async function showPartMaterials(req: { item: string; call: BridgeCall; log?: (line: string) => void }): Promise<{ view: string; drawn: string[]; plain: string[]; notes: string[] } | undefined> {
   const log = req.log ?? (() => undefined);
@@ -154,9 +184,15 @@ export async function showPartMaterials(req: { item: string; call: BridgeCall; l
     }
     return undefined;
   }
-  const { project, added, prepared } = await buildPreview({ item: req.item, call: req.call, log });
-  if (!prepared.view || !fs.existsSync(prepared.view)) throw new Error(`${itemName} has no 3D view to draw on: make it again.`);
-  const drawn = await drawPartMaterials({ raw, view: prepared.view, mesh: onDisk(project.archive, added.mesh), call: req.call, work: path.join(project.dir, "_render"), log });
-  const failed = added.notes.filter((n) => /stays on the model's texture/.test(n));
-  return { ...drawn, notes: [...failed, ...drawn.notes] };
+  const { project, mesh, prepared, done } = await buildBench({ item: req.item, call: req.call, log });
+  try {
+    if (!prepared.view || !fs.existsSync(prepared.view)) throw new Error(`${itemName} has no 3D view to draw on: make it again.`);
+    const partName = (m: string) => prepared.parts?.find((p) => p.material === m)?.name ?? m;
+    const put = await applyPartMaterials({ raw, archive: project.archive, mesh, materials: prepared.materials, partName, call: req.call, log });
+    const drawn = await drawPartMaterials({ raw, view: prepared.view, mesh: onDisk(project.archive, mesh), call: req.call, work: path.join(project.dir, "_render"), log });
+    const failed = put.notes.filter((n) => /stays on the model's texture/.test(n));
+    return { ...drawn, notes: [...failed, ...drawn.notes] };
+  } finally {
+    done();
+  }
 }

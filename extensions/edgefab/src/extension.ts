@@ -16,7 +16,7 @@ import {
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
-  choosePartMaterial, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts,
+  choosePartMaterial, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import { CloseColor, type BridgeCall } from "@edgemodders/edgemat-core";
@@ -1187,6 +1187,83 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
   }
 }
 
+/**
+ * Match Materials (GM6): every part of a made prop given a game material matched to its own painted picture, one after
+ * another, the parts' rows on the Desk following as each is done. Cancel keeps what is done; Undo puts it all back.
+ */
+async function matchDeskMaterials(entry: DeskEntry, view: DeskView, parts?: string[]): Promise<void> {
+  if (!entry.prepared) return;
+  const raw = path.join(entry.folder, "source", "raw", entry.name);
+  const cancel = new AbortController();
+  try {
+    const r = await withBridge(`EDGEfab: matching ${entry.title}'s materials`, async (call, step) => {
+      const done = new Set<string>();
+      let was = "";
+      return matchMaterials({
+        item: entry.folder, call, parts, signal: cancel.signal, log: step,
+        onRow: (row, rows) => {
+          const todo = rows.filter((x) => x.state !== "kept");
+          if (row.state === "working") {
+            const now = `${row.part} (${done.size + 1} of ${todo.length}): ${row.step ?? ""}`;
+            if (now !== was) step(now);
+            was = now;
+          }
+          if ((row.state === "done" || row.state === "failed") && !done.has(row.material)) {
+            done.add(row.material);
+            step(`${row.part}: ${row.state === "done" ? row.made : `left as it was, ${row.why}`}${row.seconds ? ` (${row.seconds} s)` : ""}`, 100 / Math.max(1, todo.length));
+            view.refresh();
+          }
+        },
+        // The view is written at the end, over one a 3D tab may hold open (Windows).
+        beforeView: async () => void (await releaseFolder(path.join(raw, "game_materials"))),
+      });
+    }, cancel);
+    view.refresh();
+    for (const row of r.rows) log(`  ${row.part}: ${row.state}${row.made ? `, ${row.made}` : ""}${row.why ? `, ${row.why}` : ""}`);
+    for (const n of r.notes) log(`  Note: ${n}`);
+    const names = (state: string) => r.rows.filter((x) => x.state === state).map((x) => x.part);
+    const did = names("done"), failed = names("failed"), kept = r.rows.filter((x) => x.state === "kept" && x.why !== "not asked for");
+    const words = [
+      did.length ? `${r.stopped ? "Stopped. " : ""}${did.join(", ")} ${did.length === 1 ? "wears a game material" : "wear game materials"} matched to ${entry.title}'s own pictures.` : r.stopped ? "Stopped before any part was done." : `No part of ${entry.title} was matched.`,
+      kept.length ? `${kept.map((x) => x.part).join(", ")} ${kept.length === 1 ? "keeps its" : "keep their"} own picture${kept.length === 1 ? `: ${kept[0].why}` : "s (screens, labels, lights or your own choice)"}.` : "",
+      failed.length ? `${failed.join(", ")} couldn't be matched: the log says why.` : "",
+    ].filter(Boolean).join(" ");
+    const pick = await (failed.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
+      `EDGEfab: ${words}`,
+      ...(did.length ? ["Open in 3D", "Compare in Shadow Box", "Undo"] : []),
+      ...(!did.length && kept.length ? ["Match a Part Anyway..."] : []),
+    );
+    if (pick === "Open in 3D") await openIn3D(r.view);
+    if (pick === "Compare in Shadow Box") await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry });
+    if (pick === "Undo") await undoDeskMatch(entry, view);
+    if (pick === "Match a Part Anyway...") {
+      const chosen = await vscode.window.showQuickPick(kept.map((x) => ({ label: x.part, detail: `Kept because ${x.why}` })), { title: "EDGEfab: match which parts anyway? Their own pictures stay on the Desk", canPickMany: true, ignoreFocusOut: true });
+      if (chosen?.length) await matchDeskMaterials(entry, view, chosen.map((c) => c.label));
+    }
+  } catch (e) {
+    view.refresh();
+    log(`Match Materials failed: ${message(e)}`);
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+
+/** Undo Match Materials: each part as it was before the last pass, and the view drawn again. */
+async function undoDeskMatch(entry: DeskEntry, view: DeskView): Promise<void> {
+  const raw = path.join(entry.folder, "source", "raw", entry.name);
+  try {
+    await releaseFolder(path.join(raw, "game_materials"));
+    if (!undoMatch(entry.folder)) return;
+    view.refresh();
+    // Parts that had a game material before the pass wear it again: drawn, when there are any.
+    if (Object.keys(readPartMaterials(raw).parts).length) await withBridge(`EDGEfab: drawing ${entry.title} as it was`, (call, step) => showPartMaterials({ item: entry.folder, call, log: step }));
+    view.refresh();
+    void vscode.window.showInformationMessage(`EDGEfab: ${entry.title}'s parts are as they were before Match Materials.`);
+  } catch (e) {
+    view.refresh();
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+
 /** Put a Decal On: a part, one of the game's decals, the side and spot, its size, and the look it shows in. */
 async function decalDeskPart(entry: DeskEntry, view: DeskView): Promise<void> {
   const p = entry.prepared;
@@ -1665,14 +1742,16 @@ async function redcodeBridge(): Promise<unknown> {
 }
 
 /** Runs `run` with REDbridge's call function and a progress line: REDcode's REDbridge when REDcode has one, else one of our own for this run. */
-async function withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string) => void) => Promise<T>): Promise<T> {
+/** `cancel`: the notification has a Cancel, which aborts it. A step may say how much further it is, in percent. */
+async function withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string, increment?: number) => void) => Promise<T>, cancel?: AbortController): Promise<T> {
   const shared = await redcodeBridge();
   let own: Awaited<ReturnType<typeof startBridge>> | undefined;
   try {
-    return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, async (progress) => {
-      const step = (m: string) => {
+    return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: !!cancel }, async (progress, token) => {
+      if (cancel) token.onCancellationRequested(() => cancel.abort());
+      const step = (m: string, increment?: number) => {
         log(m);
-        progress.report({ message: m.trim() });
+        progress.report({ message: m.trim(), increment });
       };
       let call: BridgeCall;
       if (shared) call = callOf(shared);
@@ -2276,6 +2355,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.gameMaterial", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.prepared) await gameMaterialDeskPart(entry, view, partRowOf(item));
+    }),
+    vscode.commands.registerCommand("edgefab.matchMaterials", async (item: unknown) => {
+      const entry = entryOf(item);
+      const part = partRowOf(item);
+      if (entry?.prepared) await matchDeskMaterials(entry, view, part ? [part] : undefined);
+    }),
+    vscode.commands.registerCommand("edgefab.undoMatch", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.prepared) await undoDeskMatch(entry, view);
     }),
     vscode.commands.registerCommand("edgefab.removeWeather", async (item: unknown) => {
       const entry = entryOf(item);

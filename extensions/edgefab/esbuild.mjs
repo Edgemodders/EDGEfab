@@ -9,7 +9,13 @@ const watch = process.argv.includes("--watch");
 const mcpVersion = JSON.parse(fs.readFileSync("../../packages/edgefab-mcp/package.json", "utf8")).version;
 const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
 
-const common = { bundle: true, platform: "node", format: "cjs", target: "node20", sourcemap: true, logLevel: "info", plugins: [noSharp, inlineMikktspace] };
+// With --edgemat <checkout>, EDGEmat's core comes from that checkout's source (only read) in place of the npm package:
+// to try what isn't released yet, such as Match Materials before edgemat-core 0.6. Never for a release.
+const at = process.argv.indexOf("--edgemat");
+const edgemat = at > 0 ? fs.realpathSync(`${process.argv[at + 1]}/extensions/edgemat/src/core/index.ts`) : undefined;
+if (edgemat) console.log(`EDGEmat's core from ${edgemat}: a development build`);
+
+const common = { bundle: true, platform: "node", format: "cjs", target: "node20", sourcemap: true, logLevel: "info", plugins: [noSharp, inlineMikktspace], ...(edgemat ? { alias: { "@edgemodders/edgemat-core": edgemat } } : {}) };
 
 const builds = [
   { ...common, entryPoints: ["src/extension.ts"], outfile: "dist/extension.js", external: ["vscode"], define: { __VERSION__: JSON.stringify(version) } },

@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
-  partMaterialsView, plainChoice, readPartMaterials,
+  partMaterialsView, plainChoice, readPartMaterials, canUndoMatch,
   type EditRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 
@@ -39,6 +39,8 @@ export interface DeskEntry {
   looks?: WeatherLook[];
   /** Game materials on its parts (GM1), by part material. */
   gameMaterials?: Record<string, PartChoice>;
+  /** The last Match Materials can be undone (GM6). */
+  matched?: boolean;
   /** A game car (FVa), a <name>.vehicle.asset item: its looks and parts. */
   vehicle?: VehicleRecord;
 }
@@ -77,7 +79,7 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const edited = state && (state.edited || state.record?.saves) ? { record: state.record, undo: state.edited, blend: state.blend } : undefined;
       const looks = prepared ? readWeather(raw).looks : [];
       const gameMaterials = prepared ? readPartMaterials(raw).parts : undefined;
-      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, at: fs.statSync(folder).mtimeMs });
+      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -334,7 +336,7 @@ Add to Library again updates it there, one version up.` });
     // "picture" for a picture waiting for Make 3D; "desk" for a model, with what it has: .preview for Tripo's
     // picture, .glow when it glows, .views when it has four views to make again from, .fixed when Undo Fix Mesh can
     // put its mesh back, .edited when Undo Blender Edits can, .weathered when it has a weathered look (package.json's menus match these).
-    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.looks?.length ? ".weathered" : ""}${entry.from && "game" in entry.from ? ".game" : ""}`;
+    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.matched ? ".matched" : ""}${entry.looks?.length ? ".weathered" : ""}${entry.from && "game" in entry.from ? ".game" : ""}`;
     t.resourceUri = vscode.Uri.file(entry.folder);
     if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
     else if (entry.picture) t.command = { command: "edgefab.openPicture", title: "Open the Pictures", arguments: [item] };

@@ -36,6 +36,8 @@ export { layerPartFrom } from "./layers";
 export { projectCarLooks, projectMeshes, projectProps, propRecords, ProjectPropsWhere, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./projectProps";
 export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, searchWords, SearchMinLetters, type MeshNode } from "./gameAssets";
 export { compileFilter } from "./treeFilter";
+export { canUndoMatch, matchMaterials, undoMatch, whyKept, LitShare, PictureVariation, type MatchPassRequest, type MatchPassResult, type MatchRow, type MatchState } from "./matchMaterials";
+export { canMatch, kindsFor, NeedsMatch } from "./matchBuild";
 export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
 export {
   choosePartMaterial, describeParts, drawModel, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,

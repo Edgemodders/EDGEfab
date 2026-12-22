@@ -620,9 +620,9 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 
 **EDGEfab in REDcode's 3D view (the owner's idea, 2026-12-22):** EDGEfab gets its own section there. REDcode #62 asks for it in the described form agreed for the sector view (REDcode's `sector-plugins.md`): EDGEfab hands over data, the view draws it, events come back. Read the same day: when a model's file changes, the view is mounted again and the camera goes back to the start, so watching materials change needs them set in place.
 
-**The main risk is the wait before the first part changes:** the vending machine's game files took 648 s the first time (its 4096² textures). GM6a looks at that first.
+**The main risk was the wait before the first part changes:** the vending machine's game files took 648 s the first time (its 4096² textures). **Settled by GM6a, built 2026-12-22:** a bench with only the mesh, the first part at 21 s, all three at 37 s ([Tests](testing.html#gm6-match-materials)).
 
-**Proposed, for the owner to say:** parts that are pictures (screens, labels, goods behind glass) keep Tripo's texture, with the reason shown, and can be matched all the same by hand.
+**Agreed by the owner, 2026-12-22:** parts that are pictures (screens, labels, goods behind glass) keep Tripo's texture, with the reason shown, and can be matched all the same by hand.
 
 ### FM in the order
 

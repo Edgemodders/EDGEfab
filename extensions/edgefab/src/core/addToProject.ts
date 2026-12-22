@@ -20,6 +20,7 @@ import { entryLooks, isSwapped, materialSources, modelWithOnly, sameSource, setE
 import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
+import { normalOf } from "./matchBuild";
 import { readWeather } from "./weather";
 import { applyPartMaterials, type AppliedPart } from "./partMaterials";
 
@@ -76,6 +77,12 @@ export interface AddRequest {
   layerPart?: LayerPartCall;
   /** false: the parts keep the model's own textures, whatever the Desk chose (GM2's copy as made). Default true. */
   gameMaterials?: boolean;
+  /**
+   * false: the model's own textures aren't made into game files, so its parts have no material until one is put on
+   * them. For a bench that only game materials are built and drawn on (GM6): Tripo's 4096² textures are most of the
+   * time an add takes (648 s for the vending machine). Never for a project that is packed. Default true.
+   */
+  modelTextures?: boolean;
   log?: (line: string) => void;
 }
 
@@ -578,7 +585,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
 
   // 4. Materials from the model's own textures (EDGEmat's core): view.glb has the textures and factors.
   //    Only the ones not kept are made; with every material kept, EDGEmat isn't asked at all.
-  const toMake = prepared.materials.filter((m) => !keptNames.includes(m));
+  const toMake = req.modelTextures === false ? [] : prepared.materials.filter((m) => !keptNames.includes(m));
   const made = { from: asset.from, license: asset.license, id: asset.id, by: "EDGEfab" };
   let result: FromModelMaterial[] = [];
   if (toMake.length) {
@@ -638,7 +645,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   }
   // 4c. The game materials chosen on the Desk (GM1), over the model's textures; over a material given in the project too.
   const partName = (m: string) => prepared.parts?.find((p) => p.material === m)?.name ?? (m.startsWith(`${itemName}_`) ? m.slice(itemName.length + 1) : m);
-  const game = req.gameMaterials === false ? { applied: {}, notes: [] as string[] } : await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log });
+  const game = req.gameMaterials === false ? { applied: {}, notes: [] as string[] } : await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log, normals: Object.fromEntries(result.map((m) => [m.name, normalOf(m.textures)])) });
   for (const a of Object.values(game.applied)) for (const f of a.files) written.add(rel(onDisk(req.project.archive, f)));
   for (const m of Object.keys(game.applied)) {
     const at = swapped.findIndex((x) => x.material === m);
