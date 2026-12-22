@@ -256,6 +256,8 @@ try {
   await settle();
   check("and back to the middle of the floor", s.state().view.object === undefined);
   await s.remove("panelC");
+  await s.show([{ mesh: Drum, key: "small", size: { height: 0.3, width: 0.3 } }]);
+  check("show() keeps a lamp the caller placed (its distance 6, not moved in for a small object)", s.state().light.distance === 6 && s.state().light.beam === 150, JSON.stringify(s.state().light));
   s.light({ above: 45, beam: 75 });
   await page({ type: "time", time: "running" });
   check("time let run", !g.paused && s.state().time === "running");

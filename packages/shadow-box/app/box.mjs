@@ -71,6 +71,7 @@ let camera = null; // { id, ref }
 let home = null; // the view a double click goes back to
 let was = {}; // the game's state as last heard
 let interactive = false; // the player has had the mouse in the box since it opened
+let lampPlaced = false; // a caller set the lamp's distance: frame() leaves it, until the box closes
 let took = false; // the box took the mouse itself (REDnode 0.102.0's ui.takeMouse, REDnode #73), so no F10 is needed
 
 /** The box in plain values, for callers and the page. */
@@ -327,7 +328,8 @@ function frame() {
   }
   const radius = Math.hypot(height / 2, reach);
   box.view = { around: 30, above: 12, distance: clamp((radius / Math.tan(rad(Fov / 2))) * 1.1, 0.3, Reach), height: height / 2, right: 0 };
-  box.light.distance = clamp(radius * 2.5, 2.2, 6);
+  // A lamp a caller placed stays where they put it (EDGEmat's measuring, 2026-12-22: show() moved it in to 2.2 m).
+  if (!lampPlaced) box.light.distance = clamp(radius * 2.5, 2.2, 6);
   home = { ...box.view };
 }
 
@@ -454,6 +456,7 @@ async function giveBack() {
   room = lamp = camera = home = box.centre = null;
   box.open = false;
   interactive = false;
+  lampPlaced = false;
   box.title = '';
   forget();
 }
@@ -584,6 +587,7 @@ export async function light(v = {}) {
     color: (v.color ?? now.color).toLowerCase(),
     beam: clamp(num(v.beam, now.beam ?? Beam), 20, 170),
   };
+  if (v.distance !== undefined) lampPlaced = true;
   if (v.brightness !== undefined || v.color !== undefined || v.beam !== undefined) await lampLook();
   move('light');
   changed();
