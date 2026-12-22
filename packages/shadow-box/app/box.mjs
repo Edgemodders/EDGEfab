@@ -30,6 +30,8 @@ const RESTRICT = ['GameplayRestriction.NoCombat', 'GameplayRestriction.NoMovemen
 /** The scene tier that hides the game's HUD, as its cutscenes do. */
 const HUD_HIDDEN = 4;
 
+/** The height the room's floor stands at, in world metres: over every building in Night City and the Badlands. */
+export const AboveWorld = 1500;
 /** The room inside: metres from its middle to a wall, and its height. */
 export const Room = { half: 7, height: 7 };
 const Reach = 6.7; // the camera and the lamp stay this side of the walls
@@ -359,7 +361,10 @@ async function makeRoom() {
   // (the owner, SB1 on 0.1.4: F10 twice, then View again, showed it for a moment).
   interactive = false;
   const why = await mount();
-  box.centre = { x: p.X, y: p.Y, z: p.Z + 40 };
+  // High above anything the game builds, over V, whatever V stands in: indoors, 40 m above V put the room among a
+  // building's upper floors (SB1 run 4). The camera goes there and comes back, as EDGEbuilder's editor camera does;
+  // EDGEbuilder's B2b test found the world stays loaded with the camera far from V (the owner's idea, 2026-12-21).
+  box.centre = { x: p.X, y: p.Y, z: Math.max(AboveWorld, p.Z + 40) };
   box.yaw = 0;
   box.note = '';
   const at = { ground: false, alwaysSpawned: true, tags: [TAG] };

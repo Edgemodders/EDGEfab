@@ -550,7 +550,7 @@ The owner, after FVa4's first run in the game, "useful sooner than later": **an 
 | Part | How | Why |
 |---|---|---|
 | The dark | EDGEfab's environment file: no sun, moon, sky or stars, the exposure fixed | Black walls alone may let the sky's ambient light in, and the automatic exposure would brighten a dark room and change with the hour. With it fixed, two looks can be compared |
-| The room | A black shell around the object, **straight above V** (about 40 m, adjustable) | At street level, walls, lamp posts and cars would poke through it, and a car needs a room about 12 m across. Above V the air is empty, what V is near still streams in, and V needs neither hiding nor moving |
+| The room | A black shell around the object, **straight above V** (about 40 m, adjustable; **since 0.1.7 at 1,500 m**, above every building, since 40 m put it inside a building when V was indoors: the owner's idea of a detached camera that goes to a fixed place and back, 2026-12-21) | At street level, walls, lamp posts and cars would poke through it, and a car needs a room about 12 m across. Above V the air is empty, what V is near still streams in, and V needs neither hiding nor moving |
 | The view | Our own camera in the room | Seen to work; V's comes back with one call |
 
 Without the environment call (or until it comes): the shell alone, which SB0 tries first. If that is dark enough, nothing else is needed. The player sees the same thing either way: press the button, the world goes black, the object stands in its light, press again and V is where they were.

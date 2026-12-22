@@ -149,7 +149,7 @@ const off = (e, to) => {
   const d = [to.x - e.at.x, to.y - e.at.y, to.z - e.at.z];
   return (Math.acos(Math.min(1, (f[0] * d[0] + f[1] * d[1] + f[2] * d[2]) / Math.hypot(...d))) * 180) / Math.PI;
 };
-const inside = (e) => Math.abs(e.at.x - 100) < 6.9 && Math.abs(e.at.y - 200) < 6.9 && e.at.z > 60 && e.at.z < 67;
+const inside = (e) => Math.abs(e.at.x - 100) < 6.9 && Math.abs(e.at.y - 200) < 6.9 && e.at.z > 1500 && e.at.z < 1507;
 const cam = () => find((o) => o.components);
 const lampOf = () => find((o) => /lamp/.test(o.template ?? ""));
 const thing = (re) => find((o) => re.test(o.mesh ?? o.record ?? "") || (re.test(o.template ?? "") && !/shadowbox|mq061/.test(o.template)));
@@ -165,9 +165,9 @@ try {
   const a = await s.show([{ mesh: Drum.replace(/\\/g, "/"), title: "Drum", size: { height: 0.9, width: 0.6 } }]);
   await settle();
   const roomAt = find((o) => /room/.test(o.template ?? ""))?.at;
-  check("show() opens it: a room 40 m above V, a lamp, a camera and the drum", a.open && roomAt?.x === 100 && roomAt.z === 60 && !!lampOf() && !!cam() && !!thing(/barrel_drum_a/), a.title);
+  check("show() opens it: a room over V high above the world (1,500 m), a lamp, a camera and the drum", a.open && roomAt?.x === 100 && roomAt.y === 200 && roomAt.z === 1500 && !!lampOf() && !!cam() && !!thing(/barrel_drum_a/), a.title);
   check("its own archive swapped in first", g.calls[0] === "reload edge_shadowbox.archive");
-  const mid = { x: 100, y: 200, z: 60 + 0.45 };
+  const mid = { x: 100, y: 200, z: 1500 + 0.45 };
   check("the camera and the lamp are aimed at its middle", off(cam(), mid) < 0.01 && off(lampOf(), mid) < 0.01, `${off(cam(), mid).toFixed(3)}°, ${off(lampOf(), mid).toFixed(3)}°`);
   check("near enough to fill the view, for a drum", a.view.distance > 0.8 && a.view.distance < 3, `${a.view.distance.toFixed(2)} m`);
   check("the view is the box's, the HUD hidden, time stopped under its own name", g.active === "edge_shadowbox_camera" && g.tier === 4 && g.paused && g.calls.at(-1) === "pause true EDGEShadowBox");
@@ -240,7 +240,7 @@ try {
   // ---- opened for a package's own objects ----------------------------------------------------------------------------
   g.caller = { id: "edgefx", name: "EDGEfx" };
   const stage = await s.open({ time: "running" });
-  check("open() for a package's own: where the floor is, time running", stage.open && stage.centre.z === 60.02 && stage.half === 7 && !g.paused);
+  check("open() for a package's own: where the floor is, time running", stage.open && stage.centre.z === 1500.02 && stage.half === 7 && !g.paused);
   await s.close();
   check("close() gives it all back", given());
 

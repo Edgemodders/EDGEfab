@@ -6,7 +6,7 @@ title: The Shadow Box
 
 **Status: built 2026-12-16, checked without the game (50 checks); not yet seen in the game.** The plan and why it exists: [the build plan](plan.html#the-shadow-box-the-owner-2026-12-15-what-fme-becomes). The test: [SB1](testing.html#sb1-the-shadow-box).
 
-The Shadow Box is a black room in the running game with one lamp, where an object stands by itself, drawn by the game, with the game's time stopped. The player turns it with the mouse and comes as close as 5 cm. V stays where V is.
+The Shadow Box is a black room in the running game with one lamp, where an object stands by itself, drawn by the game, with the game's time stopped. The player turns it with the mouse and comes as close as 5 cm. V stays where V is. Since 0.1.7 the room stands over V at 1,500 m, above every building, so it works wherever V is, indoors too; the box's own camera goes up there and comes back to V on close, as EDGEbuilder's editor camera does (the owner's idea, 2026-12-21; until 0.1.6 it stood 40 m above V, which indoors put it among a building's floors).
 
 It is **one REDnode package, `shadow-box`, that any tool can use**. A tool names an object the game can spawn; the box does the rest (the room, the lamp, the camera, the mouse, the panel, and giving the game back).
 
