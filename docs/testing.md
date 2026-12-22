@@ -112,13 +112,13 @@ Read from the game for it (2026-12-21): the inventory graph `player_paperdoll.an
 | 7 | Command palette: type "EDGEfab: Open Character" | Not listed (it needs a Desk row). "EDGEfab: New Character..." is |
 | 8 | Right-click the character on the Desk, **Delete**, confirm | The Character tab closes and the row goes |
 
-**Part C, in the game (the owner).** Waits until the game folder is repaired (the hold of 2026-12-21) and the Shadow Box (SB1) is installed. **Before:** the game running with REDnode, a save loaded, a character on the Desk.
+**Part C, in the game (the owner).** On the Current Tests page as EF16 since 2026-12-21, after CDd's part C. **Before:** the game running with REDnode 0.102.1 and edge-shadow-box 0.1.6, a save loaded, V outdoors; the F5 window **Run EDGEfab (Character Designer, scratch Desk)** from the worktree, a character on the Desk.
 
 | # | Do | Should see |
 |---|---|---|
 | 1 | In the Character tab, **See in Game** | The Shadow Box opens: the plain body with its head and eyes, whole, at rest (no idle there yet). **Look:** is it one body, head and eyes in place? |
 | 2 | **Male**, then **See in Game** again | The man's body takes the woman's place |
-| 3 | Close the Shadow Box | The game as it was, the doll gone |
+| 3 | Press Esc (the box closes on it since 0.1.6) | The game as it was, the doll gone |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
@@ -197,7 +197,7 @@ The Character Designer's fourth stage, first part, built 2026-12-21 on the branc
 | 5 | Right-click the character, **Add to Library**, pick a folder | "<name> is in the Library: <folder>/<name>.character.asset"; the Library view shows it there |
 | 6 | **Add to Library** again | No folder asked; "updated to version 2" |
 
-**Part C, in the game (the owner, with Claude driving REDnode).** Waits for the game folder's repair; written ahead, to go on the Current Tests page when the hold lifts. **Before:** the game repaired, with ArchiveXL, TweakXL, RED4ext and REDnode; a test project holding one designed character added as an NPC (a woman with eyes, nose and jaw changed from 01, a hairstyle, makeup, pants and shoes), packed into the project's `tests` folder and deployed through EDGEdeck; a save loaded, V outdoors.
+**Part C, in the game (the owner, with Claude driving REDnode).** On the Current Tests page as EF16 since 2026-12-21 (the hold lifted). **Before:** the test project `Projects\EDGEfab_Character` (its own Desk in `desk\`; built by the session's script `cdd/make.cjs`): **Night market fixer**, the street preset with eyes 05, nose 08, mouth 06 and jaw 12, a jacket (`Items.Jacket_24_old_04`), pants (`Items.Pants_01_basic_01`) and boots (`Items.Boots_01_basic_01`), added as `Character.edgefab_character_night_market_fixer`, packed into `tests\edgefab_character\` (the archive and the `.xl` in `archive\pc\mod`, the record in `r6\tweaks\edgefab_character`) and in EDGEdeck's library as `edgefab-cdd-character-npc-test`, deployed on the owner's yes; ArchiveXL 1.29.3, TweakXL (2.51 fork build), edge-shadow-box 0.1.6, REDnode 0.102.1; a save loaded, V outdoors under open sky.
 
 | # | Do | Should see |
 |---|---|---|
@@ -205,7 +205,7 @@ The Character Designer's fourth stage, first part, built 2026-12-21 on the branc
 | 2 | Walk up close and look at the face (photo mode, or REDnode's camera) | **Look:** is it the face designed (eyes, nose, jaw as chosen, not V's base face), with the eyes inside their lids? |
 | 3 | Watch the face for half a minute | It blinks and moves as an NPC's face does. **Look:** no eyes clipping through the lids, no part of the face torn or stretched? |
 | 4 | Look at its name (scan it) | The character's name from the Desk |
-| 5 | Claude shows the record in the Shadow Box (REDnode `shadow_box__show` with `record`); then closes it | The character in the black room, drawn by the game; the game as it was after |
+| 5 | Claude shows the record in the Shadow Box (REDnode `shadow_box__show` with `record`); Esc closes it | The character in the black room, drawn by the game; the game as it was after |
 | 6 | Claude removes the spawn; the test archive is removed from the game | The character gone; nothing of the test left in the game folder |
 
 | Run | Date | Build | Result |
