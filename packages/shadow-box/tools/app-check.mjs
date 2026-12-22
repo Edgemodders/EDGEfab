@@ -37,6 +37,7 @@ const component = (name) => ({
   Deactivate: async () => void (g.active = "none"),
   SetFOV: async (x) => void (g.fov = x),
   SetIntensity: async (x) => void (g.lumen = x),
+  SetAngles: async (inner, outer) => void (g.angles = [inner, outer]),
   SetColor: async (c) => void (g.color = c),
 });
 const sound = { SfxVolume: 80, DialogueVolume: 90, CarRadioVolume: 70, RadioportVolume: 60, MusicVolume: 50 };
@@ -230,6 +231,32 @@ try {
   check("a double click goes back", s.state().yaw === 0 && s.state().view.distance > 3);
   await page({ type: "light", light: { brightness: 9000, color: "#ff8000" } });
   check("the lamp's brightness and color", g.lumen === 9000 && g.color.Red === 255 && g.color.Green === 128 && g.color.Blue === 0);
+
+  // ---- for measuring materials (EDGEmat's ask, 2026-12-22) ----------------------------------------------------------
+  s.light({ above: 90, distance: 6, beam: 150 });
+  await settle();
+  const lampNow = lampOf();
+  check("an even light: the lamp straight overhead, its beam 150° wide (inner 130°)", g.angles?.[0] === 130 && g.angles?.[1] === 150 && Math.hypot(lampNow.at.x - 100, lampNow.at.y - 200) < 0.01 && s.state().light.beam === 150);
+  s.look({ above: 90, around: 30 });
+  await settle();
+  const down = cam();
+  // The camera looks along its +Y: that axis turned by its rotation must point straight down.
+  const { r: qr, i: qi, j: qj, k: qk } = down.q;
+  const forwardZ = 2 * (qj * qk + qr * qi);
+  check("a view straight down: above 90, over the middle, looking down", s.state().view.above === 90 && Math.hypot(down.at.x - 100, down.at.y - 200) < 0.01 && forwardZ < -0.999, `forward z ${forwardZ.toFixed(4)}`);
+  const viewBefore = JSON.stringify(s.state().view);
+  await s.add([{ mesh: Drum, key: "panelC", at: { x: -2 }, size: { height: 0.9, width: 0.6 } }], { keepView: true });
+  await settle();
+  check("add() with keepView: the view stays exactly where it was", JSON.stringify(s.state().view) === viewBefore, `${viewBefore} then ${JSON.stringify(s.state().view)}`);
+  s.look({ object: "panelC", above: 20 });
+  await settle();
+  const pc = thing(/barrel_drum_a/) && [...g.spawned.values()].find((e) => e.o.mesh === Drum && Math.abs(e.at.x - 98) < 0.01);
+  check("look at one object: aimed at its middle, near enough to see it whole", s.state().view.object === "panelC" && off(cam(), { x: pc.at.x, y: pc.at.y, z: pc.at.z + 0.45 }) < 0.01 && s.state().view.distance < 3, `${off(cam(), { x: pc.at.x, y: pc.at.y, z: pc.at.z + 0.45 }).toFixed(3)}°`);
+  s.look({ object: "" });
+  await settle();
+  check("and back to the middle of the floor", s.state().view.object === undefined);
+  await s.remove("panelC");
+  s.light({ above: 45, beam: 75 });
   await page({ type: "time", time: "running" });
   check("time let run", !g.paused && s.state().time === "running");
   await page({ type: "show", object: { mesh: "nothing" } });

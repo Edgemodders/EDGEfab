@@ -37,6 +37,8 @@ export const Room = { half: 7, height: 7 };
 const Reach = 6.7; // the camera and the lamp stay this side of the walls
 const Lift = 0.02; // objects stand this far over the floor, so the two don't flicker
 const Fov = 40;
+/** The lamp's beam at first, in degrees: its outer angle, as the lamp's entity has it (make-assets.mjs). */
+const Beam = 75;
 export const MostObjects = 12;
 
 const rad = (d) => (d * Math.PI) / 180;
@@ -57,7 +59,7 @@ const box = {
   /** Turned by the mouse: every object round the middle of the floor. */
   yaw: 0,
   view: { around: 30, above: 12, distance: 3, height: 0.5, right: 0 },
-  light: { around: 65, above: 45, distance: 5.5, brightness: 4000, color: '#ffffff' },
+  light: { around: 65, above: 45, distance: 5.5, brightness: 4000, color: '#ffffff', beam: 75 },
   time: 'stopped',
   note: '',
 };
@@ -171,9 +173,11 @@ async function sceneTier(value) {
 }
 
 /** A rotation that looks from `at` to `to`: +Y forward, yaw about Z, then pitch about X. */
-function lookAt(at, to) {
+function lookAt(at, to, around = 0) {
   const d = { x: to.x - at.x, y: to.y - at.y, z: to.z - at.z };
-  const yaw = Math.atan2(d.y, d.x) - Math.PI / 2;
+  // Straight down (or up) there is no heading to take from the line: the one it came round from (EDGEmat's ask, 90°).
+  const flat = Math.hypot(d.x, d.y) < 1e-4;
+  const yaw = (flat ? Math.atan2(-Math.sin(rad(around)), -Math.cos(rad(around))) : Math.atan2(d.y, d.x)) - Math.PI / 2;
   const pitch = Math.atan2(d.z, Math.hypot(d.x, d.y));
   const cz = Math.cos(yaw / 2), sz = Math.sin(yaw / 2), cx = Math.cos(pitch / 2), sx = Math.sin(pitch / 2);
   return { i: cz * sx, j: sz * sx, k: sz * cx, r: cz * cx };
@@ -186,12 +190,17 @@ function onBall({ around, above, distance }, to) {
     y: clamp(to.y + Math.sin(rad(around)) * flat, box.centre.y - Reach, box.centre.y + Reach),
     z: clamp(to.z + Math.sin(rad(above)) * distance, box.centre.z + 0.05, box.centre.z + Room.height - 0.3),
   };
-  return { at, orientation: lookAt(at, to) };
+  return { at, orientation: lookAt(at, to, around) };
 }
-/** What the view turns round: the middle of the floor, at the view's height, moved sideways by a pan. */
+/**
+ * What the view turns round: the middle of the floor, or the object `look({ object })` named (EDGEmat's ask: a close-up
+ * of one candidate among several), at the view's height, moved sideways by a pan.
+ */
 function target() {
   const side = rad(box.view.around + 90);
-  return { x: box.centre.x + Math.cos(side) * box.view.right, y: box.centre.y + Math.sin(side) * box.view.right, z: box.centre.z + box.view.height };
+  const o = box.view.object ? objects.get(box.view.object) : undefined;
+  const base = o ? poseOf(o).at : box.centre;
+  return { x: base.x + Math.cos(side) * box.view.right, y: base.y + Math.sin(side) * box.view.right, z: (o ? base.z : box.centre.z) + box.view.height };
 }
 /** Where an object stands now: its own place on the floor, turned with the box. */
 function poseOf(o) {
@@ -460,6 +469,12 @@ async function lampLook() {
   if (!lamp?.ref) throw new Error("The Shadow Box's lamp has no light in it.");
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(box.light.color.slice(i, i + 2), 16));
   await lamp.ref.SetIntensity(box.light.brightness, 0);
+  // The beam's width: the outer angle, the inner 20° less, so its edge stays soft. Wide and overhead, the floor is lit
+  // evenly enough to compare materials side by side (EDGEmat's ask, 2026-12-22).
+  const beam = box.light.beam ?? Beam;
+  await Promise.resolve()
+    .then(() => lamp.ref.SetAngles(Math.max(5, beam - 20), beam, 0))
+    .catch((err) => console.log(`The lamp's beam: ${err.message}`));
   await lamp.ref.SetColor({ Red: r, Green: g, Blue: b, Alpha: 255 }, 0).catch((err) => console.log(`The lamp's color: ${err.message}`));
 }
 
@@ -474,7 +489,7 @@ function inTurn(fn) {
 }
 
 /** Objects into the box, opening it first. `keep`: beside what is there; otherwise they replace it. */
-export function show(list, { by = 'A package', title = '', files = [], time, keep = false } = {}) {
+export function show(list, { by = 'A package', title = '', files = [], time, keep = false, keepView = false } = {}) {
   return inTurn(async () => {
     const given = (Array.isArray(list) ? list : [list]).filter((x) => x !== undefined && x !== null);
     const wanted = keysApart(given.map((o) => readObject(o, by)), keep);
@@ -500,8 +515,9 @@ export function show(list, { by = 'A package', title = '', files = [], time, kee
     if (!keep) for (const key of before) if (!wanted.some((o) => o.key === key)) await take(key);
     box.by = by;
     box.title = title || wanted.map((o) => o.title).join(', ');
-    // The same object changed keeps the view, so a before and an after can be compared.
-    if (fresh || !wanted.every((o) => before.has(o.key))) {
+    // The same object changed keeps the view, so a before and an after can be compared. keepView keeps it whatever comes
+    // in, so pictures taken for measuring stay comparable (EDGEmat's ask, 2026-12-22: add() stepped back).
+    if (fresh || (!keepView && !wanted.every((o) => before.has(o.key)))) {
       if (!keep) box.yaw = 0;
       frame();
     }
@@ -534,13 +550,23 @@ export function turn({ to, by } = {}) {
 export function look(v = {}) {
   mustBeOpen();
   if (v.reset && home) box.view = { ...home };
-  const now = box.view;
+  // One object to look at: aimed at its middle, near enough to see it whole; '' goes back to the middle of the floor.
+  let fit = {};
+  if (v.object !== undefined) {
+    const o = v.object ? objects.get(String(v.object)) : undefined;
+    if (v.object && !o) throw new Error(`There is no "${v.object}" in the Shadow Box.`);
+    fit = o
+      ? { object: o.key, height: o.size.height / 2, right: 0, distance: clamp((Math.hypot(o.size.height / 2, o.size.width / 2) / Math.tan(rad(Fov / 2))) * 1.2, 0.3, Reach) }
+      : { object: undefined, height: home?.height ?? box.view.height, right: 0 };
+  }
+  const now = { ...box.view, ...fit };
   box.view = {
     around: (((num(v.around, now.around) % 360) + 360) % 360),
-    above: clamp(num(v.above, now.above), -60, 85),
+    above: clamp(num(v.above, now.above), -60, 90),
     distance: clamp(num(v.distance, now.distance), 0.05, Reach * 1.4),
     height: clamp(num(v.height, now.height), 0, Room.height - 0.5),
     right: clamp(num(v.right, now.right), -5, 5),
+    ...(now.object && !v.reset ? { object: now.object } : {}),
   };
   move('view');
   changed();
@@ -552,12 +578,13 @@ export async function light(v = {}) {
   const now = box.light;
   box.light = {
     around: (((num(v.around, now.around) % 360) + 360) % 360),
-    above: clamp(num(v.above, now.above), 0, 88),
+    above: clamp(num(v.above, now.above), 0, 90),
     distance: clamp(num(v.distance, now.distance), 0.5, 8),
     brightness: clamp(num(v.brightness, now.brightness), 0, 100000),
     color: (v.color ?? now.color).toLowerCase(),
+    beam: clamp(num(v.beam, now.beam ?? Beam), 20, 170),
   };
-  if (v.brightness !== undefined || v.color !== undefined) await lampLook();
+  if (v.brightness !== undefined || v.color !== undefined || v.beam !== undefined) await lampLook();
   move('light');
   changed();
   return state();

@@ -27,7 +27,7 @@ function caller() {
  * Shows objects in the Shadow Box: a black room above V with one lamp, time standing still, where the player turns the object with the mouse. Opens the box if it is closed, and replaces what was in it. Each object is one of: record (a TweakDB record, such as Vehicle.v_sport2_quadra_type66_player), entity (an .ent game path) or mesh (a .mesh game path), each with an optional appearance. The game must have the file: give changed or new archives in files, and they are swapped in first. Showing an object again with the same key keeps the view, so a before and an after can be compared. V is not moved; the box closes with Esc, or with close().
  * @tool
  * @param {{ record?: string, entity?: string, mesh?: string, appearance?: string, title?: string, key?: string, at?: { x?: number, y?: number, z?: number }, yaw?: number, size?: { height?: number, width?: number } }[]} objects The objects, 12 at most. title: its name on the panel. key: its name for remove() and for showing it again; made from its file when left out. at: metres from the middle of the floor. yaw: degrees. size: its height and width in metres when known, so the view stands at the right distance.
- * @param {{ title?: string, files?: string[], time?: 'stopped' | 'running' }} [options] title: a line for the panel, such as "Rusty crate, before and after". files: full paths of .archive files (and their .xl or .yaml) to swap into the game first; they stay installed. time: 'running' for something that moves, such as an animation or an effect; 'stopped' otherwise.
+ * @param {{ title?: string, files?: string[], time?: 'stopped' | 'running', keepView?: boolean }} [options] title: a line for the panel, such as "Rusty crate, before and after". files: full paths of .archive files (and their .xl or .yaml) to swap into the game first; they stay installed. time: 'running' for something that moves, such as an animation or an effect; 'stopped' otherwise. keepView: true leaves the view exactly where it is, even for a new object, so pictures taken for measuring stay comparable; otherwise a new object makes the view step back to see everything.
  * @returns {{ open: boolean, by: string, title: string, time: string, note: string }} The box as it is now; state() answers the same with its objects, view and lamp.
  * @timeout 60000
  */
@@ -39,7 +39,7 @@ export function show(objects, options = {}) {
  * Puts objects in the Shadow Box beside what is there, for comparing. Give each an at, or they stand in the same place. Opens the box if it is closed.
  * @tool
  * @param {{ record?: string, entity?: string, mesh?: string, appearance?: string, title?: string, key?: string, at?: { x?: number, y?: number, z?: number }, yaw?: number, size?: { height?: number, width?: number } }[]} objects As in show().
- * @param {{ title?: string, files?: string[], time?: 'stopped' | 'running' }} [options] As in show().
+ * @param {{ title?: string, files?: string[], time?: 'stopped' | 'running', keepView?: boolean }} [options] As in show().
  * @returns {{ open: boolean, by: string, title: string, time: string, note: string }} The box as it is now.
  * @timeout 60000
  */
@@ -70,8 +70,8 @@ export function turn(turn) {
 /**
  * Moves the Shadow Box's view. Leave out what should stay.
  * @tool
- * @param {{ around?: number, above?: number, distance?: number, height?: number, right?: number, reset?: boolean }} view around: degrees round the object. above: degrees over it, -60 to 85. distance: metres from it, 0.05 for a close-up. height: how high over the floor the view looks, in metres. right: metres to the side. reset: back to where it stood when the object was shown.
- * @returns {{ open: boolean, view: { around: number, above: number, distance: number, height: number, right: number } }} The box as it is now.
+ * @param {{ around?: number, above?: number, distance?: number, height?: number, right?: number, object?: string, reset?: boolean }} view around: degrees round the object. above: degrees over it, -60 to 90 (90 looks straight down). distance: metres from it, 0.05 for a close-up. height: how high over the floor the view looks, in metres. right: metres to the side. object: an object's key, as state() lists it, to aim at its middle from near enough to see it whole; '' goes back to the middle of the floor. reset: back to where it stood when the object was shown.
+ * @returns {{ open: boolean, view: { around: number, above: number, distance: number, height: number, right: number, object?: string } }} The box as it is now.
  */
 export function look(view) {
   return box.look(view);
@@ -80,8 +80,8 @@ export function look(view) {
 /**
  * Moves or changes the Shadow Box's lamp. Leave out what should stay.
  * @tool
- * @param {{ around?: number, above?: number, distance?: number, brightness?: number, color?: string }} lamp around and above: degrees, as in look(). distance: metres. brightness: in lumen, 4000 at first, 0 is off. color: #rrggbb. A low lamp (above 5 to 15) shows scratches and bumps.
- * @returns {{ open: boolean, light: { around: number, above: number, distance: number, brightness: number, color: string } }} The box as it is now.
+ * @param {{ around?: number, above?: number, distance?: number, brightness?: number, color?: string, beam?: number }} lamp around and above: degrees, as in look() (above 90 is straight overhead). distance: metres. brightness: in lumen, 4000 at first, 0 is off. color: #rrggbb. beam: how wide the lamp's light spreads, in degrees, 20 to 170, 75 at first. A low lamp (above 5 to 15) shows scratches and bumps. To compare materials side by side, light the floor evenly: above 90, distance 6, beam 150.
+ * @returns {{ open: boolean, light: { around: number, above: number, distance: number, brightness: number, color: string, beam: number } }} The box as it is now.
  */
 export function light(lamp) {
   return box.light(lamp);
