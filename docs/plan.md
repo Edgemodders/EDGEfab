@@ -600,6 +600,30 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 
 **Built 2026-12-18:** **GM1** (core `partMaterials.ts`: the choice in `game_materials\game_materials.json`, Add to Project's step 4c through edgemat-core 0.4.0's `useSurface` and `useGameMaterial`, the record's `gameMaterials`, the Desk's view drawn from the preview project; the Desk's **Use a Game Material...** and its line) and **GM4's first part** (MCP `fab_material`: `parts` with a picture of each part drawn in software from its model and texture, `find` with each surface's closest colors, `set` with `why`, `clear`, `draw` with a picture of the whole prop; the matching procedure in its description). Part A passed ([Tests](testing.html#gm1-and-gm4-game-materials-on-a-desk-prop)); the VS Code steps and the game wait. **GM2 built the same day:** View in Shadow Box's **With and without its game materials**, and `fab_shadowbox` `compare`: the prop as made built beside it in the same preview project (`<name>_as_made`, Add to Project's `gameMaterials: false`), one archive, both shown side by side. **GM3's first step built the same day:** a made prop's parts as rows on the Desk, each with Use a Game Material (a click and an inline icon); a click in REDcode's 3D view is asked as [REDcode #57](https://github.com/Edgemodders/REDcode/issues/57) (actions on a clicked part for the tool that opened the model; FMb could place decals where clicked with it). **Left:** GM3 in the 3D view (after REDcode #57) and in the Shadow Box (later, the owner's word), GM4's command for EDGEfab's own agent (FA). **Exact colors and worn materials built 2026-12-20** on edgemat-core 0.5.0 (released by EDGEmat the day before): a surface choice's `newColor` (useSurface makes the color on a copy of the surface when nothing is close), and a third kind of choice, `compose` (a base surface and up to four wear layers by coverage words, each short of all placed by a microblend, EDGEfab's default per coverage or one named; composeMaterial onPart in Add to Project's step 4c); the Desk's **Exactly its paint** and **A worn material...**, `fab_material` `exact` and `compose`.
 
+### GM6 Match Materials, the demo (asked by the owner, 2026-12-22)
+
+**The owner's demo:** a new object from a prompt, back from Tripo in high detail with named parts; the whole object seen in REDcode's 3D view and in the Shadow Box; then one button that matches and replaces Tripo's flat textures with game-ready materials, or makes new ones, watched as it works: a progress meter, the materials changing in the 3D view as they come, and what was done to each part. Proposed next, ahead of FS.
+
+| Step | State |
+|---|---|
+| A prompt, a picture, Tripo's model in named parts, High detail | Built (F1) |
+| The whole object in the 3D view and the Shadow Box | Built (GM3's 3D view, SB1 and SB2; SB2 to run) |
+| Matching a part from its own picture | EDGEmat main (`matchPicture`, `buildFromPicture`), in edgemat-core 0.6.0, not on npm (0.5.0 is) on 2026-12-22 |
+| New materials where nothing fits | Partly: layered surfaces and new colors. A new surface is EDGEmat's T3, not built |
+| One button, progress, live changes, what it did | To build |
+
+| Stage | Builds | Waits on |
+|---|---|---|
+| **GM6a The matching pass** | Core: the parts one after another, each step reported, cancelled or undone; a fourth kind of choice on the Desk beside surface, game and compose; the first part soon after the press. MCP too | edgemat-core 0.6.0 to release; built against EDGEmat's main until then |
+| **GM6b Watching it** | **Match Materials** on the Desk prop and in the 3D view: a row per part (waiting, matching, building, done, kept), what it was given and why, how close, Keep or Revert, each part changed in the view as it is done | [REDcode #62](https://github.com/Edgemodders/REDcode/issues/62) |
+| **GM6c The end of it** | The prop as made and as matched, side by side in the Shadow Box (GM2's, built) | Nothing |
+
+**EDGEfab in REDcode's 3D view (the owner's idea, 2026-12-22):** EDGEfab gets its own section there. REDcode #62 asks for it in the described form agreed for the sector view (REDcode's `sector-plugins.md`): EDGEfab hands over data, the view draws it, events come back. Read the same day: when a model's file changes, the view is mounted again and the camera goes back to the start, so watching materials change needs them set in place.
+
+**The main risk is the wait before the first part changes:** the vending machine's game files took 648 s the first time (its 4096² textures). GM6a looks at that first.
+
+**Proposed, for the owner to say:** parts that are pictures (screens, labels, goods behind glass) keep Tripo's texture, with the reason shown, and can be matched all the same by hand.
+
 ### FM in the order
 
 **Order (the owner, 2026-11-29): F0, F1, F3, FM, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9.** FM comes after F3d. 1.0 is then props, clothing and NPC looks with FM in it (F1, F3, FM, F4a, F4b, F2, FN), since it comes before F4a. **Changed 2026-12-07** (the owner): wearables (FW) then buildings (FS) come right after FM: **F0, F1, F3, FM, FW, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9**. **Agreed 2026-12-10** (the owner): vehicle appearances (FVa) right after FM and in 1.0, whole vehicles (FVb) after F7a: **F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FA, F8, F9** ([below](#fv-in-the-order)).
