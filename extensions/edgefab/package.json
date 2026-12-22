@@ -445,7 +445,8 @@
       {
         "command": "edgefab.shadowBox",
         "title": "View in Shadow Box",
-        "category": "EDGEfab"
+        "category": "EDGEfab",
+        "icon": "$(color-mode)"
       },
       {
         "command": "edgefab.gameAssets.search",
@@ -711,6 +712,11 @@
         {
           "command": "edgefab.view",
           "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle)/",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.shadowBox",
+          "when": "view == edgefab.desk && viewItem =~ /^(vehicle$|desk)/",
           "group": "inline"
         },
         {

@@ -403,7 +403,12 @@ async function makeRoom() {
     interactive = was.overlay === 'interactive'; // opened with the cursor already there: leaving it closes the box
     // The mouse, the keys and Esc for the box at once, with only its window shown (the owner, SB1 run 5: no control
     // until F10, and Esc opened the game's menu). F10 still wins, and closes the box as before.
-    if (typeof ui.takeMouse === 'function') took = await ui.takeMouse(true).catch((err) => (console.log(`The mouse stays the game's: ${err.message}`), false));
+    if (typeof ui.takeMouse === 'function') {
+      took = await ui.takeMouse(true).catch((err) => (console.log(`The mouse stays the game's: ${err.message}`), false));
+      // Refused, most often for want of the Solo permission (reset after an update, the owner's sitting of 2026-12-21):
+      // said, so the player knows why F10 is needed and how to have the box take the mouse itself.
+      if (!took) box.note = "The Shadow Box couldn't take the mouse: allow Solo for it in REDnode's Mod Manager (F10). Press F10 once meanwhile.";
+    }
   } catch (err) {
     box.open = true; // so giveBack takes out what came
     await giveBack();

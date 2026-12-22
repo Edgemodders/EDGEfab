@@ -98,6 +98,7 @@ globalThis.__rednode = {
       if (!g.takes) return undefined;
       return async (take) => {
         g.calls.push(`takeMouse ${take}`);
+        if (take && g.refuseTake) return false; // no Solo permission: REDnode says no, the reason in its log
         if (take) {
           g.modeBefore = g.state.overlay;
           g.taken = true;
@@ -278,6 +279,12 @@ try {
   await settle();
   await gameState({ overlay: "passive", overlayBy: "player" });
   check("F10 during the take still closes it", !s.state().open && given());
+  g.refuseTake = true;
+  await gameState({ overlay: "hidden" });
+  const refusedTake = await s.show([{ mesh: Drum }]);
+  check("a take refused (no Solo permission): it opens all the same and says to allow Solo, F10 meanwhile", refusedTake.open && !refusedTake.takes && /allow Solo/.test(refusedTake.note) && /F10/.test(refusedTake.note));
+  await s.close();
+  g.refuseTake = false;
   g.takes = false;
   await gameState({ overlay: "passive", overlayBy: "player" });
 

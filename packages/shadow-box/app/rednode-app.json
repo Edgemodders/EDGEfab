@@ -1,7 +1,7 @@
 {
   "id": "shadow-box",
   "name": "Shadow Box",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "author": "Edgemodders",
   "description": "A black room in the running game, with one lamp, to look at an object in: a prop, a car, a person, anything the game can spawn. Time stands still and the world goes quiet while it is open. Drag to turn the object, the wheel to come closer, Esc to leave; V stays where V is. Made to be shared: any REDnode package, EDGE tool or assistant can put its own objects in it through this package's service. It brings its room as an archive of its own, so it asks for the Archives permission.",
   "entry": "index.html",
