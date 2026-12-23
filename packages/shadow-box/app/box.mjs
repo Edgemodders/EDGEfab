@@ -420,6 +420,8 @@ async function makeRoom() {
       // said, so the player knows why F10 is needed and how to have the box take the mouse itself.
       if (!took) box.note = "The Shadow Box couldn't take the mouse: allow Solo for it in REDnode's Mod Manager (F10). Press F10 once meanwhile.";
     }
+    // The world's glowing pins stay out of the room (REDnode 0.102.2, #75). They come back when solo ends.
+    if (typeof ui.hidePins === 'function') await ui.hidePins(true).catch((err) => console.log(`The world pins stay: ${err.message}`));
   } catch (err) {
     box.open = true; // so giveBack takes out what came
     await giveBack();

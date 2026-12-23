@@ -92,7 +92,14 @@ globalThis.__rednode = {
     onRespawn: (h) => on.respawn.push(h),
   },
   ui: {
-    solo: async (x) => void (g.solo = x),
+    solo: async (x) => {
+      g.solo = x;
+      if (!x) g.pinsHidden = false; // REDnode gives them back when solo ends, however it ends
+    },
+    // REDnode 0.102.2's (#75), with the take: an older REDnode has none.
+    get hidePins() {
+      return g.takes ? async (x) => (g.pinsHidden = x) : undefined;
+    },
     // REDnode 0.102.0's take (#73), only while g.takes is on (an older REDnode has none): interactive mode as a
     // package's change, and the mode from before given back.
     get takeMouse() {
@@ -301,8 +308,10 @@ try {
   await s.show([{ mesh: Drum }]);
   await settle();
   check("with REDnode 0.102: it takes the mouse as it opens, no F10", g.taken && s.state().open && s.state().takes && s.state().mouse && g.calls.includes("takeMouse true"));
+  check("with REDnode 0.102.2: the world's pins are hidden in it", g.pinsHidden === true);
   await page({ type: "close" });
   await settle();
+  check("and shown again once it closes", !g.pinsHidden);
   check("Esc on its page closes it and gives the mouse back, the overlay as it was", !s.state().open && !g.taken && g.state.overlay === "hidden" && !s.state().takes && given());
   await s.show([{ mesh: Drum }]);
   await settle();
@@ -422,4 +431,6 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 print(failed ? `${failed} check(s) failed` : "all checks passed");
+// Node on Windows asserts when it exits right after a fetch, its sockets still closing.
+await new Promise((r) => setTimeout(r, 200));
 process.exit(failed ? 1 : 0);
