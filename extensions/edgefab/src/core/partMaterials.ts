@@ -146,7 +146,11 @@ export interface PartMaterials {
   format: 1;
   /** By the part's material name (the prop's name, then the part's). */
   parts: Record<string, PartChoice>;
+  /** Parts the modder locked, by material: what they wear stays, a game material or their own picture, until unlocked. */
+  locked?: string[];
 }
+
+export const isLocked = (r: PartMaterials, material: string) => !!r.locked?.includes(material);
 
 export const partMaterialsDir = (raw: string) => path.join(raw, "game_materials");
 export const partMaterialsFile = (raw: string) => path.join(partMaterialsDir(raw), "game_materials.json");
@@ -155,7 +159,7 @@ export const partMaterialsView = (raw: string) => path.join(partMaterialsDir(raw
 export function readPartMaterials(raw: string): PartMaterials {
   try {
     const r = JSON.parse(fs.readFileSync(partMaterialsFile(raw), "utf8")) as PartMaterials;
-    if (r && typeof r.parts === "object") return { format: 1, parts: r.parts };
+    if (r && typeof r.parts === "object") return { format: 1, parts: r.parts, ...(Array.isArray(r.locked) && r.locked.length ? { locked: r.locked } : {}) };
   } catch {
     // none yet
   }
@@ -178,7 +182,7 @@ export function writePartMaterials(raw: string, r: PartMaterials): void {
       tryRemove(partMaterialsFile(raw));
       tryRemove(partMaterialsView(raw));
     }
-    return;
+    if (!r.locked?.length) return;
   }
   fs.mkdirSync(partMaterialsDir(raw), { recursive: true });
   fs.writeFileSync(partMaterialsFile(raw), JSON.stringify(r, null, 2));
@@ -187,8 +191,8 @@ export function writePartMaterials(raw: string, r: PartMaterials): void {
 /** Rename on the Desk: the parts' material names take the new name too (make.ts renameInside). */
 export function renamePartMaterials(raw: string, renamed: (s: string) => string): void {
   const r = readPartMaterials(raw);
-  if (!Object.keys(r.parts).length) return;
-  writePartMaterials(raw, { format: 1, parts: Object.fromEntries(Object.entries(r.parts).map(([m, c]) => [renamed(m), c])) });
+  if (!Object.keys(r.parts).length && !r.locked) return;
+  writePartMaterials(raw, { format: 1, parts: Object.fromEntries(Object.entries(r.parts).map(([m, c]) => [renamed(m), c])), ...(r.locked ? { locked: r.locked.map(renamed) } : {}) });
   // A match's masks of what each part uses (GM6) are named by the parts too.
   const used = path.join(partMaterialsDir(raw), "used");
   if (fs.existsSync(used)) for (const f of fs.readdirSync(used)) {
@@ -362,6 +366,7 @@ export async function choosePartMaterial(req: ChooseRequest): Promise<ChooseResu
   const { raw, prepared } = deskProp(req.item);
   const { name: part, material } = partOf(prepared, req.part);
   const record = readPartMaterials(raw);
+  if (isLocked(record, material)) throw new PartMaterialError(lockedWords(part));
   const notes: string[] = [];
   if (!req.surface && !req.mi && !req.compose) {
     const had = record.parts[material];
@@ -621,12 +626,26 @@ export async function wornMaterials(raw: string): Promise<Record<string, Rendere
   return out;
 }
 
+const lockedWords = (part: string) => `${part} is locked, so its material stays as it is. Unlock it to change it.`;
+
+/** Locks a part, so nothing changes what it wears, or unlocks it. */
+export function lockPart(item: string, part: string, locked: boolean): { part: string; material: string } {
+  const { raw, prepared } = deskProp(item);
+  const { name, material } = partOf(prepared, part);
+  const r = readPartMaterials(raw);
+  const left = (r.locked ?? []).filter((m) => m !== material && prepared.materials.includes(m));
+  if (locked) left.push(material);
+  writePartMaterials(raw, { format: 1, parts: r.parts, ...(left.length ? { locked: left } : {}) });
+  return { part: name, material };
+}
+
 /** A part back on its own picture, the other parts' game materials kept as they were drawn: nothing is drawn anew. */
 export async function keepOwnPicture(item: string, part: string): Promise<{ part: string; material: string }> {
   const { raw, prepared } = deskProp(item);
   const { name, material } = partOf(prepared, part);
   const worn = await wornMaterials(raw);
   const record = readPartMaterials(raw);
+  if (isLocked(record, material)) throw new PartMaterialError(lockedWords(name));
   if (!record.parts[material]) return { part: name, material };
   delete record.parts[material];
   delete worn[material];
@@ -663,6 +682,8 @@ export interface PartLook {
   used?: Buffer;
   /** What it wears now; undefined: the model's own texture. */
   chosen?: PartChoice;
+  /** The modder locked it: what it wears stays. */
+  locked?: boolean;
 }
 
 interface Tri {
@@ -913,7 +934,7 @@ export async function describeParts(item: string, opts: { pictures?: boolean; pi
       roughness = +mat.getRoughnessFactor().toFixed(2);
       metal = +mat.getMetallicFactor().toFixed(2);
     }
-    out.push({ name, material, share: info?.share, triangles, size: box, color, variation, metal, roughness, ...(picture ? { picture } : {}), ...(texture ? { texture } : {}), ...(used ? { used } : {}), ...(choices[material] ? { chosen: choices[material] } : {}) });
+    out.push({ name, material, share: info?.share, triangles, size: box, color, variation, metal, roughness, ...(picture ? { picture } : {}), ...(texture ? { texture } : {}), ...(used ? { used } : {}), ...(choices[material] ? { chosen: choices[material] } : {}), ...(isLocked(readPartMaterials(raw), material) ? { locked: true } : {}) });
   }
   return out;
 }

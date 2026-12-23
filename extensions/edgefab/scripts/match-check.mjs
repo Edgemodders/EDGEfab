@@ -26,8 +26,10 @@ const check = (what, ok, detail = "") => {
 check("a part's own name says its kind", core.kindsFor("wooden_planks", ["a steel crate"]) === "wood");
 check("else what the prop was asked for as", core.kindsFor("body", ["a steel crate"]) === "metal paint");
 check("else metal, paint and plastic, never cloth", core.kindsFor("body", ["a cyberpunk vending machine"]) === "metal paint plastic");
-const kept = (v, lit = 0, chosen, pic = true) => core.whyKept({ variation: v, chosen }, lit, pic);
-check("a plain painted part is matched, a picture, a light and a hand's choice are kept", !kept(0.24) && /picture/.test(kept(0.45)) && /glows/.test(kept(0.2, 0.05)) && /chosen/.test(kept(0.2, 0, { kind: "surface", title: "steel" })) && /plain color/.test(kept(0, 0, undefined, false)));
+const kept = (v, lit = 0, chosen, pic = true, all = false) => core.whyKept({ variation: v, chosen }, lit, pic, all);
+const steel = { kind: "surface", title: "steel" };
+check("a plain painted part is matched, a picture, a light and a hand's choice are kept", !kept(0.24) && /picture/.test(kept(0.45)) && /glows/.test(kept(0.2, 0.05)) && /already \(steel/.test(kept(0.2, 0, steel)) && /plain color/.test(kept(0, 0, undefined, false)));
+check("Replace All: a part with a game material is matched again, a picture without one still kept", !kept(0.2, 0, steel, true, true) && !kept(0.45, 0.05, steel, true, true) && /picture/.test(kept(0.45, 0, undefined, true, true)));
 if (!core.canMatch()) {
   console.log("This build has no Match a picture (edgemat-core before 0.6): the rest needs npm run build:edgemat.");
   process.exit(failed ? 1 : 0);
@@ -115,11 +117,31 @@ try {
   check("Undo puts back what was there before that pass", (await core.undoMatch(made.folder))?.draw === false && !!(await core.wornMaterials(raw())).crate_body && Object.keys(core.readPartMaterials(raw()).parts).join() === "crate_body" && !core.canUndoMatch(raw()));
   const stop = new AbortController();
   stop.abort();
-  const none = await core.matchMaterials({ item: made.folder, call: bridge.call, signal: stop.signal });
+  const none = await core.matchMaterials({ item: made.folder, call: bridge.call, signal: stop.signal, replaceAll: true });
   check("stopped before a part: nothing changed", none.stopped && by(none.rows, "body").state === "stopped" && !core.canUndoMatch(raw()));
+  // ---- kept, replaced, locked --------------------------------------------------------------------------------------
+  const again = await core.matchMaterials({ item: made.folder, call: bridge.call });
+  check("a second press leaves the part that has a game material", by(again.rows, "body").state === "kept" && by(again.rows, "body").keeps === "material" && !core.canUndoMatch(raw()));
+  const setOn = () => core.readPartMaterials(raw()).parts.crate_body?.set;
+  const first = setOn();
+  const all = await core.matchMaterials({ item: made.folder, call: bridge.call, replaceAll: true });
+  check("with Replace All it is matched again", by(all.rows, "body").state === "done" && setOn() !== first);
+  core.lockPart(made.folder, "body", true);
+  core.lockPart(made.folder, "label", true);
+  const second = setOn();
+  const lockedAll = await core.matchMaterials({ item: made.folder, call: bridge.call, replaceAll: true });
+  const lockedNamed = await core.matchMaterials({ item: made.folder, call: bridge.call, parts: ["body"] });
+  check("locked, it stays with Replace All and when named", [lockedAll, lockedNamed].every((r) => by(r.rows, "body").keeps === "lock") && setOn() === second);
+  const refused = async (f) => { try { await f(); return ""; } catch (e) { return e.message; } };
+  check("and its own picture is refused, by hand too", /locked/.test(await refused(() => core.keepOwnPicture(made.folder, "body"))) && /locked/.test(await refused(() => core.choosePartMaterial({ item: made.folder, part: "body" }))));
+  check("Undo leaves a locked part's material", !!(await core.undoMatch(made.folder)) && setOn() === second && core.readPartMaterials(raw()).locked?.length === 2);
+  core.lockPart(made.folder, "body", false);
+  await core.keepOwnPicture(made.folder, "body");
+  check("a part locked on its own picture stays locked when no part has a game material", core.readPartMaterials(raw()).locked?.join() === "crate_label" && !Object.keys(core.readPartMaterials(raw()).parts).length);
+  await core.matchMaterials({ item: made.folder, call: bridge.call });
   const renamed = await core.renameItem(made.folder, "Steel box", { version: "check" });
   made = { ...made, folder: renamed.folder, name: renamed.name };
-  check("Rename carries it, with its mask", core.readPartMaterials(raw()).parts.steel_box_body?.kind === "match" && fs.existsSync(path.join(raw(), "game_materials", "used", "steel_box_body.png")));
+  check("Rename carries it, with its mask and the locks", core.readPartMaterials(raw()).parts.steel_box_body?.kind === "match" && core.readPartMaterials(raw()).locked?.join() === "steel_box_label" && fs.existsSync(path.join(raw(), "game_materials", "used", "steel_box_body.png")));
   t = Date.now();
   const shown = await core.showPartMaterials({ item: made.folder, call: bridge.call });
   check("the view drawn again from the recipe", shown?.drawn.join() === "steel_box_body", `${((Date.now() - t) / 1000).toFixed(1)} s ${shown?.notes.join(" | ")}`);

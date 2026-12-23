@@ -41,8 +41,13 @@ export const LiveButtons = {
   undo: { id: "edgefab.undo", label: "Undo" },
   box: { id: "edgefab.box", label: "Shadow Box" },
   part: { id: "edgefab.matchPart", label: "Match" },
-  own: { id: "edgefab.ownPicture", label: "Its Own Picture" },
+  own: { id: "edgefab.ownPicture", label: "Own Picture" },
+  lock: { id: "edgefab.lockPart", label: "Lock" },
+  unlock: { id: "edgefab.unlockPart", label: "Unlock" },
 } as const;
+
+/** Replace All as a checkbox: REDcode's sections have buttons only, so the box is in its label. */
+export const replaceAllButton = (on: boolean): LiveButton => ({ id: "edgefab.replaceAll", label: `${on ? "\u2611" : "\u2610"} Replace All` });
 
 /** How many of EDGEmat's steps a part takes, about: only for how far the bar moves while one is worked on. */
 const StepsPerPart = 10;
@@ -63,6 +68,10 @@ export interface PropState {
   chosen: Record<string, PartChoice>;
   plain: (c: PartChoice) => string;
   canUndo: boolean;
+  /** Locked parts, by material. */
+  locked?: string[];
+  /** Whether Match Materials matches parts again that have a game material. */
+  replaceAll?: boolean;
 }
 
 /** The section when nothing runs: what each part wears, with what can be done about it. */
@@ -71,19 +80,20 @@ export function restingSection(p: PropState, told?: Told, text?: string): LiveSe
     const c = p.chosen[part.material];
     const last = told?.get(part.material);
     const base = { id: part.material, material: part.material, label: short(part.name, 120) };
+    if (p.locked?.includes(part.material)) return { ...base, state: c ? "done" : "kept", detail: short(`Locked: ${c ? p.plain(c) : "its own picture"}`, 300), swatches: swatchesOf(c), buttons: [LiveButtons.unlock] };
     if (c) {
       const said = last?.state === "done" ? last : undefined;
-      return { ...base, state: "done", detail: short(`${p.plain(c)}${said?.seconds ? `, ${said.seconds} s` : ""}`, 300), swatches: swatchesOf(c), ...comparePicture(said), buttons: [LiveButtons.own] };
+      return { ...base, state: "done", detail: short(`${p.plain(c)}${said?.seconds ? `, ${said.seconds} s` : ""}`, 300), swatches: swatchesOf(c), ...comparePicture(said), buttons: [LiveButtons.own, LiveButtons.lock] };
     }
-    if (last?.state === "failed") return { ...base, state: "failed", detail: short(`Left as it was: ${last.why ?? "the log says why"}`, 300), buttons: [LiveButtons.part] };
-    const why = last?.state === "kept" && last.why && last.why !== "not asked for" ? `Its own picture: ${last.why}` : "Its own picture";
-    return { ...base, state: "kept", detail: short(why, 300), buttons: [LiveButtons.part] };
+    if (last?.state === "failed") return { ...base, state: "failed", detail: short(`Left as it was: ${last.why ?? "the log says why"}`, 300), buttons: [LiveButtons.part, LiveButtons.lock] };
+    const why = last?.state === "kept" && last.why && last.why !== "not asked for" && !last.keeps ? `Its own picture: ${last.why}` : "Its own picture";
+    return { ...base, state: "kept", detail: short(why, 300), buttons: [LiveButtons.part, LiveButtons.lock] };
   });
   const n = p.parts.filter((x) => p.chosen[x.material]).length;
   return {
     title: "Match Materials",
     text: short(text ?? (n ? `${n} of ${p.parts.length} parts wear game materials` : `${p.parts.length} part${p.parts.length === 1 ? "" : "s"} in the model's own pictures`), 300),
-    buttons: [LiveButtons.match, ...(p.canUndo ? [LiveButtons.undo] : []), ...(n ? [LiveButtons.box] : [])],
+    buttons: [LiveButtons.match, replaceAllButton(!!p.replaceAll), ...(p.canUndo ? [LiveButtons.undo] : []), ...(n ? [LiveButtons.box] : [])],
     rows,
   };
 }

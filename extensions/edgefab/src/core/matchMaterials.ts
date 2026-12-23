@@ -14,7 +14,7 @@ import { buildBench } from "./boxPreview";
 import { benchNormal, buildMatch, canMatch, choiceOf, kindsFor, NeedsMatch, partPicture } from "./matchBuild";
 import { readPictures } from "./picture";
 import {
-  applyPartMaterials, describeParts, wornMaterials, paintParts, partMaterialsDir, partMaterialsView, plainChoice, readPartMaterials, writePartMaterials,
+  applyPartMaterials, describeParts, isLocked, wornMaterials, paintParts, partMaterialsDir, partMaterialsView, plainChoice, readPartMaterials, writePartMaterials,
   PartMaterialError, type MatchChoice, type PartLook, type PartMaterials,
 } from "./partMaterials";
 import { decode, resize } from "./pixels";
@@ -41,6 +41,8 @@ export interface MatchRow {
   step?: string;
   /** Why it was kept or failed. */
   why?: string;
+  /** Kept because it has a game material already, or because the modder locked it. */
+  keeps?: "material" | "lock";
   /** Its painted color, and its share of the model's surface. */
   color: string;
   share?: number;
@@ -56,8 +58,10 @@ export interface MatchPassRequest {
   /** The Desk item's folder. */
   item: string;
   call: BridgeCall;
-  /** Only these parts, by name or material, pictures and earlier choices too; left out, every part that suits. */
+  /** Only these parts, by name or material, pictures and earlier choices too; left out, every part that suits. Never a locked one. */
   parts?: string[];
+  /** Parts that have a game material already are matched again too, those chosen by hand as well; off, they keep it. */
+  replaceAll?: boolean;
   /** Words every surface must fit, such as "metal painted"; left out, each part's own (kindsFor). */
   words?: string;
   /** Words for single parts, by name or material, over `words`: what an assistant that has seen them would say. */
@@ -100,10 +104,12 @@ function litShare(file: string, used?: Buffer): number {
   return all ? lit / all : 0;
 }
 
-/** Why a part keeps its own texture unless it is named; undefined when it should be matched. */
-export function whyKept(look: Pick<PartLook, "variation" | "chosen">, lit: number, hasPicture: boolean): string | undefined {
+/** Why a part keeps what it has unless it is named; undefined when it should be matched. */
+export function whyKept(look: Pick<PartLook, "variation" | "chosen">, lit: number, hasPicture: boolean, replaceAll = false): string | undefined {
+  if (look.chosen && !replaceAll) return `it has a game material already (${plainChoice(look.chosen)})`;
   if (!hasPicture) return "it's a plain color, with no picture to match";
-  if (look.chosen && look.chosen.kind !== "match") return `it wears the game material chosen for it (${plainChoice(look.chosen)})`;
+  // One given a game material before, a screen or a light too, is matched again: the modder didn't mind there.
+  if (look.chosen) return undefined;
   if (lit > LitShare) return "part of it glows, and a matched material wouldn't";
   if (look.variation > PictureVariation) return "it's a picture (a screen, labels or goods), which a game surface would wipe out";
   return undefined;
@@ -122,11 +128,12 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
   const rows: MatchRow[] = looks.map((l) => {
     const base = { part: l.name, material: l.material, color: l.color, share: l.share };
     const hasPicture = !!partPicture(raw, l.material);
+    if (l.locked && (!named || named.has(l.material))) return { ...base, state: "kept", why: "it's locked", keeps: "lock" };
     if (named) return named.has(l.material) ? { ...base, state: hasPicture ? "waiting" : "failed", ...(hasPicture ? {} : { why: whyKept(l, 0, false) }) } : { ...base, state: "kept", why: "not asked for" };
     const glow = prepared.glow.find((g) => g.material === l.material);
     const lit = glow ? (glow.texture && fs.existsSync(glow.texture) ? litShare(glow.texture, l.used) : 1) : 0;
-    const why = whyKept(l, lit, hasPicture);
-    return why ? { ...base, state: "kept", why } : { ...base, state: "waiting" };
+    const why = whyKept(l, lit, hasPicture, req.replaceAll);
+    return why ? { ...base, state: "kept", why, ...(l.chosen && !req.replaceAll ? { keeps: "material" as const } : {}) } : { ...base, state: "waiting" };
   });
   const tell = (row: MatchRow, change: Partial<MatchRow>) => {
     Object.assign(row, change);
@@ -231,14 +238,23 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
 
 /**
  * Puts back what each part wore before the last pass; false when there was none. `draw`: whether the view has to be
- * drawn again (showPartMaterials), which it hasn't when the parts left wear what they wore in it.
+ * drawn again (showPartMaterials), which it hasn't when the parts left wear what they wore in it. A locked part keeps
+ * what it wears now.
  */
 export async function undoMatch(item: string): Promise<false | { draw: boolean }> {
   const { raw, prepared } = itemOf(item);
   const file = beforeFile(raw);
   if (!fs.existsSync(file)) return false;
   const was = JSON.parse(fs.readFileSync(file, "utf8")) as PartMaterials;
-  const now = readPartMaterials(raw).parts;
+  const record = readPartMaterials(raw);
+  const now = record.parts;
+  delete was.locked;
+  if (record.locked) was.locked = record.locked;
+  for (const m of Object.keys({ ...now, ...was.parts })) {
+    if (!isLocked(record, m)) continue;
+    if (now[m]) was.parts[m] = now[m];
+    else delete was.parts[m];
+  }
   const worn = await wornMaterials(raw);
   writePartMaterials(raw, was);
   fs.rmSync(file, { force: true });

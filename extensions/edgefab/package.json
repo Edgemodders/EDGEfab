@@ -313,6 +313,18 @@
         "icon": "$(wand)"
       },
       {
+        "command": "edgefab.lockPart",
+        "title": "Lock",
+        "category": "EDGEfab",
+        "icon": "$(lock)"
+      },
+      {
+        "command": "edgefab.unlockPart",
+        "title": "Unlock",
+        "category": "EDGEfab",
+        "icon": "$(unlock)"
+      },
+      {
         "command": "edgefab.undoMatch",
         "title": "Undo Match Materials",
         "category": "EDGEfab"
@@ -988,6 +1000,21 @@
           "group": "inline"
         },
         {
+          "command": "edgefab.lockPart",
+          "when": "view == edgefab.desk && viewItem == propPart",
+          "group": "1@3"
+        },
+        {
+          "command": "edgefab.unlockPart",
+          "when": "view == edgefab.desk && viewItem == propPart.locked",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.unlockPart",
+          "when": "view == edgefab.desk && viewItem == propPart.locked",
+          "group": "1@3"
+        },
+        {
           "command": "edgefab.gameMaterial",
           "when": "view == edgefab.desk && viewItem == propPart",
           "group": "1@1"
@@ -1146,6 +1173,14 @@
         },
         {
           "command": "edgefab.undoMatch",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.lockPart",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.unlockPart",
           "when": "false"
         },
         {
@@ -1358,6 +1393,11 @@
     "configuration": {
       "title": "EDGEfab",
       "properties": {
+        "edgefab.replaceAllMaterials": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Match Materials** also matches again the parts that have a game material already, those you chose yourself too (the **Replace All** checkbox in the 3D view). Off, they keep it. A locked part always keeps what it has."
+        },
         "edgefab.collision": {
           "type": "string",
           "enum": [

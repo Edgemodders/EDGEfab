@@ -17,7 +17,7 @@ import {
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
   choosePartMaterial, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
-  canMatch, canUndoMatch, keepOwnPicture, wornMaterials,
+  canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import { CloseColor, type BridgeCall } from "@edgemodders/edgemat-core";
@@ -31,7 +31,7 @@ import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks
 import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
 import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
-import { liveApi, LiveButtons, LivePass, restingSection, type LiveEvent, type PropState, type Told } from "./matchLive";
+import { liveApi, LiveButtons, LivePass, replaceAllButton, restingSection, type LiveEvent, type PropState, type Told } from "./matchLive";
 
 declare const __VERSION__: string;
 
@@ -1052,6 +1052,11 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
   }));
   const part = parts.find((p) => p.material === given) ?? (await vscode.window.showQuickPick(parts, { title: `EDGEfab: which part of ${entry.title} gets a game material?`, ignoreFocusOut: true }));
   if (!part) return;
+  if (isLocked(readPartMaterials(raw), part.material)) {
+    const pick = await vscode.window.showInformationMessage(`EDGEfab: ${part.label} is locked, so its material stays as it is.`, "Unlock");
+    if (pick !== "Unlock") return;
+    await setPartLock(entry, view, part.part, false);
+  }
   const had = chosen[part.material];
   type How = vscode.QuickPickItem & { how: "surface" | "compose" | "material" | "own" };
   const how = await vscode.window.showQuickPick<How>(
@@ -1195,7 +1200,7 @@ async function gameMaterialDeskPart(entry: DeskEntry, view: DeskView, given?: st
  * Match Materials (GM6): every part of a made prop given a game material matched to its own painted picture, one after
  * another, the parts' rows on the Desk following as each is done. Cancel keeps what is done; Undo puts it all back.
  */
-async function matchDeskMaterials(entry: DeskEntry, view: DeskView, parts?: string[]): Promise<void> {
+async function matchDeskMaterials(entry: DeskEntry, view: DeskView, parts?: string[], replaceAll = replaceAllSetting()): Promise<void> {
   if (!entry.prepared) return;
   const raw = path.join(entry.folder, "source", "raw", entry.name);
   if (matching.has(entry.folder)) {
@@ -1213,7 +1218,7 @@ async function matchDeskMaterials(entry: DeskEntry, view: DeskView, parts?: stri
       const done = new Set<string>();
       let was = "";
       return matchMaterials({
-        item: entry.folder, call, parts, signal: cancel.signal, log: step,
+        item: entry.folder, call, parts, replaceAll, signal: cancel.signal, log: step,
         onRow: (row, rows) => {
           live?.row(row, rows);
           const todo = rows.filter((x) => x.state !== "kept");
@@ -1238,10 +1243,13 @@ async function matchDeskMaterials(entry: DeskEntry, view: DeskView, parts?: stri
     for (const row of r.rows) log(`  ${row.part}: ${row.state}${row.made ? `, ${row.made}` : ""}${row.why ? `, ${row.why}` : ""}`);
     for (const n of r.notes) log(`  Note: ${n}`);
     const names = (state: string) => r.rows.filter((x) => x.state === state).map((x) => x.part);
-    const did = names("done"), failed = names("failed"), kept = r.rows.filter((x) => x.state === "kept" && x.why !== "not asked for");
+    const did = names("done"), failed = names("failed"), kept = r.rows.filter((x) => x.state === "kept" && x.why !== "not asked for" && !x.keeps);
+    const has = r.rows.filter((x) => x.keeps === "material"), locked = r.rows.filter((x) => x.keeps === "lock");
     const words = [
       did.length ? `${r.stopped ? "Stopped. " : ""}${did.join(", ")} ${did.length === 1 ? "wears a game material" : "wear game materials"} matched to ${entry.title}'s own pictures.` : r.stopped ? "Stopped before any part was done." : `No part of ${entry.title} was matched.`,
-      kept.length ? `${kept.map((x) => x.part).join(", ")} ${kept.length === 1 ? "keeps its" : "keep their"} own picture${kept.length === 1 ? `: ${kept[0].why}` : "s (screens, labels, lights or your own choice)"}.` : "",
+      kept.length ? `${kept.map((x) => x.part).join(", ")} ${kept.length === 1 ? "keeps its" : "keep their"} own picture${kept.length === 1 ? `: ${kept[0].why}` : "s (screens, labels or lights)"}.` : "",
+      has.length ? `${has.map((x) => x.part).join(", ")} ${has.length === 1 ? "keeps the game material it has" : "keep the game materials they have"}: Replace All matches ${has.length === 1 ? "it" : "them"} again.` : "",
+      locked.length ? `${locked.map((x) => x.part).join(", ")} ${locked.length === 1 ? "is" : "are"} locked.` : "",
       failed.length ? `${failed.join(", ")} couldn't be matched: the log says why.` : "",
     ].filter(Boolean).join(" ");
     matching.delete(entry.folder);
@@ -1250,11 +1258,13 @@ async function matchDeskMaterials(entry: DeskEntry, view: DeskView, parts?: stri
     const pick = await (failed.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
       `EDGEfab: ${words}`,
       ...(did.length ? [...(seen ? [] : ["Open in 3D"]), "Compare in Shadow Box", "Undo"] : []),
+      ...(!did.length && has.length ? ["Replace All"] : []),
       ...(!did.length && kept.length ? ["Match a Part Anyway..."] : []),
     );
     if (pick === "Open in 3D") await openIn3D(r.view);
     if (pick === "Compare in Shadow Box") await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry });
     if (pick === "Undo") await undoDeskMatch(entry, view);
+    if (pick === "Replace All") await matchDeskMaterials(entry, view, undefined, true);
     if (pick === "Match a Part Anyway...") {
       const chosen = await vscode.window.showQuickPick(kept.map((x) => ({ label: x.part, detail: `Kept because ${x.why}` })), { title: "EDGEfab: match which parts anyway? Their own pictures stay on the Desk", canPickMany: true, ignoreFocusOut: true });
       if (chosen?.length) await matchDeskMaterials(entry, view, chosen.map((c) => c.label));
@@ -1280,14 +1290,25 @@ const toldOf = (folder: string): Told => {
   return told.get(folder)!;
 };
 
+const replaceAllSetting = () => vscode.workspace.getConfiguration("edgefab").get<boolean>("replaceAllMaterials") ?? false;
+
+/** Lock or Unlock on a part's row, on the Desk or in the 3D view. */
+async function setPartLock(entry: DeskEntry, view: DeskView, part: string, locked: boolean): Promise<void> {
+  if (matching.has(entry.folder)) return void vscode.window.showInformationMessage(`EDGEfab: ${entry.title}'s materials are being matched. Lock parts once that is done.`);
+  lockPart(entry.folder, part, locked);
+  view.refresh();
+  await refreshLive(entry, false);
+}
+
 const rawOf = (entry: DeskEntry) => path.join(entry.folder, "source", "raw", entry.name);
 
 /** The prop's parts and what they wear, read now. */
 function propState(entry: DeskEntry): PropState {
   const p = entry.prepared!;
   const raw = rawOf(entry);
+  const record = readPartMaterials(raw);
   const name = (m: string) => p.parts?.find((x) => x.material === m)?.name ?? (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
-  return { parts: p.materials.map((m) => ({ name: name(m), material: m })), chosen: readPartMaterials(raw).parts, plain: plainChoice, canUndo: canUndoMatch(raw) };
+  return { parts: p.materials.map((m) => ({ name: name(m), material: m })), chosen: record.parts, locked: record.locked, plain: plainChoice, canUndo: canUndoMatch(raw), replaceAll: replaceAllSetting() };
 }
 
 /** The prop's own model in REDcode's 3D view with EDGEfab's section, for a pass to show itself in; undefined when this REDcode can't. */
@@ -1309,8 +1330,8 @@ async function startLive(entry: DeskEntry): Promise<LivePass | undefined> {
   }
 }
 
-/** The prop's open 3D view brought to what its parts wear now, in place. Nothing when it isn't open. */
-async function refreshLive(entry: DeskEntry): Promise<void> {
+/** The prop's open 3D view brought to what its parts wear now, in place. Nothing when it isn't open. `materials` false: only the section. */
+async function refreshLive(entry: DeskEntry, materials = true): Promise<void> {
   const api = liveApi(redcode());
   const file = entry.prepared?.view;
   if (!api || !canMatch() || !file || matching.has(entry.folder)) return;
@@ -1320,6 +1341,7 @@ async function refreshLive(entry: DeskEntry): Promise<void> {
   } catch {
     return; // not open in the 3D view
   }
+  if (!materials) return;
   try {
     const worn = await wornMaterials(rawOf(entry));
     await api.setModelMaterials(file, Object.fromEntries(state.parts.map((p) => [p.material, worn[p.material] ?? null])));
@@ -1345,6 +1367,11 @@ async function onLiveButton(e: LiveEvent): Promise<void> {
   const part = e.row ? propState(prop).parts.find((p) => p.material === e.row)?.name : undefined;
   if (e.button === LiveButtons.match.id) return matchDeskMaterials(prop, view);
   if (e.button === LiveButtons.part.id && part) return matchDeskMaterials(prop, view, [part]);
+  if (e.button === replaceAllButton(true).id) {
+    await vscode.workspace.getConfiguration("edgefab").update("replaceAllMaterials", !replaceAllSetting(), vscode.ConfigurationTarget.Global);
+    return refreshLive(prop, false);
+  }
+  if ((e.button === LiveButtons.lock.id || e.button === LiveButtons.unlock.id) && part) return setPartLock(prop, view, part, e.button === LiveButtons.lock.id);
   if (e.button === LiveButtons.undo.id) return undoDeskMatch(prop, view);
   if (e.button === LiveButtons.box.id) return void (await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry: prop }));
   if (e.button === LiveButtons.own.id && part) {
@@ -2478,6 +2505,12 @@ export function activate(context: vscode.ExtensionContext): void {
       const part = partRowOf(item);
       if (entry?.prepared) await matchDeskMaterials(entry, view, part ? [part] : undefined);
     }),
+    ...([["edgefab.lockPart", true], ["edgefab.unlockPart", false]] as const).map(([id, lock]) =>
+      vscode.commands.registerCommand(id, async (item: unknown) => {
+        const entry = entryOf(item), part = partRowOf(item);
+        if (entry?.prepared && part) await setPartLock(entry, view, part, lock);
+      }),
+    ),
     vscode.commands.registerCommand("edgefab.undoMatch", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.prepared) await undoDeskMatch(entry, view);

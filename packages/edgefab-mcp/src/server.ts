@@ -29,7 +29,7 @@ import {
   describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
-  choosePartMaterial, describeParts, drawModel, CoverageWords, DefaultMicroblends, WearPatterns, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials, matchMaterials, undoMatch,
+  choosePartMaterial, describeParts, drawModel, CoverageWords, DefaultMicroblends, WearPatterns, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials, lockPart, matchMaterials, undoMatch,
 } from "../../../extensions/edgefab/src/core";
 import { addToShadowBox, callShadowBox, closeShadowBox, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
@@ -585,17 +585,18 @@ server.registerTool(
       "action 'draw': builds the prop's game files in EDGEfab's preview project (minutes the first time for a big Tripo prop, seconds after) and draws the chosen parts in their game materials, as EDGEmat renders them: " +
       "`view`, a GLB for REDcode's 3D view, and a picture of the whole prop in it (close to the game, not exact: see it in the game with fab_shadowbox). " +
       "action 'match' (the extension's Match Materials): the parts matched to their own painted pictures by EDGEmat, one after another (about 8 seconds a part): each color region of a part's picture a game surface, new colors where none is close, the part's own seams and bolts kept as shapes. " +
-      "Parts that are pictures (screens, labels, goods) or glow keep their texture, with why; naming them in `parts` matches them all the same. Look at the parts first ('parts') and pass `part_words`, what each part is made of ('metal painted', 'rubber'): without it the prop's own words, else metal, paint and plastic, are used. " +
+      "Parts that are pictures (screens, labels, goods) or glow keep their texture, with why; naming them in `parts` matches them all the same. Parts that have a game material already keep it unless named or `replace_all` is true (then those the user chose by hand change too: ask first). A part the user locked is never changed ('set' and 'clear' refuse it); 'lock' and 'unlock' only when the user asks. Look at the parts first ('parts') and pass `part_words`, what each part is made of ('metal painted', 'rubber'): without it the prop's own words, else metal, paint and plastic, are used. " +
       "Answers a row per part (what it was given, how far from the picture: under 0.02 looks the same, over 0.1 clearly differs) and a picture of the prop. 'undo_match' puts back what the parts wore before the last match. " +
       "To choose by hand instead, or a part a match got wrong: (1) 'parts', look at each picture; (2) a part that is one real material all over (painted metal, bare, brushed or polished steel, chrome, aluminium, rubber, plastic, wood, concrete, fabric, leather) gets one; " +
       "a part that is a picture (labels, screens, signs, packaging, products, printed patterns, glowing lights) keeps its own texture; (3) 'find' with words for its material, " +
       "pick the surface whose look fits and, from its colors, the one closest to the part's own color; (4) 'set' with `why`; (5) 'draw' and look; (6) fab_shadowbox to see it in the game's light, and tell the user what you chose and why, part by part.",
     inputSchema: {
       prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
-      action: z.enum(["parts", "find", "set", "clear", "draw", "match", "undo_match"]).default("parts"),
-      part: z.string().optional().describe("For 'set' and 'clear': the part, by its name (action 'parts' lists them) or its material."),
+      action: z.enum(["parts", "find", "set", "clear", "draw", "match", "undo_match", "lock", "unlock"]).default("parts"),
+      part: z.string().optional().describe("For 'set', 'clear', 'lock' and 'unlock': the part, by its name (action 'parts' lists them) or its material."),
       words: z.string().optional().describe("For 'find': the material in words, such as 'painted metal', 'brushed aluminium', 'rubber', 'concrete'. For 'match': words every surface must fit, for the parts not in part_words."),
       parts: z.array(z.string()).optional().describe("For 'match': only these parts, pictures too."),
+      replace_all: z.boolean().optional().describe("For 'match': match again the parts that have a game material already. Default false; a locked part never changes."),
       part_words: z.record(z.string(), z.string()).optional().describe("For 'match': what each part is made of, by its name, such as { body: 'metal painted', feet: 'rubber' }."),
       materials: z.boolean().optional().describe("For 'find': false for surfaces only (quicker). Default true."),
       near: z.string().optional().describe("For 'find': the part's color (#rrggbb from 'parts', or words): each surface answers its closest presets as `nearest`."),
@@ -619,7 +620,7 @@ server.registerTool(
         .describe("For 'set': a worn material, in place of surface or mi."),
     },
   },
-  async ({ prop, action, part, parts: only, part_words: partWords, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why, exact, compose }) => {
+  async ({ prop, action, part, parts: only, part_words: partWords, replace_all: replaceAll, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why, exact, compose }) => {
     try {
       const item = deskItem(prop);
       const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
@@ -631,6 +632,7 @@ server.registerTool(
             parts: parts.map((p) => ({
               name: p.name, material: p.material, sizeMetres: p.size, triangles: p.triangles, share: p.share === undefined ? undefined : +p.share.toFixed(3),
               color: p.color, variation: p.variation, metal: p.metal, roughness: p.roughness,
+              ...(p.locked ? { locked: true } : {}),
               wears: p.chosen ? { ...p.chosen, plain: plainChoice(p.chosen) } : "its own painted texture",
             })),
             note: "Each picture below is one part, in this order, from the front and from three quarters.",
@@ -648,13 +650,17 @@ server.registerTool(
         const { call } = await getBridge();
         return text(await findPartMaterials({ words, call, materials, near, log }));
       }
+      if (action === "lock" || action === "unlock") {
+        if (!part) throw new Error("Pass part: the part to lock or unlock.");
+        return text({ ...lockPart(item, part, action === "lock"), locked: action === "lock" });
+      }
       if (action === "undo_match") {
         const undone = await undoMatch(item);
         return text({ undone: !!undone, ...(undone && undone.draw ? { next: "action 'draw' to see it" } : {}) });
       }
       if (action === "match") {
         const { call } = await getBridge();
-        const r = await matchMaterials({ item, call, parts: only, words, partWords, by: "an assistant", log });
+        const r = await matchMaterials({ item, call, parts: only, words, partWords, replaceAll, by: "an assistant", log });
         return {
           content: [
             text({ view: r.view, rows: r.rows.map(({ choice, ...row }) => ({ ...row, ...(choice ? { regions: choice.regions, difference: choice.difference } : {}) })), notes: r.notes, next: "fab_shadowbox with compare to see it beside the original in the game" }).content[0],
