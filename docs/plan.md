@@ -840,13 +840,49 @@ As agreed for animation on 2026-11-24 (animation editing is REDcode's), and for 
 
 **Agreed by the owner, 2026-12-13** (Claude's proposal, taken as it was): **FG right after FVb**, whole (FGa not moved up after FVa). **Order: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9.** **FG is not in 1.0**: 1.0 stays props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN). FGb needs F7a's skeleton tab and FGc needs REDcode's paired clips (#52), both later; FG reuses FVa's and FVb's way of opening a whole asset from its `.app`.
 
+## Simple motion (the owner, 2026-12-23)
+
+The owner asked for objects and parts that move in a loop: a windmill, a part on an object, an object that turns forever. The plan had this only as F7a, with a skeleton and a clip, late in the order. **Agreed 2026-12-23: F7a is split, and the easy half comes forward as MO Simple motion, right after GM6's test and before FS.** Two more words from the owner the same day: it matters for the Cyberspace levels (EDGEspace), whose objects are simple geometric shapes with simple loops, and **picking a ready-made loop, without building it in EDGEanim, is an easy feature for modders**. So the way in is a short list, not a timeline.
+
+**The game does this itself** (read 2026-12-23 from its files, by name: fans, turbines, holograms, doors):
+
+| What | Where the game uses it |
+|---|---|
+| `gameTransformAnimatorComponent` on an entity: starts by itself, loops, turns about an axis or moves between two places, can play sounds. The mesh is bound to it by name; one animator can carry another | Fans, the badlands' wind turbines, spinning signs, holograms, casino chips; doors and elevators started by the game |
+| `worldRotatingMeshNode` in a sector: a mesh, an axis, the seconds a turn takes, a direction | Read as a type only; for EDGEspace's levels, perhaps the lighter choice |
+
+No skeleton, no clip, nothing from REDcode's editor or REDbridge's rig import.
+
+**The loops:** the words and units are EDGEspace's `motion`.
+
+| Loop | Set by | In the game |
+|---|---|---|
+| Spin | Axis, degrees a second, direction | A turn, repeated |
+| Bob | Metres each way, times a second | A move up and back, eased |
+| Slide | Axis, metres each way, times a second | The same, sideways |
+| Swing | Axis, degrees each way, times a second | A part turn and back. **Unverified:** no game file read swings this way |
+| Spin and bob together | Both | One animator carries the other |
+| Pulse (EDGEspace has it) | | Nothing found among the animator's items; not offered |
+
+**Stages:**
+
+| Stage | What | State |
+|---|---|---|
+| **MOa The check** | Core `motion.ts` writes the components; six simple shapes in a test project, seen in the game | Built 2026-12-23, offline check passed; waits for the game (EF18) |
+| **MOb In EDGEfab** | **Add Motion...** on a Desk prop or one of its parts: pick the loop, the speed, the direction. The pivot is proposed from the part's shape (a hub's middle, a hinge's edge), moved by the modder. Kept on the Desk, carried by Add to Project (the part split into a mesh of its own), the Library and the Shadow Box. MCP too | After MOa passes |
+| **MOc Seen before the game** | The loop playing in REDcode's 3D view | Needs a small call from REDcode; asked when MOb starts |
+
+**Open:** collision on a moving part (the game's fans have none on their blades), what the motion does far away, and whether it plays in the Shadow Box while time is stopped.
+
+**F7a keeps** what needs bones: bending, a chain of joints, a creature, a flag. It stays where it was in the order.
+
 ## The Character Designer in the order (2026-12-21)
 
 The owner asked for a character designer on 2026-12-21; the Character Designer session wrote [its design](character-designer.html) (draft 1) the same day. The owner asked this session to slot it into the order, and to run it beside the other work without getting in its way.
 
 **Taken as the draft proposes:** in scope for designing NPCs (V's own look stays the game's creator); one Character tab; **FW's doll and slots (FWa, FWb) become CDa to CDc, and FN's output for a designed character becomes CDd**. FWc (accessories) and FWd (into the game for V) stay, after CDd. FN keeps its other way in (a game NPC opened and changed) in its own place.
 
-**Order: F0, F1, F3, FM, FVa, CD (CDa, CDb, CDc, CDd, then FWc, FWd), FS, F4a, F4b, F2, FN (the rest), FB, F7a, FVb, FG, FA, F8, F9.** CDe (EDGEfab's own clothes in the wardrobe) comes after F4b. 1.0 stays props, clothing, NPC looks and vehicle appearances; CDd is an NPC look, so it joins 1.0 (F1, F3, FM, FVa, CDa to CDd, F4a, F4b, F2, FN).
+**Order (MO added 2026-12-23): F0, F1, F3, FM, FVa, CD (CDa, CDb, CDc, CDd, then FWc, FWd), MO, FS, F4a, F4b, F2, FN (the rest), FB, F7a, FVb, FG, FA, F8, F9.** CDe (EDGEfab's own clothes in the wardrobe) comes after F4b. 1.0 stays props, clothing, NPC looks and vehicle appearances; CDd is an NPC look, so it joins 1.0 (F1, F3, FM, FVa, CDa to CDd, F4a, F4b, F2, FN).
 
 **Two tracks at once.** The Character Designer session builds CD; this session finishes what waits on tests (FM, GM, FVa, the Shadow Box, F3) and then FS, once the owner says go. They keep out of each other's way like this:
 
@@ -889,7 +925,7 @@ Each phase ends with a test the owner runs, recorded in [Tests](testing.html). A
 | **F5b Characters, heard and read** **Left EDGEfab 2026-11-22** (props and clothing only) (the rest of F5) | The character's **voice** lines listed and playable (through EDGEwave), its records in plain words (name, affiliation, behaviour). Read-only | Click an NPC asset and see the whole character move and hear it speak, in EDGEfab |
 | **FA The agent** (moved out of F2 by the owner, 2026-11-04) | EDGEfab's own agent (the Claude Agent SDK with the modder's key) and the prompt bar on the asset page, with EDGEfab's and EDGEmat's tools, the Blender MCP server, the part map for words to parts. What Claude Code could already do through MCP, typed in EDGEfab | "Make the jacket green and the sleeves red" shows on V in the running game, typed in EDGEfab's prompt bar |
 | **F6 Characters, edited** **Left EDGEfab 2026-11-22** (props and clothing only) | Every aspect changed by orchestrating the EDGE tools: looks (EDGEmat), clothes swapped or made (F4), hair and head from the game's parts, animations (Blender, Unreal), voice (EDGEwave), records (TweakDB through TweakXL). A new NPC made from an existing one. Placed through EDGEbuilder's `npc` scene kind (its B3c, on REDnode's `world.load`) | "Make a new fixer from this one, in a leather coat, with a deeper voice" stands in a scene in the game |
-| **F7a Animated props** (narrowed 2026-11-25; kept by the owner 2026-11-26, after FB) | The prop in the view first, then "animate the pinwheel": **the skeleton tab** (a bone per moving part, pivots proposed from the parts, from words or by hand; [Skeletons](#skeletons-made-in-edgefab-the-owner-2026-11-26)), the `.rig`, and the entity that plays its looping clip. **Animate** opens the rig and the mesh in REDcode's Animation Editor (animation editing is REDcode's since 2026-11-24); Blender's background as the other way | The pinwheel turns in the game |
+| **F7a Animated props** (narrowed 2026-11-25; kept by the owner 2026-11-26, after FB) | **Simple loops moved to MO, 2026-12-23** ([Simple motion](#simple-motion-the-owner-2026-12-23)); this keeps what needs bones. The prop in the view first, then "animate the pinwheel": **the skeleton tab** (a bone per moving part, pivots proposed from the parts, from words or by hand; [Skeletons](#skeletons-made-in-edgefab-the-owner-2026-11-26)), the `.rig`, and the entity that plays its looping clip. **Animate** opens the rig and the mesh in REDcode's Animation Editor (animation editing is REDcode's since 2026-11-24); Blender's background as the other way | The pinwheel turns in the game |
 | **F7b-2 Character animation** **Left EDGEfab 2026-11-22** (props and clothing only) (a key focus; proposed right after F5b) | The character in the view first (F5a), then keyframes (simple ones in the animation tab), animations brought in from Blender (actions on the game's rig, or retargeted) and played through workspots or added to its idles; text to motion is REDcode's since 2026-11-22, and EDGEfab edits its clips. Unreal clips join in F8 (U4 of [UE5 assets](ue-assets.html)) | A Blender idle plays on an NPC in the game, previewed on that NPC in EDGEfab first |
 | **F8 Unreal assets** (props only since 2026-11-22; its characters left with the character phases) | U1 to U3 of [UE5 assets](ue-assets.html): the headless export script, material mapping and baking, Nanite reduction, the license record (props, through F1's path), then characters moved onto the game's body rigs (through F5 and F6's path) | A free Fab prop stands in a scene in minutes. A Mannequin- or MetaHuman-based character walks and idles as an NPC |
 | **F9 Ship** | Docs and tutorials, the Nexus page (an extension: Mod Manager Download off), the EDGEkit and EDGEchat bundles | A non-coder makes a prop and a garment from the docs alone (the NPC left with the character phases, 2026-11-22) |

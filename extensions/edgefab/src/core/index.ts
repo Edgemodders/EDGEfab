@@ -18,7 +18,7 @@ export {
 } from "./edit";
 export { drawPicture, makeModel, renameItem, setSize, type AssetRecord, type FromPictureRequest, type MadeModel, type MakeRequest } from "./make";
 export {
-  addToProject, deskItem, entityJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,
+  addToProject, boxOf, deskItem, entityJson, movingEntityJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,
   type AddRequest, type AddResult, type AddedLook, type Collision, type LayerPartAsk, type LayerPartCall, type ProjectFolders, type SwappedPart,
 } from "./addToProject";
 export { entryLooks, isSwapped, MaterialRecipe, type EntryLook, type MaterialSource } from "./keep";
@@ -73,3 +73,4 @@ export {
   type SaveRecipeRequest, type SaveRecipeResult, type Weathering, type WeatheringRecipe,
 } from "./recipe";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
+export { motionWords, readMotion, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";

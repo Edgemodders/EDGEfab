@@ -9,6 +9,7 @@
 // Every REDbridge call goes through one call function (docs/tools-together.md, rule 4), so the extension
 // passes REDcode's bridge and the MCP server its own.
 
+import { pieceComponents, type Piece } from "./motion";
 import { isGameItem } from "./gameRecord";
 import { addGameProp } from "./gameAdd";
 import * as fs from "node:fs";
@@ -402,6 +403,19 @@ export function entityJson(mesh: string, name: string, collision: Collision, box
       });
     }
   }
+  return entityOf(components, [mesh]);
+}
+
+/** A prop made of several meshes, any of them moving by itself (core/motion.ts). It only draws: no collision. */
+export function movingEntityJson(pieces: Piece[]): Json {
+  let ids = 0;
+  let handles = 0; // 0 is the entity's own
+  const id = () => String(++ids);
+  const use = { id, handle: () => String(++handles), mesh: (p: Piece, extra: Json) => meshComponent("entMeshComponent", p.mesh, p.name, id(), extra, p.appearance) };
+  return entityOf(pieces.flatMap((p) => pieceComponents(p, use)), [...new Set(pieces.map((p) => p.mesh))]);
+}
+
+function entityOf(components: Json[], meshes: string[]): Json {
   return {
     Header: { WolvenKitVersion: "10.0.0-beta.1", WKitJsonVersion: "0.0.9", GameVersion: 2500, ExportedDateTime: new Date().toISOString(), DataType: "CR2W" },
     Data: {
@@ -422,7 +436,7 @@ export function entityJson(mesh: string, name: string, collision: Collision, box
         includes: [],
         inplaceResources: [],
         localData: null,
-        resolvedDependencies: [rp(mesh, "Soft")],
+        resolvedDependencies: meshes.map((m) => rp(m, "Soft")),
         visualTagsSchema: null,
       },
       EmbeddedFiles: [],
