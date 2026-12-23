@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [A model split into parts keeps them](#a-model-split-into-parts-keeps-them) | Automated; REDbridge for step 2; step 3 in the game | F1 | 2026-12-23 | Steps 1 and 2 **pass**; step 3 (the game) not run |
 | [Search and Filter in the side bar views](#search-and-filter-in-the-side-bar-views) | Offline by Claude (an adversarial review in five rounds; `scripts/viewquery-check.mjs`); on screen by EDGEweb's script | The EDGE tools' convention | 2026-12-21 | Part A **pass**: the review's 17 findings over five rounds all fixed (the fifth found nothing against the rule), the helper's check 22 of 22. Part B **pass** (EDGEweb, on screen): run 1 found 5, fixed the same night; run 2 on `ffbeca0` all 18 as expected. The Pictures tab's History card is a Look for the owner. Since then: rows keep their open state across a filter (helper's check 27 of 27), for the next run to see |
 | [MOa: Simple motion](#moa-simple-motion) | Offline by Claude (REDbridge, shapes made here); in the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_Motion` | MO | 2026-12-23 | Offline **pass** (9 checks). In the game **not run** (7 steps) |
 | [GM6: Match Materials](#gm6-match-materials) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core from its checkout); VS Code steps by the owner or by script | FM (game materials) | 2026-12-23 | Part A **pass** (26 checks, and a copy of the owner's vending machine: the first part at 21 s, done in 37). GM6b in REDcode's 3D view (REDcode main `1a7af75`): offline **pass** (13 checks), and driven by Claude in a test window, as expected, Replace All and Lock too. Part B **not run** by the owner (10 steps) |
@@ -88,6 +89,20 @@ Checked 2026-12-12, after the REDnode session asked (it had moved REDcode's left
 None of them changed the game's own files; the archives only added paths of their own, and the apps ran only inside REDnode. **Moved out 2026-12-12 at the owner's word** (the game closed), to `E:\Modding\Cyberpunk 2077\Projects\Removed from game\2026-12-12\`, under the same folders as in the game (`archive\pc\mod\`, `red4ext\plugins\REDnode\apps\`). Nothing of EDGEfab's is left in the game folder. To put one back, move it to the same folder in the game.
 
 **From now on:** an in-game test that installs an archive or an app into the game ends with a step that removes it (REDcode's rule, the same here).
+
+## A model split into parts keeps them
+
+The owner, 2026-12-23: a building split into parts on Tripo's site and exported as a GLB came onto the Desk with 2 parts. The file had 27 meshes, each with a material and three textures. The cause: `groupParts` made a part only of a piece with 4% or more of the surface, and the shell had 76%. Now a model of up to 32 pieces (`KeptPieces`) with materials of their own keeps each. Two more faults showed with it: a file from Tripo's site has its front at glTF's +Z (the API's is +X), told by its `ParentNode`; and whether a part is open was judged after simplifying, so the closed shell (0.9% open edges) got back faces and went over the vertex limit.
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | `node scripts/parts-check.mjs` (offline) | 7 checks pass |
+| 2 | `npm run smoke -- <the GLB> <scratch>`, then `node scripts/keep-check.mjs <the item>` (REDbridge) | 27 parts at three levels, facing forward; added with 27 materials, all kept on a second add |
+| 3 | In the game: the added prop beside the 3D view | Every part shows, at each distance (81 submeshes in one mesh; unverified in the game) |
+
+| Run | Date | Result |
+|---|---|---|
+| 1 | 2026-12-23 | Steps 1 and 2 pass. The owner's building: 27 parts, the shell 170,411 to 55,665 triangles; rendered in Blender, part colors and textures as in the original, the sign in front. First add 144 s, second 13 s. The names, front, normals, fix, edit, match, game materials, 3D view section and Rename checks pass with it. Step 3 not run |
 
 ## Search and Filter in the side bar views
 

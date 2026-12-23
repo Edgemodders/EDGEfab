@@ -47,6 +47,9 @@ With the rename, write the section's **Nexus summary** under its heading: an HTM
 
 **Fixed**
 
+- **A model split into parts keeps its parts.** A model divided into parts on Tripo's site (a building with its shutters, curtain, sign and screen, 27 in all) came in as two: EDGEfab joined every piece with under 4% of the surface to the big one. A model of up to 32 pieces with their own materials now keeps each as a part, named by where it sits (`base_front`, `top_front_left`), with its own texture, to match, lock or change by itself. Above 32 pieces they are still grouped into at most ten, and more of the larger ones beside a big shell stay parts. A prop you made before: import its file again.
+- **A model exported on Tripo's site faces forward.** Its front is on another side than that of the models EDGEfab generates, so it was turned to face sideways.
+- **A large closed part keeps more of its detail.** Once made lighter for the game, it could be taken for an open one and given back faces it doesn't need, up to twice the triangles.
 - **Use a Game Material draws in seconds.** Drawing a big Tripo prop in its game materials took minutes the first time (almost 11 for a vending machine), since its own textures were made into game files first. They no longer are until the prop goes into a project or the Shadow Box.
 - **A mesh already open stays where it is.** A click on a mesh in Game Assets, or Open in 3D on a Desk prop, brings its open tab forward in its own pane, as left from the last session too, instead of opening it again in another pane.
 - **A development build leaves your assistant's EDGEfab alone.** EDGEfab run from its source (for testing) no longer replaces the MCP server your assistant uses each time it starts; **Connect an Assistant (MCP)...** still puts that build's server in place when you mean it to. The installed extension keeps your assistant's server up to date as before.

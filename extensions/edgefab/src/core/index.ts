@@ -7,7 +7,7 @@ export {
   type Generated, type TextToModel, type TripoBalance, type TripoCall, type TripoTask,
 } from "./tripo";
 export {
-  DefaultLods, MaxParts, MaxSubmeshVertices, prepareModel, readPrepared, whoMade, PrepareError, type Facing, type MadeBy, type PreparedPart,
+  DefaultLods, KeptPieces, MaxParts, MaxSubmeshVertices, prepareModel, readPrepared, whoMade, PrepareError, type Facing, type MadeBy, type PreparedPart,
   type LodLevel, type PrepareOptions, type PrepareResult, type PreparedSubmesh, type PreparedTexture, type PreparedGlow,
 } from "./prepare";
 export { blenderToGlb, describeReport, findBlender, needsBlender, BlenderError, BlenderExtensions, ModelExtensions, type BlenderReport } from "./blender";

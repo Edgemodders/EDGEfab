@@ -22,11 +22,14 @@ import { clearNodeTransform, cloneDocument, compactPrimitive, flatten, getBounds
 // @ts-expect-error TS1479
 import { MeshoptSimplifier } from "meshoptimizer";
 import { generateTangents } from "mikktspace";
-import { addBackFaces, groupParts } from "./parts";
+import { addBackFaces, groupParts, needsBackFaces } from "./parts";
 
-/** WolvenKit's limit: a submesh's indices are 16-bit. */
-/** At most this many parts: each is one submesh, material and texture set (parts.ts groups them). */
+/** A model of more than KeptPieces pieces is grouped into at most this many parts: each is one submesh, material and
+ *  texture set (parts.ts groups them). */
 export const MaxParts = 10;
+/** A model of this many pieces or fewer keeps each as its own part: someone split it into them (Tripo's site, Blender).
+ *  EDGEfab's own Tripo props come in about 70 small ones, which are grouped. */
+export const KeptPieces = 32;
 
 export interface PreparedPart {
   /** The part's name in plain words ("body", "glass", "inside", "front"...), before prepare puts the model's name in front. */
@@ -40,6 +43,7 @@ export interface PreparedPart {
   share: number;
 }
 
+/** WolvenKit's limit: a submesh's indices are 16-bit. */
 export const MaxSubmeshVertices = 65535;
 
 export interface LodLevel {
@@ -65,7 +69,8 @@ export interface PrepareOptions {
   ground?: boolean;
   /**
    * Which way the model's front faces, in glTF's axes, so it is turned to face the game's forward (-Z).
-   * "auto" (the default): +X for a model Tripo made (its asset generator names Tripo), -Z (left as it is) for a
+   * "auto" (the default): +X for a model Tripo's API made (its asset generator names Tripo), +Z for one exported on
+   * Tripo's site, -Z (left as it is) for a
    * game mesh WolvenKit exported, else +Z (glTF's front, and Blender's), turned half round.
    */
   front?: Facing | "auto";
@@ -74,7 +79,7 @@ export interface PrepareOptions {
   by?: MadeBy;
   /** Its height in metres: the model is scaled to it. For a model with no real size (Tripo's in parts). */
   height?: number;
-  /** A model of more than MaxParts pieces grouped into named parts, each with one material. Default on. */
+  /** A model's pieces made into named parts, each with one material (grouped when there are more than KeptPieces). Default on. */
   parts?: boolean;
   /** Back faces for parts open on one side and marked double-sided. Default on. */
   backFaces?: boolean;
@@ -368,10 +373,11 @@ function lockUnder(idx: ArrayLike<number>, t: number, pos: Float32Array, lock: U
 }
 
 /** Who made the file, for its front: its asset generator, read from the file itself (glTF-Transform replaces it
- *  on reading), and its node names. "tripo": Tripo's generator or node names (tripo_node_<task>). "game": a game
+ *  on reading), and its node names. "tripo": Tripo's generator or node names (tripo_node_<task>). "tripo-site": exported on
+ *  Tripo's site, which puts the parts under one ParentNode and turns the front to glTF's own (+Z). "game": a game
  *  mesh exported by WolvenKit (SharpGLTF, nodes named submesh_00_LOD_1), also after an edit in Blender, which keeps
  *  the names. "other": anything else, such as Blender or another tool. */
-export type MadeBy = "tripo" | "game" | "other";
+export type MadeBy = "tripo" | "tripo-site" | "game" | "other";
 
 function madeBy(input: string, doc: Document): MadeBy {
   return madeByOf(generatorOf(input), doc.getRoot().listNodes().map((n) => n.getName()));
@@ -388,6 +394,7 @@ function generatorOf(input: string): string {
 }
 
 function madeByOf(generator: string, names: string[]): MadeBy {
+  if (/tripo/i.test(generator) && names.includes("ParentNode")) return "tripo-site";
   if (/tripo/i.test(generator) || names.some((n) => /^tripo_node_/i.test(n))) return "tripo";
   if (/wolvenkit|sharpgltf/i.test(generator) || names.some((n) => /^submesh_\d+_LOD_\d+/i.test(n))) return "game";
   return "other";
@@ -399,10 +406,11 @@ export async function whoMade(input: string): Promise<MadeBy> {
   return madeBy(input, doc);
 }
 
-/** The front a model has by who made it: Tripo's face +X; the game's already face its forward (-Z); a GLB from
+/** The front a model has by who made it: Tripo's face +X from its API and +Z from its site (seen on a building split
+ *  into 27 parts there, 2026-12-23); the game's already face its forward (-Z); a GLB from
  *  anywhere else faces glTF's own front, +Z (Blender's front, -Y, lands there), so it is turned half round
  *  (the owner, 2026-11-28). */
-const FrontBy: Record<MadeBy, Facing> = { tripo: "+X", game: "-Z", other: "+Z" };
+const FrontBy: Record<MadeBy, Facing> = { tripo: "+X", "tripo-site": "+Z", game: "-Z", other: "+Z" };
 
 const vertexCount = (prim: Primitive) => prim.getAttribute("POSITION")?.getCount() ?? 0;
 const triangleCount = (prim: Primitive) => (prim.getIndices()?.getCount() ?? vertexCount(prim)) / 3;
@@ -431,7 +439,7 @@ export async function prepareModel(input: string, outDir: string, name: string, 
 
   // Tripo puts the real size on the node (auto_size); its models in parts come without one.
   const by = options.by ?? madeBy(input, doc);
-  const byTripo = by === "tripo";
+  const byTripo = by === "tripo" || by === "tripo-site";
   const sized = root.listNodes().some((n) => n.getScale().some((v) => Math.abs(v - 1) > 1e-6));
   // Turn its front to the game's forward, under one parent node, which the baking below takes in.
   const front = (options.front ?? "auto") === "auto" ? FrontBy[by] : (options.front as Facing);
@@ -446,6 +454,7 @@ export async function prepareModel(input: string, outDir: string, name: string, 
     scene.addChild(parent);
     notes.push(
       front === "+X" && byTripo ? "Turned a quarter to face forward: Tripo's models face sideways."
+      : front === "+Z" && by === "tripo-site" ? "Turned half round to face forward: a model exported on Tripo's site faces the other way."
       : front === "+Z" && by === "other" ? "Turned half round to face forward: its front was glTF's (Blender's front view), the back of a game object."
       : `Turned ${Math.abs(turn)}° to face forward (its front was ${front}).`,
     );
@@ -583,12 +592,18 @@ export async function prepareModel(input: string, outDir: string, name: string, 
   const meshNodes: Node[] = [];
   for (const node of root.listNodes()) if (node.getMesh()) meshNodes.push(node);
 
+  // Whether a part gets back faces is told from its full shape: simplified, a closed part's few small gaps weigh more
+  // against fewer edges, and its needless back faces took it over the limit.
+  const backed = new Set<string>();
   for (const [index, { prim, material }] of sources.entries()) {
-    if (vertexCount(prim) > Math.floor(MaxSubmeshVertices * 0.75)) {
+    const back = options.backFaces !== false && needsBackFaces(prim);
+    if (back) backed.add(`submesh_${two(index)}`);
+    // Back faces double the vertices, so a part that gets them has half the room.
+    const budget = Math.floor(MaxSubmeshVertices * (back ? 0.375 : 0.75));
+    if (vertexCount(prim) > budget) {
       const before = triangleCount(prim);
       // The budget must be met, so no error bound; the ratio is of triangles, so step down until the vertices fit,
       // with room for the vertices tangents split along seams.
-      const budget = Math.floor(MaxSubmeshVertices * 0.75);
       for (let i = 0; i < 6 && vertexCount(prim) > budget; i++) {
         simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: (budget * 0.95) / vertexCount(prim), error: 1 });
       }
@@ -619,9 +634,10 @@ export async function prepareModel(input: string, outDir: string, name: string, 
   for (const node of meshNodes) node.dispose();
   for (const m of root.listMeshes()) if (!/^submesh_\d\d_LOD_\d$/.test(m.getName())) m.dispose();
   // Back faces for open double-sided parts, on each level after simplifying (doubled faces lock the simplifier).
-  if (options.backFaces !== false) {
-    const backed = addBackFaces(doc).filter((m) => /_LOD_1$/.test(m)).length;
-    if (backed) notes.push(`${backed} part${backed > 1 ? "s are" : " is"} open on one side and marked double-sided: back faces were added, so ${backed > 1 ? "they aren't" : "it isn't"} see-through in the game.`);
+  if (backed.size) {
+    addBackFaces(doc, backed);
+    const many = backed.size > 1;
+    notes.push(`${backed.size} part${many ? "s are" : " is"} open on one side and marked double-sided: back faces were added, so ${many ? "they aren't" : "it isn't"} see-through in the game.`);
   }
 
   await doc.transform(unweld(), tangents({ generateTangents, overwrite: true }), weld());
