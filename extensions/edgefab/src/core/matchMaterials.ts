@@ -14,7 +14,7 @@ import { buildBench } from "./boxPreview";
 import { benchNormal, buildMatch, canMatch, choiceOf, kindsFor, NeedsMatch, partPicture } from "./matchBuild";
 import { readPictures } from "./picture";
 import {
-  applyPartMaterials, describeParts, paintParts, partMaterialsDir, partMaterialsView, plainChoice, readPartMaterials, writePartMaterials,
+  applyPartMaterials, describeParts, wornMaterials, paintParts, partMaterialsDir, partMaterialsView, plainChoice, readPartMaterials, writePartMaterials,
   PartMaterialError, type MatchChoice, type PartLook, type PartMaterials,
 } from "./partMaterials";
 import { decode, resize } from "./pixels";
@@ -208,12 +208,15 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
     }
     // The view: what was matched, and the parts that already had a game material.
     const all = Object.keys(readPartMaterials(raw).parts);
+    // As they were last drawn, when the view still has them; drawn now otherwise.
+    if (changed) for (const [m, worn] of Object.entries(await wornMaterials(raw))) if (!made[m] && before.parts[m]) made[m] = worn;
     const others = all.filter((m) => !made[m] && prepared.materials.includes(m));
     if (changed && others.length) {
       log("Drawing the parts that had a game material already");
       const put = await applyPartMaterials({ raw, archive: bench.project.archive, mesh: bench.mesh, materials: prepared.materials, partName: (m) => rows.find((r) => r.material === m)?.part ?? m, call: req.call, only: others });
       notes.push(...put.notes);
       await draw(others);
+      for (const m of others) if (made[m]) await req.onDrawn?.(m, made[m]);
     }
     if (changed) {
       await req.beforeView?.();
@@ -226,13 +229,22 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
   }
 }
 
-/** Puts back what each part wore before the last pass. Answers whether there was one. The view is drawn again after. */
-export function undoMatch(item: string): boolean {
-  const { raw } = itemOf(item);
+/**
+ * Puts back what each part wore before the last pass; false when there was none. `draw`: whether the view has to be
+ * drawn again (showPartMaterials), which it hasn't when the parts left wear what they wore in it.
+ */
+export async function undoMatch(item: string): Promise<false | { draw: boolean }> {
+  const { raw, prepared } = itemOf(item);
   const file = beforeFile(raw);
   if (!fs.existsSync(file)) return false;
   const was = JSON.parse(fs.readFileSync(file, "utf8")) as PartMaterials;
+  const now = readPartMaterials(raw).parts;
+  const worn = await wornMaterials(raw);
   writePartMaterials(raw, was);
   fs.rmSync(file, { force: true });
-  return true;
+  const left = Object.keys(was.parts);
+  if (!left.length) return { draw: false };
+  if (!prepared.view || !left.every((m) => worn[m] && JSON.stringify(now[m]) === JSON.stringify(was.parts[m]))) return { draw: true };
+  await paintParts({ raw, view: prepared.view, made: worn, names: left });
+  return { draw: false };
 }

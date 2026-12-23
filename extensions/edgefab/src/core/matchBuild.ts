@@ -198,6 +198,7 @@ export function choiceOf(b: BuiltMatch, words?: string): MatchChoice {
       // A new color is kept as the color itself, so it is made again wherever the prop goes.
       ...(l.newColor ? { color: r?.color.hex, colorTitle: `${r?.color.plain}, new` } : l.color ? { color: l.color, colorTitle: from?.color.name === l.color ? from.color.plain : undefined } : {}),
       share: l.share,
+      ...(!l.newColor && from?.color.hex ? { hex: from.color.hex } : {}),
       ...(from?.roughness ? { roughness: from.roughness.name } : {}),
       ...(from?.metal ? { metal: from.metal.name } : {}),
     };

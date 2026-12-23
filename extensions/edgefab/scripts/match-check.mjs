@@ -105,7 +105,14 @@ try {
   // ---- a named picture, undo, stop, rename ---------------------------------------------------------------------------
   const forced = await core.matchMaterials({ item: made.folder, call: bridge.call, parts: ["label"], partWords: { label: "plastic" } });
   check("a picture named is matched all the same, with the words given for it", by(forced.rows, "label").state === "done" && by(forced.rows, "label").choice.regions.length > 1 && by(forced.rows, "label").choice.regions.every((x) => /plastic/i.test(x.surface)), by(forced.rows, "label").made ?? by(forced.rows, "label").why);
-  check("Undo puts back what was there before that pass", core.undoMatch(made.folder) && Object.keys(core.readPartMaterials(raw()).parts).join() === "crate_body" && !core.canUndoMatch(raw()));
+  // One part back on its own picture (GM6b's row button): the other stays drawn, with nothing drawn anew.
+  const wornBefore = await core.wornMaterials(raw());
+  await core.keepOwnPicture(made.folder, "label");
+  const wornNow = await core.wornMaterials(raw());
+  const own = await new NodeIO().read(core.partMaterialsView(raw()));
+  const ownNames = Object.fromEntries(own.getRoot().listMaterials().map((m) => [m.getName(), m.getBaseColorTexture()?.getName()]));
+  check("a part back on its own picture, the other still in its game material", Object.keys(wornBefore).sort().join() === "crate_body,crate_label" && Object.keys(wornNow).join() === "crate_body" && !!wornNow.crate_body.roughness && ownNames.crate_body === "crate_body_game_color" && !/game/.test(ownNames.crate_label ?? ""));
+  check("Undo puts back what was there before that pass", (await core.undoMatch(made.folder))?.draw === false && !!(await core.wornMaterials(raw())).crate_body && Object.keys(core.readPartMaterials(raw()).parts).join() === "crate_body" && !core.canUndoMatch(raw()));
   const stop = new AbortController();
   stop.abort();
   const none = await core.matchMaterials({ item: made.folder, call: bridge.call, signal: stop.signal });

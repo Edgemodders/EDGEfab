@@ -648,7 +648,10 @@ server.registerTool(
         const { call } = await getBridge();
         return text(await findPartMaterials({ words, call, materials, near, log }));
       }
-      if (action === "undo_match") return text({ undone: undoMatch(item), next: "action 'draw' to see it, when a part still has a game material" });
+      if (action === "undo_match") {
+        const undone = await undoMatch(item);
+        return text({ undone: !!undone, ...(undone && undone.draw ? { next: "action 'draw' to see it" } : {}) });
+      }
       if (action === "match") {
         const { call } = await getBridge();
         const r = await matchMaterials({ item, call, parts: only, words, partWords, by: "an assistant", log });

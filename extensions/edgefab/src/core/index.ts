@@ -40,7 +40,7 @@ export { canUndoMatch, matchMaterials, undoMatch, whyKept, LitShare, PictureVari
 export { canMatch, kindsFor, NeedsMatch } from "./matchBuild";
 export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
 export {
-  choosePartMaterial, describeParts, drawModel, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,
+  choosePartMaterial, describeParts, drawModel, keepOwnPicture, wornMaterials, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,
   type ChooseResult, type MaterialFound, type PartChoice, type PartLook, type SurfaceFound,
 } from "./partMaterials";
 export {

@@ -19,7 +19,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
 | [Search and Filter in the side bar views](#search-and-filter-in-the-side-bar-views) | Offline by Claude (an adversarial review in five rounds; `scripts/viewquery-check.mjs`); on screen by EDGEweb's script | The EDGE tools' convention | 2026-12-21 | Part A **pass**: the review's 17 findings over five rounds all fixed (the fifth found nothing against the rule), the helper's check 22 of 22. Part B **pass** (EDGEweb, on screen): run 1 found 5, fixed the same night; run 2 on `ffbeca0` all 18 as expected. The Pictures tab's History card is a Look for the owner. Since then: rows keep their open state across a filter (helper's check 27 of 27), for the next run to see |
-| [GM6: Match Materials](#gm6-match-materials) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core from its checkout); VS Code steps by the owner or by script | FM (game materials) | 2026-12-22 | Part A **pass** (17 checks, and a copy of the owner's vending machine: the first part at 21 s, done in 37). Part B **not run** (7 VS Code steps) |
+| [GM6: Match Materials](#gm6-match-materials) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core from its checkout); VS Code steps by the owner or by script | FM (game materials) | 2026-12-22 | Part A **pass** (17 checks, and a copy of the owner's vending machine: the first part at 21 s, done in 37). GM6b in REDcode's 3D view (REDcode main `1a7af75`): offline **pass** (11 checks), and driven by Claude in a test window, as expected. Part B **not run** by the owner (8 steps) |
 | [GM1 and GM4: Game materials on a Desk prop](#gm1-and-gm4-game-materials-on-a-desk-prop) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core 0.4.0 from npm, the MCP server); VS Code steps by script or the owner; the game by the owner | FM (game materials) | 2026-12-18 | Part A **pass** (46 checks, with GM2's side by side and GM3's part rows since run 2, exact colors and worn materials since run 3), and an assistant's pass on a copy of the owner's vending machine. Part B **partly run** (EDGEweb by script, 2026-12-19: steps 1 to 5 and 7 as expected; step 6 failed with its 3D tab open, fixed; step 8 to the warning; step 3's Look the owner's; steps 9 and 10, exact colors and worn materials, added 2026-12-20; run 2 on 2026-12-21 as expected; step 11, a right-click on a part in 3D with REDcode #57, added 2026-12-21, not run). Part C (the game, 4 steps) not run |
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | Part A passes; part B passed on `689132d`, **to run again** since the books open in the integrated browser (2026-12-22) |
 | [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | 2026-12-15 | **Pass** (the owner, 2026-12-15, 3 runs: the patches, the look, the record, driving, the decal on its door and the call from the phone; blurry rust, white dust and the roof flag found, fixed and seen right in the first sitting, swapped in live) |
@@ -128,17 +128,24 @@ The owner's demo (2026-12-22; docs/plan.md, "GM6 Match Materials, the demo"), it
 |---|---|---|---|
 | 1 | 2026-12-22 | main with GM6a, EDGEmat's core from `88af532` | **Pass, 17 of 17.** On a copy of the owner's vending machine: body in enameled metal, back and base in tech plastic, all dark grey; front, middle and details kept (glow, glow, a picture). First part at 21 s, all at 37 s. Drawn in Blender beside the original: the vents, bolts, handle and seams there, the grey a little warmer. `partmaterials-check.mjs` passed again (46) |
 
-**Part B, in VS Code (the owner, or by script):** built with `npm run build:edgemat`, F5 **Run EDGEfab with EDGEmat's build**, REDcode and REDbridge.
+**GM6b, watched in REDcode's 3D view** (REDcode #62, its main `1a7af75`, not released; `src/matchLive.ts`): a **Match Materials** section beside a made prop, a row per part with what it wears and why, its colors, **Its Own Picture** or **Match**; a bar, the part worked on outlined, each material put on in place (the camera stays), Before and After. The view shows the prop's own model with its game materials put on it (`wornMaterials`), so a pass writes over nothing it shows. With a REDcode without the calls, all works as in GM6a. A part drawn before is not drawn again at the end of a pass or on Undo.
+
+**Its offline check (Claude):** `node scripts/matchlive-check.mjs` (11 checks: every call through REDcode's own validation, read from its checkout).
+
+**Driven in VS Code by Claude, 2026-12-22** (a separate window with a scratch Desk, a copy of the owner's vending machine, REDcode's `1a7af75` and EDGEmat's core from its checkout): Match Materials from the section (body, back and base matched, first part done after 44 s from the press in a new window, the rest in 28 s), Its Own Picture, Match on the front although it glows (cans and frame in three materials, the screen kept), Undo, Stop (says "Stopping once body is done", then stops), the prop opened again in its game materials after a window reload, and the tab closed half way (the pass goes on, Open in 3D offered at its end). Two findings fixed on the way: parts drawn a second time at the end, and no word after pressing Stop. Not tried: right-click Use a Game Material with the section open, the Shadow Box button.
+
+**Part B, in VS Code (the owner, or by script):** built with `npm run build:edgemat`, F5 **Run EDGEfab with EDGEmat's and REDcode's builds**, REDbridge.
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | Under a prop made in parts, open **N parts, a material each**; right-click the prop, **Match Materials** | A notification with the part, what is happening to it, a bar and Cancel; the first part's row changes within about 30 s |
-| 2 | Wait for the end | Each matched row names its game surfaces; the message says which kept their pictures and why |
-| 3 | **Open in 3D** | **Look:** do the matched parts look right, with their seams and bolts? |
-| 4 | **Undo Match Materials** on the prop | The rows are as they were |
-| 5 | **Match Materials** again and press Cancel after the first part | "Stopped", that part kept, the rest as they were |
-| 6 | Right-click a kept part's row (a screen), **Match Materials** | That part is matched all the same; Undo takes it back |
-| 7 | With the game running, **Compare in Shadow Box**, **With and without its game materials** | **Look:** the matched one beside the original: which looks better in the game? |
+| 1 | Click a prop made in parts on the Desk | Its 3D view, with a **Match Materials** section at the right: a row per part |
+| 2 | Turn the model as you like, then press **Match Materials** there | A bar; the part being worked on outlined; within about a minute the first part changes on the model, and the view stays where you turned it |
+| 3 | Wait for the end, then press **Before** and **After** | Each matched row names its game surfaces and colors, each kept one says why. **Look:** do the matched parts look right, with their seams and bolts? |
+| 4 | **Its Own Picture** on a matched row | That part alone goes back to its painted picture |
+| 5 | **Match** on a kept row (a screen or lights) | That part is matched all the same |
+| 6 | **Undo** | The parts are as they were before that last match |
+| 7 | **Match Materials** again, then **Stop** | "Stopping once ... is done", then "Stopped", that part kept |
+| 8 | With the game running, **Compare in Shadow Box**, **With and without its game materials** | **Look:** the matched one beside the original: which looks better in the game? |
 
 ## GM1 and GM4: Game materials on a Desk prop
 
@@ -192,7 +199,7 @@ Asked by REDcode for the owner (EDGEfab #13, 2026-12-11), as REDcode built it (i
 
 **Since 2026-12-22, a book in EDGEfab's top side bar header** (the owner's idea and yes, relayed by EDGEweb from EDGEkit's session): `viewContainer/title` with `edgefab.wiki` (the existing Open the Wiki, the front page), `when` naming only EDGEfab's own container (`workbench.view.extension.edgefab`). A proposed menu: it shows only in EDGEkit from its next release (its `6b5845e`); VS Code and VSCodium don't show it and log "proposed menu identifier" for the entry, the extension working as before. No `enabledApiProposals`, so publishing is unchanged. **Not run:** needs an EDGEkit build with `6b5845e` (ask EDGEkit's session); EDGEweb's nightly script is paused by the owner. To see: in EDGEkit, the book at the top of EDGEfab's side bar opens EDGEfab's wiki front page; each view's own book still opens its page.
 
-**Since 2026-12-22, every book opens in the integrated browser, in a tab** (the owner's word to EDGEkit, relayed by EDGEweb): `workbench.action.browser.open` with the address, then the Simple Browser, then the system browser. Run 1 below was with the Simple Browser. **Not run:** part B again, one click on each book: a tab of the integrated browser with the page.
+**Since 2026-12-22, every book opens in the integrated browser, in a tab** (the owner's word to EDGEkit, relayed by EDGEweb): `workbench.action.browser.open` with the address, then the Simple Browser, then the system browser. Run 1 below was with the Simple Browser. The Desk's book seen by Claude the same day in VS Code 1.151.1: a tab of the integrated browser with `wiki/edgefab/desk.html` (while a notification shows, VS Code pauses the page: "Paused due to Notification"). **Not run:** the other books (part B, steps 2 to 4).
 
 ### Part A: offline (Claude)
 

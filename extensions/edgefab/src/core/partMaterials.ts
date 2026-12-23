@@ -94,6 +94,8 @@ export interface MatchedRegion extends ComposeSurface {
   share: number;
   roughness?: string;
   metal?: string;
+  /** Its color as it shows, #rrggbb, when `color` is a preset's name: for a swatch only. */
+  hex?: string;
 }
 
 /**
@@ -204,7 +206,9 @@ export function plainChoice(c: PartChoice | SurfaceChoice | GameMiChoice | Compo
   if (c.kind === "match") {
     // The two largest say what it is; the rest are counted.
     const rest = c.regions.length - 2;
-    return `${c.regions.slice(0, 2).map(one).join(" with ")}${rest > 0 ? ` and ${rest} more` : ""} (matched)`;
+    // The surface's name without its file's numbers: "enameled", not "enameled hq 01 30".
+    const plain = (s: ComposeSurface) => one({ ...s, title: s.title.replace(/\s+(hq|\d{2,})\b/gi, "") || s.title });
+    return `${c.regions.slice(0, 2).map(plain).join(" with ")}${rest > 0 ? ` and ${rest} more` : ""} (matched)`;
   }
   const pattern = (m?: string) => (m ? `, ${WearPatterns.find((p) => p.name === m)?.plain ?? m.replace(/_/g, " ")}` : "");
   if (c.kind === "compose") return `${one(c.base)}, with ${c.layers.map((l) => `${one(l)} (${l.coverage}${pattern(l.microblend)})`).join(" and ")}`;
@@ -580,6 +584,58 @@ export async function paintParts(req: { raw: string; view: string; made: Record<
   await io.write(out, doc);
   if (plain.length) notes.push(plain.length === 1 ? "One part's game material couldn't be drawn, so the 3D view shows its own texture there; in the game it wears the game material." : `${plain.length} parts' game materials couldn't be drawn, so the 3D view shows their own textures there; in the game they wear the game materials.`);
   return { view: out, drawn, plain, notes };
+}
+
+/**
+ * The game materials the prop's parts wear, as last drawn (game_materials\view.glb), by material: EDGEmat's maps
+ * again, to put on the model in an open 3D view without drawing them anew.
+ */
+export async function wornMaterials(raw: string): Promise<Record<string, RenderedMaterial>> {
+  const file = partMaterialsView(raw);
+  const chosen = readPartMaterials(raw).parts;
+  const out: Record<string, RenderedMaterial> = {};
+  if (!Object.keys(chosen).length || !fs.existsSync(file)) return out;
+  const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(file);
+  const grey = (p: Pixels, channel: number) => {
+    const data = new Uint8Array(p.width * p.height * 4);
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = data[i + 1] = data[i + 2] = p.data[i + channel];
+      data[i + 3] = 255;
+    }
+    return encodePng({ width: p.width, height: p.height, data });
+  };
+  for (const mat of doc.getRoot().listMaterials()) {
+    const name = mat.getName();
+    const color = mat.getBaseColorTexture();
+    // Only what paintParts drew: a part it couldn't draw wears the model's own picture there.
+    if (!chosen[name] || !color?.getImage() || color.getName() !== `${name}_game_color`) continue;
+    const shine = mat.getMetallicRoughnessTexture()?.getImage();
+    const p = shine ? decode(shine, "image/png") : undefined;
+    const normal = mat.getNormalTexture()?.getImage();
+    out[name] = {
+      baseColor: color.getImage()!, ...(normal ? { normal } : {}),
+      ...(p ? { roughness: grey(p, 1), metalness: grey(p, 2) } : {}),
+      fidelity: "approximate",
+    } as RenderedMaterial;
+  }
+  return out;
+}
+
+/** A part back on its own picture, the other parts' game materials kept as they were drawn: nothing is drawn anew. */
+export async function keepOwnPicture(item: string, part: string): Promise<{ part: string; material: string }> {
+  const { raw, prepared } = deskProp(item);
+  const { name, material } = partOf(prepared, part);
+  const worn = await wornMaterials(raw);
+  const record = readPartMaterials(raw);
+  if (!record.parts[material]) return { part: name, material };
+  delete record.parts[material];
+  delete worn[material];
+  writePartMaterials(raw, record);
+  tryRemove(partMaterialsView(raw));
+  // With one missing (its view was never drawn), Open in 3D draws them all again when asked.
+  const left = Object.keys(record.parts);
+  if (left.length && left.every((m) => worn[m]) && prepared.view) await paintParts({ raw, view: prepared.view, made: worn, names: left });
+  return { part: name, material };
 }
 
 // ---- the parts as an assistant needs them to match (GM4) -------------------------------------------------------------
