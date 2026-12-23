@@ -98,6 +98,16 @@ check("and once it's cleared, the folder comes back open as left", rows.state(a,
 handlers.collapse({ element: a });
 check("closed by hand, given back closed", rows.state(a, 2) === 1);
 
+// One Clear button per view (EDGEweb's rule, 2026-12-23): the same icon, in the same place, the filter's first.
+const pkg = JSON.parse(fs.readFileSync(path.join(here, "../package.json"), "utf8")).contributes;
+const icon = (id) => pkg.commands.find((c) => c.command === id)?.icon;
+const button = (id) => pkg.menus["view/title"].find((m) => m.command === id);
+for (const v of ["desk", "library", "gameAssets"]) {
+  const f = button(`edgefab.${v}.clearFilter`), s = button(`edgefab.${v}.clearSearch`);
+  check(`${v}: one Clear button at a time, the filter first`, icon(f.command) === "$(clear-all)" && icon(s.command) === "$(clear-all)" && f.group === s.group && s.when.endsWith(`edgefab.${v}Searched && !edgefab.${v}Filtered`));
+  check(`${v}: both in the command palette while they are on`, ["Filter", "Search"].every((w) => pkg.menus.commandPalette.find((m) => m.command === `edgefab.${v}.clear${w}`)?.when === `edgefab.${v}${w}ed`));
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

@@ -488,7 +488,7 @@
         "command": "edgefab.gameAssets.clearSearch",
         "title": "Clear the Search",
         "category": "EDGEfab",
-        "icon": "$(search-stop)"
+        "icon": "$(clear-all)"
       },
       {
         "command": "edgefab.gameAssets.filter",
@@ -534,7 +534,7 @@
         "command": "edgefab.desk.clearSearch",
         "title": "Clear the Search",
         "category": "EDGEfab",
-        "icon": "$(search-stop)"
+        "icon": "$(clear-all)"
       },
       {
         "command": "edgefab.desk.filter",
@@ -582,7 +582,7 @@
         "command": "edgefab.library.clearSearch",
         "title": "Clear the Search",
         "category": "EDGEfab",
-        "icon": "$(search-stop)"
+        "icon": "$(clear-all)"
       }
     ],
     "menus": {
@@ -651,8 +651,8 @@
         },
         {
           "command": "edgefab.gameAssets.clearSearch",
-          "when": "view == edgefab.gameAssets && edgefab.gameAssetsSearched",
-          "group": "navigation@2"
+          "when": "view == edgefab.gameAssets && edgefab.gameAssetsSearched && !edgefab.gameAssetsFiltered",
+          "group": "navigation@4"
         },
         {
           "command": "edgefab.gameAssets.filter",
@@ -701,8 +701,8 @@
         },
         {
           "command": "edgefab.desk.clearSearch",
-          "when": "view == edgefab.desk && edgefab.deskSearched",
-          "group": "navigation@5"
+          "when": "view == edgefab.desk && edgefab.deskSearched && !edgefab.deskFiltered",
+          "group": "navigation@7"
         },
         {
           "command": "edgefab.desk.filter",
@@ -741,8 +741,8 @@
         },
         {
           "command": "edgefab.library.clearSearch",
-          "when": "view == edgefab.library && edgefab.librarySearched",
-          "group": "navigation@4"
+          "when": "view == edgefab.library && edgefab.librarySearched && !edgefab.libraryFiltered",
+          "group": "navigation@6"
         }
       ],
       "view/item/context": [
@@ -1220,7 +1220,7 @@
         },
         {
           "command": "edgefab.gameAssets.clearSearch",
-          "when": "false"
+          "when": "edgefab.gameAssetsSearched"
         },
         {
           "command": "edgefab.gameAssets.filter",
@@ -1228,7 +1228,7 @@
         },
         {
           "command": "edgefab.gameAssets.clearFilter",
-          "when": "false"
+          "when": "edgefab.gameAssetsFiltered"
         },
         {
           "command": "edgefab.gameAssets.refresh",
@@ -1340,7 +1340,7 @@
         },
         {
           "command": "edgefab.desk.clearSearch",
-          "when": "false"
+          "when": "edgefab.deskSearched"
         },
         {
           "command": "edgefab.desk.filter",
@@ -1348,7 +1348,7 @@
         },
         {
           "command": "edgefab.desk.clearFilter",
-          "when": "false"
+          "when": "edgefab.deskFiltered"
         },
         {
           "command": "edgefab.project.filter",
@@ -1356,7 +1356,7 @@
         },
         {
           "command": "edgefab.project.clearFilter",
-          "when": "false"
+          "when": "edgefab.projectFiltered"
         },
         {
           "command": "edgefab.library.filter",
@@ -1364,7 +1364,7 @@
         },
         {
           "command": "edgefab.library.clearFilter",
-          "when": "false"
+          "when": "edgefab.libraryFiltered"
         },
         {
           "command": "edgefab.library.search",
@@ -1372,7 +1372,7 @@
         },
         {
           "command": "edgefab.library.clearSearch",
-          "when": "false"
+          "when": "edgefab.librarySearched"
         }
       ],
       "editor/title": [
