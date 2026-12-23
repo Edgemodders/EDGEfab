@@ -7,7 +7,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import {
   addToProject, callOf, drawPicture, glowOff, glowWords, makeModel, paintedLightsGlow, projectFolders, readSettings, renameItem, setGlowStrength, setSize, slug, startBridge, tripoBalance, tripoCredits, writeSettings,
-  addFromLibrary, addToLibrary, assetById, editOnDesk, gameFolder, isInside, libraryFolders, libraryRoot, modderFolder, propGameFolder, readAsset, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot,
+  addFromLibrary, addToLibrary, assetById, editOnDesk, gameFolder, isInside, libraryAssets, libraryFolders, libraryRoot, modderFolder, propGameFolder, readAsset, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot,
   setModderFolder, suggestedLibraryRoot, LibraryError, describeReport, findBlender, needsBlender, ModelExtensions, fixMesh, undoFix,
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
   removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets, gameDecals, placeDecal, removeDecal, DecalSides,
@@ -206,6 +206,31 @@ async function makeFromFile(file: string, view: DeskView): Promise<void> {
     if (!blender) return;
   }
   await make((progress) => makeModel({ from: "file", file }, { version: __VERSION__, onProgress: progress, blender }), view);
+}
+
+/**
+ * Open in EDGEfab on REDcode's 3D view of a model (its tab's button): a GLB or glTF becomes a prop on the Desk, a game
+ * mesh opens there as a game prop. A model that is the Desk's or the Library's own isn't made again.
+ */
+async function openFromEditor(arg: unknown, view: DeskView): Promise<void> {
+  const tab = vscode.window.tabGroups.activeTabGroup.activeTab?.input as { uri?: vscode.Uri } | undefined;
+  const uri = arg instanceof vscode.Uri ? arg : tab?.uri;
+  if (!uri || !/\.(mesh|glb|gltf)$/i.test(uri.path)) {
+    void vscode.window.showWarningMessage("EDGEfab: open a GLB or a game mesh in REDcode's 3D view first.");
+    return;
+  }
+  await vscode.commands.executeCommand("edgefab.desk.focus");
+  if (/\.mesh$/i.test(uri.path)) return openGameProp(view, meshTargetOf(uri));
+  const file = uri.fsPath;
+  const own = listDesk().find((e) => isInside(file, e.folder));
+  if (own) {
+    void vscode.window.showInformationMessage(`EDGEfab: this is ${own.name}, on your Desk already.`);
+    return;
+  }
+  const root = libraryRoot();
+  const kept = root && isInside(file, root) ? libraryAssets(root, "prop").find((a) => isInside(file, a.folder)) : undefined;
+  if (kept) return libraryEdit(kept);
+  await makeFromFile(file, view);
 }
 
 /**
@@ -2380,6 +2405,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       await makeFromFile(file, deskView);
     }),
+    vscode.commands.registerCommand("edgefab.openFromEditor", (uri?: unknown) => openFromEditor(uri, deskView)),
     vscode.commands.registerCommand("edgefab.openGameProp", () => openGameProp(deskView)),
     vscode.commands.registerCommand("edgefab.openGameCar", () => openGameCar(deskView)),
     vscode.commands.registerCommand("edgefab.switchLook", async (item: unknown) => {

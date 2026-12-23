@@ -52,7 +52,8 @@
     "onCommand:edgefab.library.setRoot",
     "onCommand:edgefab.library.setModder",
     "onCommand:edgefab.refreshFromLibrary",
-    "onCommand:edgefab.makeProp"
+    "onCommand:edgefab.makeProp",
+    "onCommand:edgefab.openFromEditor"
   ],
   "contributes": {
     "viewsContainers": {
@@ -448,6 +449,12 @@
         "command": "edgefab.openInEdgefab",
         "title": "Open in EDGEfab",
         "category": "EDGEfab"
+      },
+      {
+        "command": "edgefab.openFromEditor",
+        "title": "Open in EDGEfab",
+        "category": "EDGEfab",
+        "icon": "$(package)"
       },
       {
         "command": "edgefab.addToDesk",
@@ -1320,6 +1327,10 @@
           "when": "false"
         },
         {
+          "command": "edgefab.openFromEditor",
+          "when": "false"
+        },
+        {
           "command": "edgefab.rename",
           "when": "false"
         },
@@ -1365,6 +1376,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "edgefab.openFromEditor",
+          "when": "(activeCustomEditorId == redcode.mesh && resourceExtname =~ /^\\.(glb|gltf)$/i) || (activeCustomEditorId == redcode.cr2w && resourceExtname == .mesh)",
+          "group": "navigation@50"
+        },
         {
           "command": "edgefab.wiki.editor",
           "when": "activeCustomEditorId =~ /^edgefab\\./ || activeWebviewPanelId =~ /edgefab\\./",

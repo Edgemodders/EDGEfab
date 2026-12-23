@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [Open in EDGEfab on REDcode's 3D view](#open-in-edgefab-on-redcodes-3d-view) | In VS Code | F1 | 2026-12-23 | Steps 1 to 4 **pass**; step 5 (no button on an `.ent`) not run |
 | [A model split into parts keeps them](#a-model-split-into-parts-keeps-them) | Automated; REDbridge for step 2; step 3 in the game | F1 | 2026-12-23 | Steps 1 and 2 **pass**; step 3 (the game) not run |
 | [Search and Filter in the side bar views](#search-and-filter-in-the-side-bar-views) | Offline by Claude (an adversarial review in five rounds; `scripts/viewquery-check.mjs`); on screen by EDGEweb's script | The EDGE tools' convention | 2026-12-21 | Part A **pass**: the review's 17 findings over five rounds all fixed (the fifth found nothing against the rule), the helper's check 22 of 22. Part B **pass** (EDGEweb, on screen): run 1 found 5, fixed the same night; run 2 on `ffbeca0` all 18 as expected. The Pictures tab's History card is a Look for the owner. Since then: rows keep their open state across a filter (helper's check 27 of 27), for the next run to see |
 | [MOa: Simple motion](#moa-simple-motion) | Offline by Claude (REDbridge, shapes made here); in the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_Motion` | MO | 2026-12-23 | Offline **pass** (9 checks). In the game **not run** (7 steps) |
@@ -96,13 +97,29 @@ The owner, 2026-12-23: a building split into parts on Tripo's site and exported 
 
 | Step | Do | Expected |
 |---|---|---|
-| 1 | `node scripts/parts-check.mjs` (offline) | 7 checks pass |
+| 1 | `node scripts/parts-check.mjs` (offline) | 9 checks pass |
 | 2 | `npm run smoke -- <the GLB> <scratch>`, then `node scripts/keep-check.mjs <the item>` (REDbridge) | 27 parts at three levels, facing forward; added with 27 materials, all kept on a second add |
 | 3 | In the game: the added prop beside the 3D view | Every part shows, at each distance (81 submeshes in one mesh; unverified in the game) |
 
 | Run | Date | Result |
 |---|---|---|
 | 1 | 2026-12-23 | Steps 1 and 2 pass. The owner's building: 27 parts, the shell 170,411 to 55,665 triangles; rendered in Blender, part colors and textures as in the original, the sign in front. First add 144 s, second 13 s. The names, front, normals, fix, edit, match, game materials, 3D view section and Rename checks pass with it. Step 3 not run |
+
+## Open in EDGEfab on REDcode's 3D view
+
+The owner's request through the REDcode session, 2026-12-23: a button on REDcode's 3D view tab, shown only with EDGEfab installed. An `editor/title` entry on `redcode.mesh` (GLB, glTF) and `redcode.cr2w` with a `.mesh`; command `edgefab.openFromEditor`.
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | No folder open: open a GLB in many parts from Downloads, press the cube at the top right | The Desk opens; the prop is made, all its parts kept |
+| 2 | Open that prop's own `view.glb` (as REDcode 0.10.20 shows a Desk prop), press it | "on your Desk already"; no second prop |
+| 3 | Open a project's `.mesh`, press it | On the Desk, "from your project's copy" |
+| 4 | Click a mesh in Game Assets, press it | On the Desk, "from the game" |
+| 5 | Open an `.ent` in REDcode | No button |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-23 | after `6578e2b`, REDcode 0.10.20 as released, REDbridge 0.25.0 | Claude, in a test window: **steps 1 to 4 as expected** (27 parts; `vending_clean.mesh`; `rich_airconditioner_a.mesh`). Step 5 not run; a prop in the Library not tried |
 
 ## Search and Filter in the side bar views
 

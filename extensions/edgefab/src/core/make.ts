@@ -12,6 +12,7 @@ import { quiet } from "./quiet";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { drawViews, readPictures, takeWhat, type PictureCall, type PictureTake } from "./picture";
 import { generateModel, type TextToModel, type TripoCall, type TripoTask } from "./tripo";
+import { packGltf } from "./packGltf";
 import { blenderToGlb, ModelExtensions, needsBlender, type BlenderReport } from "./blender";
 import { readWeather, renameWeather, weatherFile } from "./weather";
 import { renamePartMaterials } from "./partMaterials";
@@ -173,8 +174,10 @@ export async function makeModel(
   try {
     if (req.from === "file") {
       if (!fs.existsSync(req.file)) throw new Error(`There is no file at ${req.file}.`);
-      const kept = path.join(raw, `original${path.extname(req.file).toLowerCase()}`);
-      fs.copyFileSync(req.file, kept);
+      const ext = path.extname(req.file).toLowerCase();
+      const kept = path.join(raw, `original${ext === ".gltf" ? ".glb" : ext}`);
+      if (ext === ".gltf") fs.writeFileSync(kept, packGltf(req.file)); // its data and pictures are files beside it
+      else fs.copyFileSync(req.file, kept);
       if (needsBlender(req.file)) {
         // Blender reads the file where it is, so textures beside it are found; the copy is the record.
         progress(`Opening ${path.basename(req.file)} in Blender...`);

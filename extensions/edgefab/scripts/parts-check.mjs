@@ -69,5 +69,22 @@ const one = await prepared("one", 14, { by: "other", shared: true });
 check("15 pieces sharing one material are grouped, as before", (one.parts?.length ?? 0) <= core.MaxParts, `${one.parts?.length} parts`);
 const lots = await prepared("lots", 47, { by: "tripo" });
 check("48 pieces beside a big shell are grouped, not all swallowed by it", lots.parts?.length > 1 && lots.parts.length <= core.MaxParts, lots.parts?.map((p) => `${p.name} (${p.pieces})`).join(", "));
+// A .gltf with its data in a file beside it: packed into one GLB on the Desk, its generator (so its front) kept.
+{
+  const dir = path.join(out, "gltf");
+  fs.mkdirSync(dir, { recursive: true });
+  const io = new NodeIO();
+  await io.write(path.join(dir, "m.gltf"), await io.read(path.join(out, "site", "in.glb")));
+  const file = path.join(dir, "m.gltf");
+  const json = JSON.parse(fs.readFileSync(file, "utf8"));
+  json.asset.generator = "Tripo";
+  fs.writeFileSync(file, JSON.stringify(json));
+  const beside = fs.readdirSync(dir).filter((f) => f.endsWith(".bin"));
+  const made = await core.makeModel({ from: "file", file }, { version: "check", base: path.join(out, "desk") });
+  check("a .gltf with its data beside it is taken whole", beside.length === 1 && made.prepared.parts?.length === 27 && made.prepared.notes.some((n) => /Tripo's site/.test(n)));
+  fs.rmSync(path.join(dir, beside[0]));
+  const why = await core.makeModel({ from: "file", file }, { version: "check", base: path.join(out, "desk") }).then(() => "", (e) => e.message);
+  check("one whose data is missing says which file", why.includes(beside[0]) && /isn't there/.test(why), why);
+}
 console.log(`\n${failed ? `${failed} failed` : "all passed"} (scratch: ${out})`);
 process.exit(failed ? 1 : 0);
