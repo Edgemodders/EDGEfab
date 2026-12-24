@@ -84,7 +84,10 @@ export class PartEdits implements vscode.Disposable {
       dir = (await this.hooks.withBridge(`EDGEfab: opening ${part} in EDGEmat`, false, (call, step) => openPartEdit({ item, part, call, log: step }))).dir;
     }
     const edit = readPartEdit(dir!)!;
+    // In the 3D view's own pane (a tab restored with the window, or moved there) it would cover the model.
+    const covers = there && vscode.window.tabGroups.activeTabGroup.viewColumn === there.column && !there.tab.isActive;
     await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(editSetupFile(dir!, edit)), SetupEditor, { viewColumn: there ? there.column : vscode.ViewColumn.Beside, preview: false });
+    if (covers) await vscode.commands.executeCommand("workbench.action.moveEditorToRightGroup");
   }
 
   /** Watches the setups with a tab in this window, and finishes with those closed. */
