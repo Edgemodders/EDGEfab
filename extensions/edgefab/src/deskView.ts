@@ -310,7 +310,7 @@ Add to Library again updates it there, one version up.` });
       t.description = `${locked ? "locked, " : ""}${chosen ? plainChoice(chosen) : "its own texture"}, ${Math.round(item.share * 100)}%`;
       t.iconPath = new vscode.ThemeIcon(locked ? "lock" : chosen ? "symbol-color" : "circle-outline");
       t.tooltip = `${item.name} (${item.material}), ${Math.round(item.share * 100)}% of the prop's surface\n${chosen ? `Wears ${plainChoice(chosen)} on the Desk${chosen.why ? `: ${chosen.why}` : ""}` : "Wears its own painted texture"}${locked ? "\nLocked: nothing changes it until you unlock it" : ""}\n\nClick to give it one of the game's materials, or take it off.`;
-      t.contextValue = locked ? "propPart.locked" : "propPart"; // not "desk...": the prop's own menus match /^desk/
+      t.contextValue = locked ? "propPart.locked" : chosen && chosen.kind !== "game" ? "propPart.edit" : "propPart"; // not "desk...": the prop's own menus match /^desk/
       t.command = { command: "edgefab.gameMaterial", title: "Use a Game Material...", arguments: [item] };
       return t;
     }

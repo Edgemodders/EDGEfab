@@ -41,6 +41,7 @@ export const LiveButtons = {
   undo: { id: "edgefab.undo", label: "Undo" },
   box: { id: "edgefab.box", label: "Shadow Box" },
   part: { id: "edgefab.matchPart", label: "Match" },
+  edit: { id: "edgefab.editPart", label: "Edit" },
   own: { id: "edgefab.ownPicture", label: "Own Picture" },
   lock: { id: "edgefab.lockPart", label: "Lock" },
   unlock: { id: "edgefab.unlockPart", label: "Unlock" },
@@ -56,7 +57,7 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).tri
 
 /** The colors of a choice, for its swatches. */
 export function swatchesOf(c: PartChoice | undefined): string[] {
-  const of: { color?: string; hex?: string }[] = !c || c.kind === "game" ? [] : c.kind === "match" ? c.regions : c.kind === "compose" ? [c.base, ...c.layers] : [c];
+  const of: { color?: string; hex?: string }[] = !c || c.kind === "game" ? [] : c.kind === "match" ? c.regions : c.kind === "compose" ? [c.base, ...c.layers] : c.kind === "edited" ? c.layers : [c];
   return of.map((s) => s.hex ?? s.color ?? "").filter((h) => /^#[0-9a-f]{6}$/i.test(h)).slice(0, 8);
 }
 
@@ -83,7 +84,7 @@ export function restingSection(p: PropState, told?: Told, text?: string): LiveSe
     if (p.locked?.includes(part.material)) return { ...base, state: c ? "done" : "kept", detail: short(`Locked: ${c ? p.plain(c) : "its own picture"}`, 300), swatches: swatchesOf(c), buttons: [LiveButtons.unlock] };
     if (c) {
       const said = last?.state === "done" ? last : undefined;
-      return { ...base, state: "done", detail: short(`${p.plain(c)}${said?.seconds ? `, ${said.seconds} s` : ""}`, 300), swatches: swatchesOf(c), ...comparePicture(said), buttons: [LiveButtons.own, LiveButtons.lock] };
+      return { ...base, state: "done", detail: short(`${p.plain(c)}${said?.seconds ? `, ${said.seconds} s` : ""}`, 300), swatches: swatchesOf(c), ...comparePicture(said), buttons: [...(c.kind === "game" ? [] : [LiveButtons.edit]), LiveButtons.own, LiveButtons.lock] };
     }
     if (last?.state === "failed") return { ...base, state: "failed", detail: short(`Left as it was: ${last.why ?? "the log says why"}`, 300), buttons: [LiveButtons.part, LiveButtons.lock] };
     const why = last?.state === "kept" && last.why && last.why !== "not asked for" && !last.keeps ? `Its own picture: ${last.why}` : "Its own picture";

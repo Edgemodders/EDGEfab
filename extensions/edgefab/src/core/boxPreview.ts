@@ -142,14 +142,14 @@ export async function packPreview(req: PreviewRequest): Promise<Preview> {
  * the model's own textures, which are most of the time an add takes and which game materials don't use. Nothing on it
  * is packed. `done` takes it away.
  */
-export async function buildBench(req: { item: string; call: BridgeCall; log?: (line: string) => void }): Promise<{ project: ProjectFolders; mesh: string; prepared: NonNullable<ReturnType<typeof readPrepared>>; raw: string; done: () => void }> {
+export async function buildBench(req: { item: string; call: BridgeCall; /** Built here, to stay; left out, in a folder of its own, thrown away by done(). */ dir?: string; log?: (line: string) => void }): Promise<{ project: ProjectFolders; mesh: string; prepared: NonNullable<ReturnType<typeof readPrepared>>; raw: string; done: () => void }> {
   const itemName = path.basename(req.item).replace(/\.prop\.asset$/, "");
   const raw = path.join(req.item, "source", "raw", itemName);
   const prepared = readPrepared(raw);
   if (!prepared) throw new Error(`${itemName} has no model yet: make one first.`);
   // A folder per use, so two at once (a pass and a hand choice) don't meet.
-  fs.mkdirSync(path.join(dataDir(), "bench"), { recursive: true });
-  const dir = fs.mkdtempSync(path.join(dataDir(), "bench", "b-"));
+  fs.mkdirSync(req.dir ?? path.join(dataDir(), "bench"), { recursive: true });
+  const dir = req.dir ?? fs.mkdtempSync(path.join(dataDir(), "bench", "b-"));
   const project = foldersAt(dir);
   const done = () => {
     try {

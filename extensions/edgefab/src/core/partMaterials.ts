@@ -25,6 +25,7 @@ import { crop, decode, encodePng, resize, type Pixels } from "./pixels";
 import { quiet } from "./quiet";
 import { ensureLibrary } from "./vehicle";
 import { itemOf, partOf } from "./weather";
+import { putEdited } from "./editedFiles";
 import { benchNormal, buildMatch } from "./matchBuild";
 
 export class PartMaterialError extends Error {}
@@ -113,6 +114,26 @@ export interface MatchChoice {
   difference?: number;
 }
 
+/** One layer of an edited material: its number in the setup, its surface and color as they show. */
+export interface EditedLayer extends ComposeSurface {
+  layer: number;
+  hex?: string;
+  /** Its share of the part, 0 to 1. */
+  share?: number;
+}
+
+/**
+ * A material edited layer by layer in EDGEmat (GM7), from any of the others but a game .mi. Kept as its files
+ * (editedFiles.ts), since no choices build it again; `layers` says what shows, the largest first.
+ */
+export interface EditedChoice {
+  kind: "edited";
+  title: string;
+  layers: EditedLayer[];
+  /** Its folder under edited_materials. */
+  files: string;
+}
+
 /** EDGEmat's coverage words, from most to least. */
 export const CoverageWords = ["all", "most", "half", "patches", "light wear", "scratches", "specks"] as const;
 
@@ -134,7 +155,7 @@ export const WearPatterns: { name: string; plain: string }[] = [
   { name: "dots_01", plain: "dots" },
 ];
 
-export type PartChoice = (SurfaceChoice | GameMiChoice | ComposeChoice | MatchChoice) & {
+export type PartChoice = (SurfaceChoice | GameMiChoice | ComposeChoice | MatchChoice | EditedChoice) & {
   /** When, and who chose: "You", or an assistant's name. */
   set: string;
   by: string;
@@ -204,15 +225,16 @@ export function renamePartMaterials(raw: string, renamed: (s: string) => string)
 }
 
 /** A choice in plain words: "polished steel, dark grey". */
-export function plainChoice(c: PartChoice | SurfaceChoice | GameMiChoice | ComposeChoice | MatchChoice): string {
+export function plainChoice(c: PartChoice | SurfaceChoice | GameMiChoice | ComposeChoice | MatchChoice | EditedChoice): string {
   if (c.kind === "game") return `${c.title} (a game material)`;
   const one = (s: ComposeSurface) => [s.title, s.colorTitle ?? s.color].filter(Boolean).join(", ");
-  if (c.kind === "match") {
+  if (c.kind === "match" || c.kind === "edited") {
     // The two largest say what it is; the rest are counted.
-    const rest = c.regions.length - 2;
+    const of: ComposeSurface[] = c.kind === "match" ? c.regions : c.layers;
+    const rest = of.length - 2;
     // The surface's name without its file's numbers: "enameled", not "enameled hq 01 30".
     const plain = (s: ComposeSurface) => one({ ...s, title: s.title.replace(/\s+(hq|\d{2,})\b/gi, "") || s.title });
-    return `${c.regions.slice(0, 2).map(plain).join(" with ")}${rest > 0 ? ` and ${rest} more` : ""} (matched)`;
+    return `${of.slice(0, 2).map(plain).join(" with ")}${rest > 0 ? ` and ${rest} more` : ""} (${c.kind === "match" ? "matched" : "edited"})`;
   }
   const pattern = (m?: string) => (m ? `, ${WearPatterns.find((p) => p.name === m)?.plain ?? m.replace(/_/g, " ")}` : "");
   if (c.kind === "compose") return `${one(c.base)}, with ${c.layers.map((l) => `${one(l)} (${l.coverage}${pattern(l.microblend)})`).join(" and ")}`;
@@ -474,7 +496,7 @@ export async function applyPartMaterials(req: {
   const bridge = bridgeOver(req.call);
   let lib: Library | undefined;
   let libError: string | undefined;
-  if (todo.some(([, c]) => c.kind !== "game")) {
+  if (todo.some(([, c]) => c.kind !== "game" && c.kind !== "edited")) {
     const got = await ensureLibrary(bridge, log);
     lib = got.lib;
     libError = got.error;
@@ -499,6 +521,9 @@ export async function applyPartMaterials(req: {
         if (!lib) throw new Error(`EDGEmat's library of the game's surfaces couldn't be read (${libError ?? "not built"})`);
         const normal = req.normals?.[material] ?? (await benchNormal({ raw: req.raw, archive: req.archive, mesh: req.mesh, material, bridge }));
         r = await buildMatch({ raw: req.raw, archive: req.archive, mesh: req.mesh, material, bridge, lib, choice: c, normal });
+      } else if (c.kind === "edited") {
+        const normal = async () => req.normals?.[material] ?? (await benchNormal({ raw: req.raw, archive: req.archive, mesh: req.mesh, material, bridge }));
+        r = await putEdited({ raw: req.raw, archive: req.archive, mesh: req.mesh, material, bridge, choice: c, normal });
       } else {
         r = await useGameMaterial(bridge, req.archive, req.mesh, material, c.mi, { force: c.force });
       }
@@ -626,7 +651,7 @@ export async function wornMaterials(raw: string): Promise<Record<string, Rendere
   return out;
 }
 
-const lockedWords = (part: string) => `${part} is locked, so its material stays as it is. Unlock it to change it.`;
+export const lockedWords = (part: string) => `${part} is locked, so its material stays as it is. Unlock it to change it.`;
 
 /** Locks a part, so nothing changes what it wears, or unlocks it. */
 export function lockPart(item: string, part: string, locked: boolean): { part: string; material: string } {

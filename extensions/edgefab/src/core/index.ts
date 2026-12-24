@@ -38,6 +38,10 @@ export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, sea
 export { compileFilter } from "./treeFilter";
 export { canUndoMatch, matchMaterials, undoMatch, whyKept, LitShare, PictureVariation, type MatchPassRequest, type MatchPassResult, type MatchRow, type MatchState } from "./matchMaterials";
 export { canMatch, kindsFor, NeedsMatch } from "./matchBuild";
+export {
+  editDirOf, editingDir, editMeshFile, editPartLayers, editSetupFile, openedPartEdit, openPartEdit, readPartEdit, takePartEdit,
+  type LayerNow, type PartEdit, type TakenEdit,
+} from "./editPart";
 export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
 export {
   choosePartMaterial, describeParts, drawModel, isLocked, keepOwnPicture, lockPart, wornMaterials, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,

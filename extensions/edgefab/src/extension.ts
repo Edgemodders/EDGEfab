@@ -31,6 +31,7 @@ import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks
 import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
 import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
+import { PartEdits, tidyEditing } from "./partEdits";
 import { liveApi, LiveButtons, LivePass, replaceAllButton, restingSection, type LiveEvent, type PropState, type Told } from "./matchLive";
 
 declare const __VERSION__: string;
@@ -1397,6 +1398,7 @@ async function onLiveButton(e: LiveEvent): Promise<void> {
     return refreshLive(prop, false);
   }
   if ((e.button === LiveButtons.lock.id || e.button === LiveButtons.unlock.id) && part) return setPartLock(prop, view, part, e.button === LiveButtons.lock.id);
+  if (e.button === LiveButtons.edit.id && part) return editDeskPart(prop, part);
   if (e.button === LiveButtons.undo.id) return undoDeskMatch(prop, view);
   if (e.button === LiveButtons.box.id) return void (await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry: prop }));
   if (e.button === LiveButtons.own.id && part) {
@@ -1406,6 +1408,50 @@ async function onLiveButton(e: LiveEvent): Promise<void> {
     view.refresh();
     await refreshLive(prop);
   }
+}
+
+/** Edit: a part's game material in EDGEmat's setup editor, beside the prop's 3D view (GM7, partEdits.ts). */
+let partEdits: PartEdits | undefined;
+async function editDeskPart(entry: DeskEntry, part: string): Promise<void> {
+  if (!hasEdgemat()) {
+    const pick = await vscode.window.showInformationMessage("EDGEfab: a part's material is edited in EDGEmat, which isn't installed.", "Find EDGEmat");
+    if (pick) void vscode.commands.executeCommand("workbench.extensions.search", EdgematId);
+    return;
+  }
+  if (matching.has(entry.folder)) return void vscode.window.showInformationMessage(`EDGEfab: ${entry.title}'s materials are being matched. Edit one once that is done.`);
+  try {
+    if (liveApi(redcode()) && entry.prepared?.view) await openIn3D(entry.prepared.view);
+    await partEdits!.open(entry.folder, part);
+  } catch (e) {
+    log(`Edit ${part}: ${message(e)}`);
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+/** Says so when a part's material is open in EDGEmat, which saves into the prop's folder. */
+function partEditOpen(entry: DeskEntry, then: string): boolean {
+  const parts = partEdits?.openParts(entry.folder) ?? [];
+  if (parts.length) void vscode.window.showWarningMessage(`EDGEfab: ${entry.title}'s ${parts.join(", ")} ${parts.length === 1 ? "is" : "are"} open in EDGEmat. Close ${parts.length === 1 ? "that tab" : "those tabs"} first, then ${then}.`);
+  return parts.length > 0;
+}
+const samePath = (a: string, b: string) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+function startPartEdits(view: DeskView): PartEdits {
+  const entryAt = (item: string) => listDesk().find((e) => samePath(e.folder, item));
+  tidyEditing((dir) => vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.input instanceof vscode.TabInputCustom && t.input.uri.scheme === "file" && isInside(t.input.uri.fsPath, dir))));
+  return (partEdits = new PartEdits({
+    edgemat: async () => vscode.extensions.getExtension(EdgematId)?.activate(),
+    live: () => liveApi(redcode()),
+    viewOf: (item) => entryAt(item)?.prepared?.view,
+    withBridge: (title, quiet, run) => withBridge(title, run, undefined, quiet),
+    busy: (item) => [...matching.keys()].some((f) => samePath(f, item)),
+    release: async (item) => void (await releaseFolder(path.join(item, "source", "raw", path.basename(item, ".prop.asset"), "game_materials"))),
+    changed: async (item, taken) => {
+      const entry = entryAt(item);
+      if (taken) toldOf(entry?.folder ?? item).delete(taken.material);
+      view.refresh();
+      if (entry) await refreshLive(entry);
+    },
+    log,
+  }));
 }
 
 /** Undo Match Materials: each part as it was before the last pass, and the view drawn again. */
@@ -1912,11 +1958,11 @@ async function redcodeBridge(): Promise<unknown> {
 
 /** Runs `run` with REDbridge's call function and a progress line: REDcode's REDbridge when REDcode has one, else one of our own for this run. */
 /** `cancel`: the notification has a Cancel, which aborts it. A step may say how much further it is, in percent. */
-async function withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string, increment?: number) => void) => Promise<T>, cancel?: AbortController): Promise<T> {
+async function withBridge<T>(title: string, run: (call: BridgeCall, step: (m: string, increment?: number) => void) => Promise<T>, cancel?: AbortController, quiet = false): Promise<T> {
   const shared = await redcodeBridge();
   let own: Awaited<ReturnType<typeof startBridge>> | undefined;
   try {
-    return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: !!cancel }, async (progress, token) => {
+    return await vscode.window.withProgress({ location: quiet ? vscode.ProgressLocation.Window : vscode.ProgressLocation.Notification, title, cancellable: !!cancel }, async (progress, token) => {
       if (cancel) token.onCancellationRequested(() => cancel.abort());
       const step = (m: string, increment?: number) => {
         log(m);
@@ -2537,6 +2583,11 @@ export function activate(context: vscode.ExtensionContext): void {
         if (entry?.prepared && part) await setPartLock(entry, view, part, lock);
       }),
     ),
+    vscode.commands.registerCommand("edgefab.editPart", async (item: unknown) => {
+      const entry = entryOf(item), part = partRowOf(item);
+      if (entry?.prepared && part) await editDeskPart(entry, part);
+    }),
+    startPartEdits(view),
     vscode.commands.registerCommand("edgefab.undoMatch", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.prepared) await undoDeskMatch(entry, view);
@@ -2666,6 +2717,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showWarningMessage(`EDGEfab: ${entry.title} is open in Blender, which saves into its folder. Close Blender (or stop watching it, on the status bar) first, then rename it.`);
         return;
       }
+      if (partEditOpen(entry, "rename it")) return;
       const title = (await vscode.window.showInputBox({
         title: `EDGEfab: rename ${entry.title}`,
         prompt: "Its name on the Desk. Its files take it too, lowercase with no spaces; in a project, after Add to Project again.",
@@ -2702,6 +2754,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showWarningMessage(`EDGEfab: ${entry.title} is open in Blender. Close Blender (or stop watching it, on the status bar) first, then delete it.`);
         return;
       }
+      if (partEditOpen(entry, "delete it")) return;
       const go = await vscode.window.showWarningMessage(`Delete ${entry.title}?`, { modal: true, detail: `Its folder goes, with the model and its textures: ${entry.folder}` }, "Delete");
       if (go !== "Delete") return;
       await releaseFolder(entry.folder);

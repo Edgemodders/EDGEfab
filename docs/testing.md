@@ -22,7 +22,8 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [A model split into parts keeps them](#a-model-split-into-parts-keeps-them) | Automated; REDbridge for step 2; step 3 in the game | F1 | 2026-12-23 | Steps 1 and 2 **pass**; step 3 (the game) not run |
 | [Search and Filter in the side bar views](#search-and-filter-in-the-side-bar-views) | Offline by Claude (an adversarial review in five rounds; `scripts/viewquery-check.mjs`); on screen by EDGEweb's script | The EDGE tools' convention | 2026-12-21 | Part A **pass**: the review's 17 findings over five rounds all fixed (the fifth found nothing against the rule), the helper's check 22 of 22. Part B **pass** (EDGEweb, on screen): run 1 found 5, fixed the same night; run 2 on `ffbeca0` all 18 as expected. The Pictures tab's History card is a Look for the owner. Since then: rows keep their open state across a filter (helper's check 27 of 27), and one Clear button (2026-12-23, seen on the Desk by Claude, run 3), both for EDGEweb's next run to see |
 | [MOa: Simple motion](#moa-simple-motion) | Offline by Claude (REDbridge, shapes made here); in the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_Motion` | MO | 2026-12-23 | Offline **pass** (9 checks). In the game **not run** (7 steps) |
-| [GM6: Match Materials](#gm6-match-materials) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core from its checkout); VS Code steps by the owner or by script | FM (game materials) | 2026-12-23 | Part A **pass** (26 checks, and a copy of the owner's vending machine: the first part at 21 s, done in 37). GM6b in REDcode's 3D view (REDcode main `1a7af75`): offline **pass** (13 checks), and driven by Claude in a test window, as expected, Replace All and Lock too. Part B **not run** by the owner (10 steps) |
+| [GM6: Match Materials](#gm6-match-materials) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core from its checkout); VS Code steps by the owner or by script | FM (game materials) | 2026-12-23 | Part A **pass** (26 checks, and a copy of the owner's vending machine: the first part at 21 s, done in 37). GM6b in REDcode's 3D view (REDcode main `1a7af75`): offline **pass** (13 checks), and driven by Claude in a test window, as expected, Replace All and Lock too. Part B **not run** by the owner (13 steps: 11 to 13 are GM7's) |
+| [GM7: Edit a part's material](#gm7-edit-a-parts-material) | Offline by Claude (REDbridge, a scratch Desk); VS Code by Claude, then the owner | FM (game materials) | 2026-12-24 | Part A **pass** (28 checks), and driven by Claude in a test window, as expected. Part B **not run** by the owner (GM6's steps 11 to 13) |
 | [GM1 and GM4: Game materials on a Desk prop](#gm1-and-gm4-game-materials-on-a-desk-prop) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core 0.4.0 from npm, the MCP server); VS Code steps by script or the owner; the game by the owner | FM (game materials) | 2026-12-18 | Part A **pass** (46 checks, with GM2's side by side and GM3's part rows since run 2, exact colors and worn materials since run 3), and an assistant's pass on a copy of the owner's vending machine. Part B **partly run** (EDGEweb by script, 2026-12-19: steps 1 to 5 and 7 as expected; step 6 failed with its 3D tab open, fixed; step 8 to the warning; step 3's Look the owner's; steps 9 and 10, exact colors and worn materials, added 2026-12-20; run 2 on 2026-12-21 as expected; step 11, a right-click on a part in 3D with REDcode #57, added 2026-12-21, not run). Part C (the game, 4 steps) not run |
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | Part A passes; part B passed on `689132d`, **to run again** since the books open in the integrated browser (2026-12-22) |
 | [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | 2026-12-15 | **Pass** (the owner, 2026-12-15, 3 runs: the patches, the look, the record, driving, the decal on its door and the call from the phone; blurry rust, white dust and the roof flag found, fixed and seen right in the first sitting, swapped in live) |
@@ -223,6 +224,34 @@ The owner's demo (2026-12-22; docs/plan.md, "GM6 Match Materials, the demo"), it
 | 8 | Tick **Replace All**, then **Match Materials** | Every part with a game material is matched again except the locked one |
 | 9 | **Match Materials** again, then **Stop** | "Stopping once ... is done", then "Stopped", that part kept |
 | 10 | With the game running, **Compare in Shadow Box**, **With and without its game materials** | **Look:** the matched one beside the original: which looks better in the game? |
+| 11 | **Edit** on a matched row | Within about 20 seconds that part's material opens in EDGEmat, beside the 3D view |
+| 12 | In EDGEmat, click the first layer and pick another color; look at the model; then **Ctrl+S** | The part on the model takes the color within a few seconds, before the save. After the save (up to half a minute) its row says "(edited)" |
+| 13 | Pick a third color, then close EDGEmat's tab and choose **Don't Save** | The part goes back to the color you saved |
+
+## GM7: Edit a part's material
+
+The owner, 2026-12-24: "We need a way to open the matched material shown in "Match Materials" tab in EDGEmat for further editing." **Edit** on a matched part's row in the 3D view (and the pencil on the part's Desk row, **Edit in EDGEmat**) opens the part's material in EDGEmat's setup editor. Core `editPart.ts` and `editedFiles.ts`, `src/partEdits.ts`, MCP `fab_material` `layers` and `edit`. It works with EDGEmat as it is.
+
+| What | How it is |
+|---|---|
+| Where it is edited | A small project of the part's own in EDGEfab's data folder (`editing\`), gone when the tab closes |
+| Before a save | The model shows the edits as they are made |
+| A save (Ctrl+S) | Taken back to the Desk: the part's files are kept in `source\raw\<name>\edited_materials\`, since no choices build an edited material again. Add to Project, Add to Library, the Shadow Box and Rename carry it |
+| Closing without a save | The model goes back to what was saved |
+| No Edit | A part on its own picture (match it first), and one of the game's materials used as it is |
+| Refused | A locked part; Rename and Delete while a part is open in EDGEmat |
+| Match Materials after | An edited part is kept, as any with a game material. Replace All matches it again; Undo Match Materials brings the edits back |
+
+The rest of the owner's ask (one selection shared by Match Materials, Submeshes and the model, the checkbox that reacts only to itself, Select All and De-select All) is REDcode's 3D view: [REDcode #64](https://github.com/Edgemodders/REDcode/issues/64).
+
+**Part A, offline (Claude):** `npm run build:edgemat` then `node scripts/partedit-check.mjs` in `extensions/edgefab` (28 checks, about a minute; needs REDbridge and the game's files, not the game running).
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-24 | main with GM7, EDGEmat's core from its checkout | **Pass, 28 of 28.** The earlier checks on the same build: `partmaterials-check.mjs`, `match-check.mjs`, `matchlive-check.mjs`, `annotations-check.mjs`, `rename-check.mjs` and the smoke test all passed; `keep-check.mjs` too on a copy with no game materials (it expects every part on its own texture: with three parts matched, its three checks of that say so). `fab_material` `layers` and `edit` through the MCP server on a copy of the vending machine: the base read, made dark blue and rougher, and refused on a part with its own picture |
+| In VS Code, by Claude | 2026-12-24 | the same, REDcode's checkout with #63, a copy of the owner's vending machine | **As expected:** Edit opened body beside the 3D view in 12 to 18 s; a red picked there showed on the model unsaved; Ctrl+S taken after about 25 s, the row "enameled, red (edited)"; a tab restored by a window reload still saved back; closed without saving, the model went back to the saved green and the editing folder went; the Desk row's pencil; Rename refused with the part named. Found by it and fixed: a one-layer material opened without its map, since its mask is a game file. Noticed: a prop's 3D view isn't reopened by a window reload |
+
+**Part B, in VS Code (the owner):** steps 11 to 13 of [GM6](#gm6-match-materials).
 
 ## GM1 and GM4: Game materials on a Desk prop
 

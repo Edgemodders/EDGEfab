@@ -314,6 +314,12 @@
         "icon": "$(wand)"
       },
       {
+        "command": "edgefab.editPart",
+        "title": "Edit in EDGEmat",
+        "category": "EDGEfab",
+        "icon": "$(edit)"
+      },
+      {
         "command": "edgefab.lockPart",
         "title": "Lock",
         "category": "EDGEfab",
@@ -993,7 +999,7 @@
         },
         {
           "command": "edgefab.matchMaterials",
-          "when": "view == edgefab.desk && viewItem == propPart",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
           "group": "1@2"
         },
         {
@@ -1003,12 +1009,22 @@
         },
         {
           "command": "edgefab.gameMaterial",
-          "when": "view == edgefab.desk && viewItem == propPart",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
           "group": "inline"
         },
         {
+          "command": "edgefab.editPart",
+          "when": "view == edgefab.desk && viewItem == propPart.edit",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.editPart",
+          "when": "view == edgefab.desk && viewItem == propPart.edit",
+          "group": "1@2"
+        },
+        {
           "command": "edgefab.lockPart",
-          "when": "view == edgefab.desk && viewItem == propPart",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
           "group": "1@3"
         },
         {
@@ -1023,7 +1039,7 @@
         },
         {
           "command": "edgefab.gameMaterial",
-          "when": "view == edgefab.desk && viewItem == propPart",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
           "group": "1@1"
         },
         {
@@ -1180,6 +1196,10 @@
         },
         {
           "command": "edgefab.undoMatch",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.editPart",
           "when": "false"
         },
         {
