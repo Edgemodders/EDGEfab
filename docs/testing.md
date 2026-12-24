@@ -196,7 +196,7 @@ The owner's demo (2026-12-22; docs/plan.md, "GM6 Match Materials, the demo"), it
 |---|---|---|---|
 | 1 | 2026-12-22 | main with GM6a, EDGEmat's core from `88af532` | **Pass, 17 of 17.** On a copy of the owner's vending machine: body in enameled metal, back and base in tech plastic, all dark grey; front, middle and details kept (glow, glow, a picture). First part at 21 s, all at 37 s. Drawn in Blender beside the original: the vents, bolts, handle and seams there, the grey a little warmer. `partmaterials-check.mjs` passed again (46) |
 
-**GM6b, watched in REDcode's 3D view** (REDcode #62, its main `1a7af75`, not released; `src/matchLive.ts`): a **Match Materials** section beside a made prop, a row per part with what it wears and why, its colors, **Own Picture** or **Match**, and **Lock**; a bar, the part worked on outlined, each material put on in place (the camera stays), Before and After. The view shows the prop's own model with its game materials put on it (`wornMaterials`), so a pass writes over nothing it shows. With a REDcode without the calls, all works as in GM6a. A part drawn before is not drawn again at the end of a pass or on Undo.
+**GM6b, watched in REDcode's 3D view** (REDcode #62, its main `1a7af75`, not released; `src/matchLive.ts`): a **Match Materials** section beside a made prop, a row per part with what it wears and why, its colors, **Own Picture** or **Match**, and **Lock**; a bar, the part worked on outlined, each material put on in place (the camera stays), Before and After. The view shows the prop's own model with its game materials put on it (`wornMaterials`), so a pass writes over nothing it shows. With a REDcode without the calls, all works as in GM6a. A part drawn before is not drawn again at the end of a pass or on Undo. **Since 2026-12-24 the section and Submeshes are tabs** (REDcode #63, its main `86a4828`, asked by the owner; no change here): the section's tab shows first, then only the modder switches. Seen by REDcode's session in Chrome with a stand-in, not yet in VS Code (its RC53).
 
 **Its offline check (Claude):** `node scripts/matchlive-check.mjs` (13 checks: every call through REDcode's own validation, read from its checkout).
 
@@ -213,8 +213,8 @@ The owner's demo (2026-12-22; docs/plan.md, "GM6 Match Materials, the demo"), it
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | Click a prop made in parts on the Desk | Its 3D view, with a **Match Materials** section at the right: a row per part |
-| 2 | Turn the model as you like, then press **Match Materials** there | A bar; the part being worked on outlined; within about a minute the first part changes on the model, and the view stays where you turned it |
+| 1 | Click a prop made in parts on the Desk | Its 3D view, with a **Match Materials** tab at the right, beside **Submeshes**, already showing: a row per part |
+| 2 | Turn the model as you like, then press the **Match Materials** button in that tab | A bar; the part being worked on outlined; within about a minute the first part changes on the model, and the view stays where you turned it |
 | 3 | Wait for the end, then press **Before** and **After** | Each matched row names its game surfaces and colors, each kept one says why. **Look:** do the matched parts look right, with their seams and bolts? |
 | 4 | **Own Picture** on a matched row | That part alone goes back to its painted picture |
 | 5 | **Match** on a kept row (a screen or lights) | That part is matched all the same |
