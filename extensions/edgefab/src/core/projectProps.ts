@@ -82,8 +82,10 @@ const onDisk = (root: string, gamePath: string) => path.join(root, ...gamePath.s
  * The project's other meshes: every .mesh under source\archive but the ones EDGEfab wrote (a prop's own, a car look's
  * patches and decals), by file name. A folder of thousands stops at MaxRecords.
  */
-export function projectMeshes(project: { dir: string; name: string; raw: string; archive: string }, props: ProjectProp[]): ProjectMesh[] {
+export function projectMeshes(project: { dir: string; name: string; raw: string; archive: string }, props: ProjectProp[], ownFolders: string[] = []): ProjectMesh[] {
   const own = new Set(props.map((p) => p.mesh.toLowerCase()));
+  // Folders all EDGEfab's (a character's: its baked face's meshes), as game paths.
+  const folders = ownFolders.map((f) => `${f.toLowerCase().replace(/[\\/]+$/, "")}\\`);
   for (const look of carLooksInProject(project)) for (const f of [...look.patches.map((p) => p.patch), ...look.decals]) own.add(f.toLowerCase());
   const out: ProjectMesh[] = [];
   const walk = (dir: string, depth: number) => {
@@ -99,7 +101,8 @@ export function projectMeshes(project: { dir: string; name: string; raw: string;
       if (e.isDirectory()) walk(file, depth + 1);
       else if (/\.mesh$/i.test(e.name)) {
         const mesh = path.relative(project.archive, file).split(path.sep).join("\\");
-        if (!own.has(mesh.toLowerCase())) out.push({ mesh, file });
+        const low = mesh.toLowerCase();
+        if (!own.has(low) && !folders.some((f) => low.startsWith(f))) out.push({ mesh, file });
       }
     }
   };

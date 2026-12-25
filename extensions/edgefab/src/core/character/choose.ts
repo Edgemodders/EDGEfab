@@ -14,6 +14,11 @@ export interface DesignResult {
   said: string;
 }
 
+/** How many controls are off the game's default: the Character tab's dots. A preset also keeps options no control shows; those don't count. */
+export function changedControls(creator: Creator, choices: Record<string, number>): number {
+  return controlStates(creator, choices).filter((s) => !!s.option && s.option in choices && choices[s.option] !== creator.options[s.option]?.defaultIndex).length;
+}
+
 const result = (item: CharacterItem, creator: Creator, said: string): DesignResult => ({ item, creator, controls: controlStates(creator, choicesOf(item)), said });
 
 /** The character's controls as they stand, read with the creator of its gender. */

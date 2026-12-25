@@ -40,10 +40,14 @@ export function addCharacterToLibrary(req: { folder: string; root: string; rel?:
   const version = (known?.version ?? 0) + 1;
   fs.mkdirSync(dest, { recursive: true });
   const date = new Date().toISOString();
-  writeJson(path.join(dest, "asset.json"), { ...item.asset, version, history: [...item.asset.history, { tool: req.tool, did: known ? `Updated in the Library, version ${version}` : "Added to the Library", date }] });
+  // The Library's line goes in the Desk item's history too, so the next version keeps every earlier one; the Desk's
+  // note of where it went (`library`) stays out of the Library's copy.
+  const history = [...item.asset.history, { tool: req.tool, did: known ? `Updated in the Library, version ${version}` : "Added to the Library", date }];
+  const { library: _deskNote, ...asset } = item.asset as typeof item.asset & { library?: unknown };
+  writeJson(path.join(dest, "asset.json"), { ...asset, version, history });
   writeJson(path.join(dest, "character.json"), item.record);
   const rel = path.relative(req.root, dest).split(path.sep).join("/");
   // The Desk item knows where it went, so Add to Library again updates that one.
-  writeJson(path.join(req.folder, "asset.json"), { ...item.asset, library: { path: rel, version } });
+  writeJson(path.join(req.folder, "asset.json"), { ...asset, history, library: { path: rel, version } });
   return { folder: dest, rel, version, updated: !!known };
 }

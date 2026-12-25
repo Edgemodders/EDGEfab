@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
-  partMaterialsView, plainChoice, readPartMaterials, canUndoMatch, describeCharacter, isCharacterFolder, readCharacter, choicesOf, clothesOf, findItem, keptWardrobe, BaseSlots,
+  partMaterialsView, plainChoice, readPartMaterials, canUndoMatch, describeCharacter, isCharacterFolder, readCharacter, choicesOf, changedControls, keptCreator, clothesOf, findItem, keptWardrobe, BaseSlots,
   type CharacterItem, type EditRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 
@@ -276,12 +276,14 @@ Add to Library again updates it there, one version up.` });
 
   /** A character's Body and Face choices and clothes (CDb, CDc), named from the game's wardrobe as last read. */
   private characterLines(c: CharacterItem): Item[] {
-    const choices = Object.keys(choicesOf(c)).length;
+    const kept = choicesOf(c);
+    const creator = keptCreator(c.record.gender);
+    const choices = creator ? changedControls(creator, kept) : Object.keys(kept).length;
     const clothes = Object.entries(clothesOf(c));
     const w = keptWardrobe();
     const names = clothes.map(([slot, id]) => `${BaseSlots.find((s) => s.id === slot)?.label ?? slot}: ${(w && findItem(w, id)?.name) ?? id}`);
     return [
-      { kind: "line", label: choices ? `Body and Face: ${choices} choices` : "Body and Face: the game's defaults", icon: "smiley", tooltip: "Changed from the game's defaults, in the Character tab's Body and Face." },
+      { kind: "line", label: choices ? `Body and Face: ${choices} changed` : "Body and Face: the game's defaults", icon: "smiley", tooltip: "Changed from the game's defaults, in the Character tab's Body and Face." },
       { kind: "line", label: clothes.length ? `Wears ${clothes.length} item${clothes.length === 1 ? "" : "s"}` : "No clothes yet", detail: names.join("; "), icon: "tag", tooltip: names.join("\n") || "The Character tab's Wardrobe dresses it." },
     ];
   }

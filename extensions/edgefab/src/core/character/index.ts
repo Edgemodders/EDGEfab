@@ -10,13 +10,14 @@ export {
   CreatorError, CreatorFiles, CreatorGroups,
   type ControlState, type Creator, type CreatorChoice, type CreatorControl, type CreatorGroup, type CreatorKind, type CreatorOption, type CreatorPart,
 } from "./creator";
-export { characterControls, chooseControls, randomize, startOver, usePreset, type DesignResult } from "./choose";
+export { changedControls, characterControls, chooseControls, randomize, startOver, usePreset, type DesignResult } from "./choose";
 export { clothesOf, setClothes } from "./character";
 export {
   findItem, findSlot, iconFile, itemIcon, itemMeshes, keptWardrobe, readWardrobe, slotItems, BaseSlots, WardrobeError,
   type IconRef, type Wardrobe, type WardrobeItem, type WardrobeSlot,
 } from "./wardrobe";
-export { characterWardrobe, dress, dressIn, wornOf, type DressPick, type DressResult, type Worn } from "./dress";
+export { characterWardrobe, dress, dressIn, dressedWords, wornOf, type DressPick, type DressResult, type Worn } from "./dress";
 export { addCharacterToProject, npcNames, npcParts, NpcBase, NpcError, type NpcAddRequest, type NpcAddResult, type NpcNames, type NpcPart } from "./npc";
 export { addCharacterToLibrary, type CharacterLibraryResult } from "./characterLibrary";
+export { projectCharacters, type ProjectCharacter } from "./projectCharacters";
 export { bakeGlb, composeFaceRig, facePicks, faceRigs, rigModelSpace, FaceFeatures, type BakeResult, type FaceFeature, type FacePicks } from "./faceBake";

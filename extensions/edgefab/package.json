@@ -923,12 +923,12 @@
         },
         {
           "command": "edgefab.revealInRedcode",
-          "when": "view == edgefab.project && viewItem =~ /^proj(mesh|car)$/",
+          "when": "view == edgefab.project && viewItem =~ /^proj(mesh|car|char)$/",
           "group": "0@3"
         },
         {
           "command": "edgefab.reveal",
-          "when": "view == edgefab.project && viewItem =~ /^proj(mesh|car)$/",
+          "when": "view == edgefab.project && viewItem =~ /^proj(mesh|car|char)$/",
           "group": "1@0"
         },
         {

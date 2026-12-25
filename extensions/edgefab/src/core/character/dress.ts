@@ -52,6 +52,13 @@ export function dressIn(w: Wardrobe, clothes: Record<string, string>, picks: Dre
   return { clothes: next, said };
 }
 
+/** The history line for what dressIn said: "Wears Boots in Feet; took Legs off", never "Wears Legs off". */
+export function dressedWords(said: string[]): string {
+  const off = said.filter((s) => / off$/.test(s)).map((s) => s.replace(/ off$/, ""));
+  const on = said.filter((s) => !/ off$/.test(s));
+  return [on.length ? `Wears ${on.join(", ")}` : "", off.length ? `${on.length ? "took" : "Took"} ${off.join(", ")} off` : ""].filter(Boolean).join("; ");
+}
+
 export interface DressResult {
   item: CharacterItem;
   wardrobe: Wardrobe;
@@ -64,7 +71,7 @@ export async function dress(call: Call, folder: string, picks: DressPick[], vers
   const item = readCharacter(folder);
   const wardrobe = await readWardrobe(call);
   const { clothes, said } = dressIn(wardrobe, clothesOf(item), picks);
-  const now = said.length ? setClothes(folder, clothes, `Wears ${said.join(", ")}`, version) : item;
+  const now = said.length ? setClothes(folder, clothes, dressedWords(said), version) : item;
   return { item: now, wardrobe, worn: wornOf(wardrobe, clothesOf(now)), said: said.length ? `${now.title}: ${said.join(", ")}` : `${now.title}: nothing changed` };
 }
 

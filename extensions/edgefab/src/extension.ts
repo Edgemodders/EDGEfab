@@ -2769,7 +2769,7 @@ export function activate(context: vscode.ExtensionContext): void {
         return;
       }
       if (partEditOpen(entry, "delete it")) return;
-      const go = await vscode.window.showWarningMessage(`Delete ${entry.title}?`, { modal: true, detail: `Its folder goes, with the model and its textures: ${entry.folder}` }, "Delete");
+      const go = await vscode.window.showWarningMessage(`Delete ${entry.title}?`, { modal: true, detail: entry.character ? `Its folder goes, with its design and clothes: ${entry.folder}` : `Its folder goes, with the model and its textures: ${entry.folder}` }, "Delete");
       if (go !== "Delete") return;
       await releaseFolder(entry.folder);
       fs.rmSync(entry.folder, { recursive: true, force: true });

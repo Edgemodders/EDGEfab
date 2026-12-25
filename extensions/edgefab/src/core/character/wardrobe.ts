@@ -153,7 +153,8 @@ export const findSlot = (which: string): WardrobeSlot | undefined => {
 export function slotItems(w: Wardrobe, slot: string, query?: string): WardrobeItem[] {
   const s = findSlot(slot);
   if (!s) throw new WardrobeError(`No slot ${slot}. The slots: ${BaseSlots.map((x) => x.label).join(", ")}.`);
-  const mine = w.items.filter((i) => i.slot === s.id);
+  // The game's test records (TEST.ItemPass_LegArmor) aren't clothes to dress in.
+  const mine = w.items.filter((i) => i.slot === s.id && !/^test\./i.test(i.id));
   if (!query?.trim()) return [...mine].sort((a, b) => a.name.localeCompare(b.name));
   const byId = new Map(mine.map((i) => [i.id, i]));
   const asEntries: ItemEntry[] = mine.map((i) => ({ id: i.id, name: i.name, entityName: i.entity, appearanceName: i.appearance, slot: s.label }));

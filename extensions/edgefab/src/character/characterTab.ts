@@ -11,7 +11,7 @@ import * as path from "node:path";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import {
   chooseIn, choicesOf, controlStates, dollInBox, findControl, genderWord, keptCreator, randomChoices, readCharacter, readCreator, readPreset, setChoices, setGender, CreatorGroups, Doll,
-  clothesOf, dressIn, findItem, findSlot, iconFile, itemIcon, keptWardrobe, readWardrobe, setClothes, slotItems, wornOf,
+  clothesOf, dressIn, dressedWords, findItem, findSlot, iconFile, itemIcon, keptWardrobe, readWardrobe, setClothes, slotItems, wornOf,
   type CharacterGender, type CharacterItem, type Creator, type WardrobeItem,
 } from "../core";
 import { gameIsThere, NoGame, showInShadowBox } from "../../../../packages/shadow-box/client/shadowBox";
@@ -79,7 +79,7 @@ interface PageState {
   /** Whether the doll is open in REDcode's view beside. */
   shown: boolean;
   /** The game's creator for this gender, grouped; absent until it has been read on this PC. */
-  creator?: { groups: { name: string; controls: PageControl[] }[]; presets: string[]; changed: number };
+  creator?: { groups: { name: string; controls: PageControl[] }[]; presets: string[]; changed: number; kept: number };
   /** The base slots and what each wears; absent until the game's clothes have been read on this PC. */
   wardrobe?: { slots: { id: string; label: string; item?: PageItem; missing?: string }[] };
   busy?: string;
@@ -119,7 +119,10 @@ export function restoreCharacter(panel: vscode.WebviewPanel, saved: unknown, hoo
     panel.dispose();
     return;
   }
-  tabs.set(keyOf(folder), new CharacterTab(folder, hooks, panel));
+  const tab = new CharacterTab(folder, hooks, panel);
+  tabs.set(keyOf(folder), tab);
+  // REDcode's own tabs come back at the same time: give its view a moment to open before the idle is set on it.
+  setTimeout(() => void tab.adoptDoll().catch(() => undefined), 2000);
 }
 
 /** Closes the Character tabs of characters inside `folder` (or that folder itself), before it moves or goes. */
@@ -142,6 +145,23 @@ async function redcodeAnimations(): Promise<RedcodeAnimations | undefined> {
   if (!ext) return undefined;
   const api = ext.isActive ? ext.exports : await ext.activate().then((a) => a, () => undefined);
   return api?.apiVersion === 1 ? api : undefined;
+}
+
+/** A swatch's words that only respell the game's label ("Liliac" and "Lilac") aren't shown beside it. */
+function nearlySame(a: string, b: string): boolean {
+  const x = a.toLowerCase().replace(/[^a-z]/g, "");
+  const y = b.toLowerCase().replace(/[^a-z]/g, "");
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (Math.abs(x.length - y.length) > 2) return false;
+  // Edit distance, at most 2 counts as the same.
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= y.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[y.length] <= 2;
 }
 
 /** The tabs REDcode opened for one .anims (its editor names them by the file). */
@@ -241,10 +261,12 @@ class CharacterTab {
           option: s.option,
           value: s.value,
           changed: !!s.option && s.option in kept && kept[s.option] !== creator.options[s.option]?.defaultIndex,
-          choices: s.choices.map((c) => ({ index: c.index, label: c.label, ...(c.words ? { words: c.words } : {}) })),
+          choices: s.choices.map((c) => ({ index: c.index, label: c.label, ...(c.words && !nearlySame(c.words, c.label) ? { words: c.words } : {}) })),
         })),
     })).filter((g) => g.controls.length);
-    return { groups, presets: creator.presets.map((p) => p.name), changed: Object.keys(choicesOf(item)).length };
+    // The count is the dots: controls off the game's default. Choices of options no control shows (a preset sets them) only keep Start Over on.
+    const changed = groups.reduce((n, g) => n + g.controls.filter((c) => c.changed).length, 0);
+    return { groups, presets: creator.presets.map((p) => p.name), changed, kept: Object.keys(kept).length };
   }
 
   /** An item for the page: its icon's webview address when it has been cut (the rest come as icon messages). */
@@ -326,7 +348,7 @@ class CharacterTab {
     const picks = m.type === "wear" ? [{ item: m.item }] : [{ slot: m.slot, item: null }];
     const { clothes, said } = dressIn(w, clothesOf(item), picks);
     if (!said.length) return;
-    setClothes(this.folder, clothes, `Wears ${said.join(", ")}`, __VERSION__);
+    setClothes(this.folder, clothes, dressedWords(said), __VERSION__);
     this.hooks.log(`${item.title}: ${said.join(", ")}`);
     this.note = `${said.join(", ")}.`;
     this.hooks.changed();
@@ -437,14 +459,25 @@ class CharacterTab {
     this.hooks.log(`${now.title} is ${genderWord(gender).toLowerCase()} now`);
     this.hooks.changed();
     if (!keptCreator(gender)) await this.readCreator(now);
-    // The doll beside follows: the other body's tab goes, this one's opens in its place.
-    if (this.dollAnims) {
-      const old = animsTabs(this.dollAnims);
-      if (old.length) {
-        await vscode.window.tabGroups.close(old, true);
-        await this.showDoll();
-      } else this.dollAnims = undefined;
-    }
+    // The doll beside follows: the other body's tab goes, this one's opens in its place. Found by its file, so a doll
+    // opened before a window reload follows too.
+    const old = animsTabs(Doll[before.record.gender].anims);
+    if (old.length) await this.showDoll();
+    else this.dollAnims = undefined;
+  }
+
+  /** After a window reload: a doll tab REDcode brought back is this tab's again, playing the idle (REDcode reopens it on the file's first clip). */
+  async adoptDoll(): Promise<void> {
+    const item = this.item();
+    if (!item) return;
+    const doll = Doll[item.record.gender];
+    if (!animsTabs(doll.anims).length) return;
+    const api = await redcodeAnimations();
+    if (typeof api?.openAnimation !== "function") return;
+    this.dollAnims = doll.anims;
+    await api.openAnimation(doll.anims, doll.idle).catch(() => undefined);
+    this.panel.reveal(this.panel.viewColumn, true);
+    this.post();
   }
 
   /** The doll in REDcode's animation view, in the group beside this tab, playing the inventory's idle. */
@@ -461,6 +494,10 @@ class CharacterTab {
       return;
     }
     const doll = Doll[item.record.gender];
+    // One doll at a time: the other body's tab goes, whoever opened it.
+    const other = Doll[item.record.gender === "female" ? "male" : "female"].anims;
+    const stale = animsTabs(other);
+    if (stale.length) await vscode.window.tabGroups.close(stale, true);
     this.busy = "Opening the doll in REDcode's 3D view...";
     this.post();
     const here = this.panel.viewColumn ?? vscode.ViewColumn.One;
@@ -651,7 +688,7 @@ class CharacterTab {
     random.onclick = () => vscode.postMessage({ type: "random" });
     const reset = el("button", "secondary", "Start Over");
     reset.title = "Back to the game's defaults for this body.";
-    reset.disabled = busy || !c.changed;
+    reset.disabled = busy || !c.kept;
     reset.onclick = () => vscode.postMessage({ type: "startOver" });
     tools.append(preset, random, reset, el("span", "count", c.changed ? c.changed + " changed from the game's defaults" : "The game's defaults"));
     box.append(tools);

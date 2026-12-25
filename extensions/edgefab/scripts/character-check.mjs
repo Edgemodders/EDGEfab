@@ -131,6 +131,8 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   check("CDb: the hair color chosen goes on the option filling the slot", ch.hair_color1 === 3);
   ch = core.chooseIn(creator, ch, "cyberware", 1);
   const states = core.controlStates(creator, ch);
+  // The count is the dots: an option no control shows now (hair_color1 under cyberware's list) doesn't count (EDGEweb's run 1: 50 against 13).
+  check("CDb: the changed count is the controls off their default", core.changedControls(creator, {}) === 0 && core.changedControls(creator, ch) < Object.keys(ch).length, `${core.changedControls(creator, ch)} of ${Object.keys(ch).length}`);
   check("CDb: cyberware switches the hairstyle list, two levels down", states.find((s) => s.slot === "hairstyle").option === "hairstyle_cw" && states.find((s) => s.slot === "hair_color").option === "hair_color2");
   // Labels here are the slots' (readCreator gives the game's words): "Skin color".
   check("CDb: a color by its swatch's words", core.chooseIn(creator, {}, "skin color", "warm ivory").skin_color === 1);
@@ -169,6 +171,9 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   check("CDc: another item replaces what the slot wore", r.clothes.legs === "Items.Pants_B");
   r = core.dressIn(w, r.clothes, [{ slot: "Legs", item: null }]);
   check("CDc: a slot taken off", !("legs" in r.clothes) && r.said[0] === "Legs off");
+  check("CDc: the history says a slot was taken off in words (EDGEweb's run 1: 'Wears Legs off')", core.dressedWords(["Legs off"]) === "Took Legs off" && core.dressedWords(["Boots in Feet", "Legs off"]) === "Wears Boots in Feet; took Legs off");
+  const withTest = { ...w, items: [...w.items, item("TEST.ItemPass_LegArmor", "Test pants", "legs")] };
+  check("CDc: the game's test records aren't in a slot's items", !core.slotItems(withTest, "Legs").some((i) => i.id.startsWith("TEST.")) && !core.slotItems(withTest, "Legs", "pants").some((i) => i.id.startsWith("TEST.")));
   check("CDc: an item for another slot is refused in words", throwsLike(() => core.dressIn(w, {}, [{ slot: "Feet", item: "Items.Jacket_A" }]), /Leather jacket goes in Outer Torso, not Feet/));
   check("CDc: an item the game hasn't got is refused", throwsLike(() => core.dressIn(w, {}, [{ item: "Items.Nope" }]), /no clothing item Items.Nope/));
   check("CDc: a slot the game hasn't got is refused", throwsLike(() => core.dressIn(w, {}, [{ slot: "Wings", item: null }]), /No slot Wings/));
@@ -218,6 +223,8 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   const b = core.addCharacterToLibrary({ folder: who.folder, root, rel: "Elsewhere", tool: "check" });
   check("CDd: again, updated where it is, one version up", b.folder === a.folder && b.version === 2 && b.updated && JSON.parse(fs.readFileSync(path.join(b.folder, "character.json"), "utf8")).gender === "male");
   check("CDd: the Desk item knows where it went", JSON.parse(fs.readFileSync(path.join(who.folder, "asset.json"), "utf8")).library?.path === a.rel);
+  const v2 = JSON.parse(fs.readFileSync(path.join(b.folder, "asset.json"), "utf8"));
+  check("CDd: version 2 keeps version 1's line and has no Desk note of its own (EDGEweb's run 1)", v2.version === 2 && v2.library === undefined && v2.history.some((h) => h.did === "Added to the Library") && v2.history.some((h) => h.did === "Updated in the Library, version 2"), JSON.stringify(v2.library ?? v2.history.map((h) => h.did)));
   fs.rmSync(who.folder, { recursive: true });
 }
 
@@ -441,6 +448,9 @@ if (withBridge) {
     const again = await core.addCharacterToProject({ folder: fem.folder, project, call: bridge.call, version: "check" });
     const lookAgain = (await readBack(again.names.app)).appearances[0].Data;
     check("CDd: adding again writes the same files over", again.files.join("|") === npc.files.join("|") && lookAgain.components.length === comps.length);
+    const inProject = core.projectCharacters(project);
+    const others = core.projectMeshes(project, [], inProject.map((c) => c.folder));
+    check("CDd: the Project view names the character, and its face's meshes aren't other meshes (EDGEweb's run 1)", inProject.length === 1 && inProject[0].title === "Preset check" && inProject[0].record === npc.names.record && fs.existsSync(inProject[0].entFile) && !others.some((m) => m.mesh.toLowerCase().startsWith(inProject[0].folder.toLowerCase())), JSON.stringify({ chars: inProject.map((c) => c.folder), meshes: others.length }));
     const man = core.newCharacter({ name: "Night Owl", gender: "male", version: "check" });
     const he = await core.addCharacterToProject({ folder: man.folder, project, call: bridge.call, version: "check" });
     const hisLook = (await readBack(he.names.app)).appearances[0].Data;
