@@ -11,7 +11,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "smoke": "npm run smoke --workspace extensions/edgefab --",
     "edgefab:package": "node tools/package-extension.mjs",
-    "edgefab:package:plain": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && cd extensions/edgefab && vsce package --no-dependencies --out ../../dist/",
+    "edgefab:package:plain": "node -e \"require('fs').mkdirSync('dist/plain',{recursive:true})\" && cd extensions/edgefab && vsce package --no-dependencies --out ../../dist/plain/",
     "mcp:build": "npm run build --workspace packages/edgefab-mcp",
     "mcp:start": "node packages/edgefab-mcp/dist/server.cjs",
     "release:notes": "node tools/release/notes.mjs",

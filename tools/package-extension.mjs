@@ -4,7 +4,8 @@
 // error for it at every F5 and logs one for an installed copy, so the entry is not in package.json: it is written there
 // for the packaging alone, and the file is put back byte for byte. (Killed midway, package.json can stay changed.)
 // This is the copy for EDGEkit: its local builds (npm run edgefab:package) and Open VSX, where it gets its extensions.
-// The Marketplace, GitHub and Nexus get the plain copy, which vsce makes by itself (npm run edgefab:package:plain).
+// The Marketplace, GitHub and Nexus get the plain copy, which vsce makes by itself (npm run edgefab:package:plain,
+// into dist/plain/). EDGEkit takes the newest dist/edgefab-<version>.vsix, so only this copy may have that name there.
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";

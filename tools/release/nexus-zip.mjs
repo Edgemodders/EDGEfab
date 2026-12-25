@@ -11,12 +11,14 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const dist = path.join(root, "dist");
 const { version } = JSON.parse(fs.readFileSync(path.join(root, "extensions", "edgefab", "package.json"), "utf8"));
-const vsix = path.join(dist, `edgefab-${version}.vsix`);
+// The plain copy: the release workflow's VSIX, else npm run edgefab:package:plain's. dist/edgefab-<version>.vsix on a
+// dev PC is EDGEkit's copy, which its local builds take by that name.
+const vsix = process.env.VSIX ?? path.join(dist, "plain", `edgefab-${version}.vsix`);
 const mcp = [path.join(dist, `edgefab-mcp-${version}.cjs`), path.join(root, "packages", "edgefab-mcp", "dist", "server.cjs")].find((p) => fs.existsSync(p));
 const stage = path.join(dist, "nexus");
 const zip = path.join(dist, `EDGEfab-${version}-nexus.zip`);
 
-if (!fs.existsSync(vsix)) throw new Error(`${vsix} is missing: package the extension first (npm run edgefab:package:plain; the copy without :plain is EDGEkit's)`);
+if (!fs.existsSync(vsix)) throw new Error(`${vsix} is missing: package the extension first (npm run edgefab:package:plain)`);
 if (!mcp) throw new Error("The MCP server is missing: build it first (npm run mcp:build)");
 spawnSync(process.execPath, [path.join(root, "tools", "release", "notices.mjs")], { stdio: "inherit" });
 fs.rmSync(stage, { recursive: true, force: true });
