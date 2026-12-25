@@ -25,6 +25,8 @@ interface Candidate {
   newColor?: boolean;
   roughness?: { name: string };
   metal?: { name: string };
+  /** The bumps preset that keeps the part as flat or as bumpy as its own normal map (EDGEmat #31; left out by a core before it). */
+  bumps?: { name: string };
 }
 export interface BuiltMatch {
   written: string[];
@@ -158,6 +160,8 @@ export async function buildMatch(req: BuildMatchRequest): Promise<BuiltMatch> {
     const scale = Math.min(1, PictureSize / Math.max(p.width, p.height));
     const file = path.join(work, "picture.png");
     fs.writeFileSync(file, encodePng(scale < 1 ? resize(p, Math.round(p.width * scale), Math.round(p.height * scale)) : p));
+    // The part's own bumps, so a flat part gets a flat surface (EDGEmat #31; a core before it leaves this unread).
+    const normal = textureOf(req.raw, req.material, "normal");
     // A kept match keeps its own mask of what the part uses, so its regions come out as they did.
     const kept = path.join(req.raw, "game_materials", "used", `${req.material}.png`);
     const usedFile = path.join(work, "used.png");
@@ -169,11 +173,12 @@ export async function buildMatch(req: BuildMatchRequest): Promise<BuiltMatch> {
       {
         file, mesh: req.mesh, part: req.material, onPart: true,
         ...(fs.existsSync(usedFile) ? { used: usedFile } : {}),
+        ...(normal ? { normal } : {}),
         ...((c?.words ?? req.words) ? { words: c?.words ?? req.words } : {}),
         ...(req.roughness !== undefined ? { roughness: req.roughness } : {}),
         ...(req.metal !== undefined ? { metal: req.metal } : {}),
         ...(c
-          ? { choices: c.regions.map((r, i) => ({ region: i + 1, surface: r.surface, ...(r.color ? { color: r.color } : {}), ...(r.roughness ? { roughness: r.roughness } : {}), ...(r.metal ? { metal: r.metal } : {}) })) }
+          ? { choices: c.regions.map((r, i) => ({ region: i + 1, surface: r.surface, ...(r.color ? { color: r.color } : {}), ...(r.roughness ? { roughness: r.roughness } : {}), ...(r.metal ? { metal: r.metal } : {}), ...(r.bumps ? { bumps: r.bumps } : {}) })) }
           : { tries: req.tries ?? 1 }),
       },
       undefined,
@@ -201,6 +206,7 @@ export function choiceOf(b: BuiltMatch, words?: string): MatchChoice {
       ...(!l.newColor && from?.color.hex ? { hex: from.color.hex } : {}),
       ...(from?.roughness ? { roughness: from.roughness.name } : {}),
       ...(from?.metal ? { metal: from.metal.name } : {}),
+      ...(from?.bumps ? { bumps: from.bumps.name } : {}),
     };
   });
   return { kind: "match", title: regions[0]?.title ?? "matched", regions, ...(words ? { words } : {}), ...(b.difference ? { difference: b.difference.overall } : {}) };

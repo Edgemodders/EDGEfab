@@ -95,6 +95,8 @@ export interface MatchedRegion extends ComposeSurface {
   share: number;
   roughness?: string;
   metal?: string;
+  /** How strong the surface's own bumps are: a flat part's surface is flattened (EDGEmat #31). */
+  bumps?: string;
   /** Its color as it shows, #rrggbb, when `color` is a preset's name: for a swatch only. */
   hex?: string;
 }

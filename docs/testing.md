@@ -278,6 +278,16 @@ The owner's demo (2026-12-22; docs/plan.md, "GM6 Match Materials, the demo"), it
 | 12 | In EDGEmat, click the first layer and pick another color; look at the model; then **Ctrl+S** | The part on the model takes the color within a few seconds, before the save. After the save (up to half a minute) its row says "(edited)" |
 | 13 | Pick a third color, then close EDGEmat's tab and choose **Don't Save** | The part goes back to the color you saved |
 
+**What the owner found, 2026-12-25 (part B under way, `985c11d`):** the vending machine's matched top is close from a distance, but warmer than the original and bumpy where the original is smooth. **The owner's rule for a match:** "the texture of the surface is most important, so if it's flat it stays flat and if no matching color is found then the color is easier to create and make a new material from rather than picking a bumpy surface that is close in color. Both need to be exact as the goal, but in some cases close-enough is good enough." Measured the same day on a scratch copy (tilt: how far the drawn normal map leans, where the original is flat):
+
+| The body | Color | Color's distance (OKLab) | Tilt, median / 99% |
+|---|---|---|---|
+| Original | `#31363b`, cool | | 0.72° / 1.33° |
+| Matched today (enameled, its own bumps at full strength, the closest preset) | `#363434`, warm | 0.014 | 1.15° / 2.93° |
+| Trial: the same surface with its bumps preset at 0 and the exact color made new | `#31363a` | 0.002 | 0.71° / 1.71° |
+
+Three causes, all in EDGEmat's Match a picture: a surface's bumps are never matched; a preset 0.014 away counts as close (its limit is 0.03); a part that reads as one region is never compared with its picture, so no other surface is tried. Asked as [EDGEmat #31](https://github.com/Edgemodders/EDGEmat/issues/31). EDGEfab's half is built: it passes the part's own normal map, and keeps a match's bumps preset so the match is built again the same (`matchBuild.ts`; older EDGEmat cores ignore both; `match-check.mjs` passes). **Match the machine again once #31 is built**, then look at the top beside the original.
+
 ## GM7: Edit a part's material
 
 The owner, 2026-12-24: "We need a way to open the matched material shown in "Match Materials" tab in EDGEmat for further editing." **Edit** on a matched part's row in the 3D view (and the pencil on the part's Desk row, **Edit in EDGEmat**) opens the part's material in EDGEmat's setup editor. Core `editPart.ts` and `editedFiles.ts`, `src/partEdits.ts`, MCP `fab_material` `layers` and `edit`. It works with EDGEmat as it is.
