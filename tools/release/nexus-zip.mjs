@@ -16,7 +16,7 @@ const mcp = [path.join(dist, `edgefab-mcp-${version}.cjs`), path.join(root, "pac
 const stage = path.join(dist, "nexus");
 const zip = path.join(dist, `EDGEfab-${version}-nexus.zip`);
 
-if (!fs.existsSync(vsix)) throw new Error(`${vsix} is missing: package the extension first (npm run edgefab:package)`);
+if (!fs.existsSync(vsix)) throw new Error(`${vsix} is missing: package the extension first (npm run edgefab:package:plain; the copy without :plain is EDGEkit's)`);
 if (!mcp) throw new Error("The MCP server is missing: build it first (npm run mcp:build)");
 spawnSync(process.execPath, [path.join(root, "tools", "release", "notices.mjs")], { stdio: "inherit" });
 fs.rmSync(stage, { recursive: true, force: true });

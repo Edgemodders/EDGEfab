@@ -139,11 +139,21 @@ jobs:
           # The Nexus Mods file (nexus/README.md); it also writes dist/THIRD-PARTY-NOTICES.txt.
           node tools/release/nexus-zip.mjs
 
+      # Open VSX, where EDGEkit gets its extensions, takes a copy with the book in EDGEkit's side bar header. The
+      # Marketplace, GitHub and Nexus get the plain one: VS Code reports that menu as an error of the extension.
+      - name: Package it for EDGEkit
+        run: |
+          mkdir -p dist/open-vsx
+          out="${GITHUB_WORKSPACE}/dist/open-vsx/$(basename "${VSIX}")"
+          node tools/package-extension.mjs --target win32-x64 --out "${out}"
+          echo "OPENVSX=${out}" >> "$GITHUB_ENV"
+
       - uses: actions/upload-artifact@v7
         with:
           name: EDGEfab-build
           path: |
             dist/edgefab-*.vsix
+            dist/open-vsx/*.vsix
             dist/edgefab-mcp-*.cjs
             dist/EDGEfab-*-nexus.zip
             dist/THIRD-PARTY-NOTICES.txt
@@ -165,7 +175,7 @@ jobs:
             echo "::warning::OVSX_PAT is not set; not published to Open VSX"
             exit 0
           fi
-          node_modules/.bin/ovsx publish "${VSIX}" --pat "${OVSX_PAT}"
+          node_modules/.bin/ovsx publish "${OPENVSX:-${VSIX}}" --pat "${OVSX_PAT}"
 
       - name: GitHub release
         id: github

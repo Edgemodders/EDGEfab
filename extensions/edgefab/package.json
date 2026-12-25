@@ -592,13 +592,6 @@
       }
     ],
     "menus": {
-      "viewContainer/title": [
-        {
-          "command": "edgefab.wiki",
-          "when": "viewContainer == workbench.view.extension.edgefab",
-          "group": "navigation"
-        }
-      ],
       "view/title": [
         {
           "command": "edgefab.project.refresh",

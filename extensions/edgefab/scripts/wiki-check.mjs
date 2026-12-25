@@ -39,6 +39,13 @@ for (const v of pkg.contributes.views.edgefab) {
   check(!!w.WikiPages[key] && !!menu && pkg.contributes.commands.some((c) => c.command === cmd), `${v.id}: a page (${w.WikiPages[key]}) and its button`);
 }
 
+// EDGEkit's side bar header: its proposed menu is put in when packaging, never in the source, where F5 shows an error.
+const repo = path.resolve(ext, "../..");
+const flow = fs.readFileSync(path.join(repo, ".github/workflows/release.yml"), "utf8");
+check(!("viewContainer/title" in pkg.contributes.menus) && !pkg.enabledApiProposals, "package.json has neither viewContainer/title nor enabledApiProposals");
+check(/HeaderBook = "edgefab\.wiki"/.test(fs.readFileSync(path.join(repo, "tools/package-extension.mjs"), "utf8")) && pkg.contributes.commands.some((c) => c.command === "edgefab.wiki") && pkg.contributes.viewsContainers.activitybar[0].id === "edgefab", "the packaging tool's header book is a command EDGEfab has, in its own container");
+check(/vsce publish --packagePath "\$\{VSIX\}"/.test(flow) && /ovsx publish "\$\{OPENVSX:-\$\{VSIX\}\}"/.test(flow), "the Marketplace gets the plain copy, Open VSX EDGEkit's");
+
 // Every page and heading the buttons can open, from the source, on the live wiki.
 const src = fs.readFileSync(path.join(ext, "src/wikiPages.ts"), "utf8");
 const pages = [...new Set([...src.matchAll(/"((?:edgefab\/)?[a-z-]+\.html(?:#[a-z0-9-]+)?)"/g)].map((m) => m[1]))];
