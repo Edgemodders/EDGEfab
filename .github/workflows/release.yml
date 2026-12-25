@@ -1,5 +1,5 @@
-# Builds EDGEfab: the extension's VSIX (Windows x64, since REDbridge is Windows only; it carries the MCP
-# server too, src/mcp.ts), the MCP server as one file, the Nexus Mods zip and the license notices. The
+# Builds EDGEfab: the extension's VSIX (Windows x64; it carries the MCP server too, src/mcp.ts; a linux-x64
+# one too, kept in the artifact only, EDGEfab #14), the MCP server as one file, the Nexus Mods zip and the license notices. The
 # same workflow as REDnode's release.yml, so every EDGE tool releases the same way.
 #
 #   Run workflow (Actions tab)                  builds the files and keeps them as the run's artifact,
@@ -147,6 +147,9 @@ jobs:
           out="${GITHUB_WORKSPACE}/dist/open-vsx/$(basename "${VSIX}")"
           node tools/package-extension.mjs --target win32-x64 --out "${out}"
           echo "OPENVSX=${out}" >> "$GITHUB_ENV"
+          # Linux (EDGEfab #14): the same copy for linux-x64, kept in the run's artifact for the Linux test (EDGEkit).
+          # Nothing publishes it: the steps below take ${VSIX} and ${OPENVSX} only, until the owner says so.
+          node tools/package-extension.mjs --target linux-x64 --out "${GITHUB_WORKSPACE}/dist/open-vsx/edgefab-${VERSION}-linux-x64.vsix"
 
       - uses: actions/upload-artifact@v7
         with:

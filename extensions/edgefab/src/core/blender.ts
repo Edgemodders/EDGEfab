@@ -43,11 +43,16 @@ const exeOf = (p: string) => (/\.exe$/i.test(p) || (process.platform !== "win32"
 
 /**
  * blender.exe: the configured path (the exe or its folder; EDGEfab's setting, else REDcode's), else
- * EDGEFAB_BLENDER, else the newest under Blender Foundation, else a Steam install. Undefined when none is found.
+ * EDGEFAB_BLENDER, else the newest under Blender Foundation, else a Steam install (on Linux, `blender` on the PATH).
+ * Undefined when none is found.
  */
 export async function findBlender(configured?: string): Promise<string | undefined> {
   const given = configured?.trim() || process.env.EDGEFAB_BLENDER?.trim();
   if (given) return fs.existsSync(exeOf(given)) ? exeOf(given) : undefined;
+  if (process.platform !== "win32") {
+    for (const dir of (process.env.PATH ?? "").split(path.delimiter)) if (dir && fs.existsSync(path.join(dir, "blender"))) return path.join(dir, "blender");
+    return undefined;
+  }
   const foundation = path.join(process.env.ProgramFiles ?? "C:\\Program Files", "Blender Foundation");
   try {
     const versions = fs.readdirSync(foundation).filter((d) => fs.existsSync(path.join(foundation, d, "blender.exe")));

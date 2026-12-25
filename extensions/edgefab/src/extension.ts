@@ -420,7 +420,7 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
     const pickPart = async (title: string, only?: (p: VehiclePart) => boolean) => {
       const order = ["body", "glass", "wheels", "lights", "interior", "extras"];
       const list = parts.filter((p) => !p.off && (!only || only(p))).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
-      const p = await vscode.window.showQuickPick(list.map((x) => ({ label: x.name, description: `${x.group}, shows ${x.appearance}`, detail: path.basename(x.mesh), part: x.name })), { title, matchOnDetail: true, ignoreFocusOut: true });
+      const p = await vscode.window.showQuickPick(list.map((x) => ({ label: x.name, description: `${x.group}, shows ${x.appearance}`, detail: path.win32.basename(x.mesh), part: x.name })), { title, matchOnDetail: true, ignoreFocusOut: true });
       return p?.part;
     };
     let result: { changed: string[]; notes: string[] } | undefined;
@@ -438,8 +438,8 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
           const twins = twinsOf(x);
           const parts = [...new Set([...x.parts, ...twins.flatMap((t) => t.parts)])];
           return {
-            label: `${i === 0 ? "$(star) " : ""}${path.basename(x.setup, ".mlsetup").replace(/_/g, " ")}`,
-            description: `${x.changed ? "changed, " : ""}${parts.length} part${parts.length === 1 ? "" : "s"}${twins.length ? `, with ${twins.map((t) => path.basename(t.setup, ".mlsetup").replace(/_/g, " ")).join(", ")}` : ""}`,
+            label: `${i === 0 ? "$(star) " : ""}${path.win32.basename(x.setup, ".mlsetup").replace(/_/g, " ")}`,
+            description: `${x.changed ? "changed, " : ""}${parts.length} part${parts.length === 1 ? "" : "s"}${twins.length ? `, with ${twins.map((t) => path.win32.basename(t.setup, ".mlsetup").replace(/_/g, " ")).join(", ")}` : ""}`,
             detail: parts.join(", "),
             x,
           };
@@ -486,7 +486,7 @@ async function changeCarLook(folder: string, view: DeskView, lookName?: string):
       const where = await vscode.window.showQuickPick(
         [
           { label: "$(car) The Whole Car", description: "every part that has them", part: "" },
-          ...parts.filter((p) => !p.off && (p.group === "body" || p.group === "extras")).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map((x) => ({ label: x.name, description: `${x.group}, shows ${x.appearance}`, detail: path.basename(x.mesh), part: x.name })),
+          ...parts.filter((p) => !p.off && (p.group === "body" || p.group === "extras")).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map((x) => ({ label: x.name, description: `${x.group}, shows ${x.appearance}`, detail: path.win32.basename(x.mesh), part: x.name })),
         ],
         { title: "Whose stickers, stripes or decals?", matchOnDetail: true, ignoreFocusOut: true },
       );
@@ -668,7 +668,7 @@ async function weatherCarPaint(folder: string, name: string): Promise<{ changed:
 async function decalCarPart(folder: string, name: string, parts: VehiclePart[]): Promise<{ changed: string[]; notes: string[] } | undefined> {
   const order = ["body", "extras", "glass", "lights", "wheels"];
   const part = await vscode.window.showQuickPick(
-    parts.filter((p) => !p.off && order.includes(p.group)).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map((x) => ({ label: x.name, description: x.group, detail: path.basename(x.mesh), part: x.name })),
+    parts.filter((p) => !p.off && order.includes(p.group)).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map((x) => ({ label: x.name, description: x.group, detail: path.win32.basename(x.mesh), part: x.name })),
     { title: "Which part gets the decal?", placeHolder: "The doors, hood and trunk are parts of their own: the body has openings where they sit", matchOnDetail: true, ignoreFocusOut: true },
   );
   if (!part) return undefined;

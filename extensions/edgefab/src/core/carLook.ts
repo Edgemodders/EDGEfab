@@ -17,6 +17,7 @@ import {
   applyLayerEdit, bridgeOver, meshMaterials, openSetup, parseSetup, patchFromWords, setupToJson, withSetup,
   type BridgeCall, type LayerWords, type Library, type Setup,
 } from "@edgemodders/edgemat-core";
+import { onDisk } from "./gamePath";
 import { slug } from "./config";
 import { describeCarWeathering } from "./carWeather";
 import { describeCarDecals } from "./carDecal";
@@ -50,7 +51,7 @@ export function findPart(look: VehicleLook, words: string): VehiclePart | undefi
     look.parts.find((p) => p.name.toLowerCase() === w) ??
     look.parts.find((p) => p.component.toLowerCase() === w) ??
     look.parts.find((p) => flat(p.name) === flat(w)) ??
-    look.parts.find((p) => path.basename(p.mesh, ".mesh").toLowerCase() === w)
+    look.parts.find((p) => path.win32.basename(p.mesh, ".mesh").toLowerCase() === w)
   );
 }
 
@@ -96,8 +97,8 @@ export function newLook(req: NewLookRequest): VehicleLook {
     const dir = looksDir(req.folder, look);
     fs.mkdirSync(dir, { recursive: true });
     look.paints = from.paints.map((p) => {
-      const file = path.join("looks", appLook, path.basename(p.file));
-      fs.copyFileSync(path.join(vehicleRaw(req.folder), p.file), path.join(vehicleRaw(req.folder), file));
+      const file = `looks/${appLook}/${path.win32.basename(p.file)}`;
+      fs.copyFileSync(onDisk(vehicleRaw(req.folder), p.file), path.join(vehicleRaw(req.folder), file));
       return { ...JSON.parse(JSON.stringify(p)), file };
     });
   }
@@ -210,7 +211,7 @@ export function hangingOn(look: VehicleLook, part: VehiclePart): VehiclePart[] {
 
 /** A part that is itself a sticker, stripe or decal (the Type-66's door number stickers), by its mesh's name. */
 const pieceOfPart = (p: VehiclePart): string | undefined => {
-  const m = path.basename(p.mesh, ".mesh");
+  const m = path.win32.basename(p.mesh, ".mesh");
   return Optional.test(m) && !/plate/i.test(m) ? pieceKind(m) : undefined;
 };
 
@@ -427,14 +428,14 @@ export async function lookPaints(call: BridgeCall, folder: string, lookName: str
         // they are never the main color (a rust layer fully on through the game's dust mask looked biggest).
         const weathered = look.weathering?.find((w) => e.mask && w.mask.toLowerCase() === e.mask.toLowerCase());
         if (weathered && opened.masks) opened = { ...opened, masks: weatheredMasks(opened.masks, weathered, vehicleRaw(folder), work) };
-        if (edit) opened = withSetup(opened, parseSetup(JSON.parse(fs.readFileSync(path.join(vehicleRaw(folder), edit.file), "utf8"))), lib, work);
+        if (edit) opened = withSetup(opened, parseSetup(JSON.parse(fs.readFileSync(onDisk(vehicleRaw(folder), edit.file), "utf8"))), lib, work);
         const kind = (i: number) => weathered?.layers.find((l) => l.layer === i)?.label;
         layers = opened.info.layers
           .filter((l) => l.shown)
           .sort((a, b) => (kind(a.index) ? 1 : 0) - (kind(b.index) ? 1 : 0) || (b.share ?? 0) - (a.share ?? 0))
           .map((l) => ({ index: l.index, surface: l.surface.title, color: l.color?.plain, colorHex: l.color?.hex, share: l.share, ...(kind(l.index) ? { weathering: kind(l.index) } : {}) }));
       } catch (err) {
-        log?.(`${path.basename(e.setup)}: ${err instanceof Error ? err.message : String(err)}`);
+        log?.(`${path.win32.basename(e.setup)}: ${err instanceof Error ? err.message : String(err)}`);
       }
       out.push({ setup: e.setup, mask: e.mask, parts: [...e.parts], changed: !!edit, layers });
     }
@@ -480,12 +481,12 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   if (req.paint) {
     const w = req.paint.toLowerCase().trim();
     const part = findPart(look, req.paint);
-    const bySetup = paints.find((p) => p.setup.toLowerCase() === w || path.basename(p.setup, ".mlsetup").toLowerCase() === w.replace(/\.mlsetup$/, ""));
+    const bySetup = paints.find((p) => p.setup.toLowerCase() === w || path.win32.basename(p.setup, ".mlsetup").toLowerCase() === w.replace(/\.mlsetup$/, ""));
     paint =
       bySetup ??
       (part ? paints.find((p) => p.parts.includes(part.name)) : undefined) ??
       (() => {
-        throw new VehicleError(`${plainLook(look)} has no paint ${req.paint}. Its paints: ${paints.map((p) => `${path.basename(p.setup)} (${p.parts.slice(0, 4).join(", ")}${p.parts.length > 4 ? ", ..." : ""})`).join("; ")}.`);
+        throw new VehicleError(`${plainLook(look)} has no paint ${req.paint}. Its paints: ${paints.map((p) => `${path.win32.basename(p.setup)} (${p.parts.slice(0, 4).join(", ")}${p.parts.length > 4 ? ", ..." : ""})`).join("; ")}.`);
       })();
   }
   const bridge = bridgeOver(req.call);
@@ -494,7 +495,7 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
   const layer = req.layer ?? paint.layers.find((l) => !l.weathering)?.index ?? 0;
   const said = Object.entries(req.words).map(([k, x]) => `${k} ${x}`).join(", ");
   const first = await paintOne(req, look, paint, layer, lib, bridge);
-  const changed = [`${path.basename(paint.setup, ".mlsetup")}, layer ${layer}: ${said}`];
+  const changed = [`${path.win32.basename(paint.setup, ".mlsetup")}, layer ${layer}: ${said}`];
   const notes = [...first];
   const parts = new Set(paint.parts);
   // The same paint's other setups, such as the doors' special_ext_01b beside the body's special_ext_01, change with
@@ -505,11 +506,11 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
     for (const twin of paints.filter((p) => p !== paint && stemOf(p.setup) === stemOf(paint.setup))) {
       const same = twin.layers.find((l) => l.index === layer && l.surface === surface) ?? twin.layers.find((l) => l.surface === surface);
       if (!same) {
-        notes.push(`${path.basename(twin.setup, ".mlsetup")} (${twin.parts.join(", ")}) has no layer of ${surface ?? "that surface"}: left as it is.`);
+        notes.push(`${path.win32.basename(twin.setup, ".mlsetup")} (${twin.parts.join(", ")}) has no layer of ${surface ?? "that surface"}: left as it is.`);
         continue;
       }
       notes.push(...(await paintOne(req, look, twin, same.index, lib, bridge)));
-      changed.push(`${path.basename(twin.setup, ".mlsetup")} (${twin.parts.join(", ")}), layer ${same.index}: ${said}`);
+      changed.push(`${path.win32.basename(twin.setup, ".mlsetup")} (${twin.parts.join(", ")}), layer ${same.index}: ${said}`);
       twin.parts.forEach((p) => parts.add(p));
     }
   }
@@ -518,7 +519,7 @@ export async function paintLook(req: PaintRequest): Promise<PaintResult> {
 }
 
 /** A setup's name without a trailing variant letter: special_ext_01b and special_ext_01 are one paint. */
-const stemOf = (setup: string) => path.basename(setup, ".mlsetup").toLowerCase().replace(/(\d)[a-z]$/, "$1");
+const stemOf = (setup: string) => path.win32.basename(setup, ".mlsetup").toLowerCase().replace(/(\d)[a-z]$/, "$1");
 export { stemOf as paintStem };
 
 /** One layer of one setup changed by words, kept in the look (look is changed in place; the caller writes it). */
@@ -528,15 +529,15 @@ async function paintOne(req: PaintRequest, look: VehicleLook, paint: LookPaint, 
   let setup: Setup;
   try {
     setup = edit
-      ? parseSetup(JSON.parse(fs.readFileSync(path.join(vehicleRaw(req.folder), edit.file), "utf8")))
+      ? parseSetup(JSON.parse(fs.readFileSync(onDisk(vehicleRaw(req.folder), edit.file), "utf8")))
       : (await openSetup(bridge, lib, work, { gamePath: paint.setup }, paint.mask)).setup;
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
-  if (layer < 0 || layer >= setup.layers.length) throw new VehicleError(`${path.basename(paint.setup)} has layers 0 to ${setup.layers.length - 1}; ${layer} isn't one.`);
+  if (layer < 0 || layer >= setup.layers.length) throw new VehicleError(`${path.win32.basename(paint.setup)} has layers 0 to ${setup.layers.length - 1}; ${layer} isn't one.`);
   const { patch, notes } = patchFromWords(setup, layer, req.words, lib);
   const done = applyLayerEdit(setup, layer, patch, lib);
-  const file = path.join("looks", look.appLook, `${slug(path.basename(paint.setup, ".mlsetup"), "paint")}.mlsetup.json`);
+  const file = `looks/${look.appLook}/${slug(path.win32.basename(paint.setup, ".mlsetup"), "paint")}.mlsetup.json`;
   fs.mkdirSync(looksDir(req.folder, look), { recursive: true });
   fs.writeFileSync(path.join(vehicleRaw(req.folder), file), JSON.stringify(setupToJson(done.setup), null, 2));
   const all = [...notes, ...done.notes];
@@ -551,7 +552,7 @@ async function paintOne(req: PaintRequest, look: VehicleLook, paint: LookPaint, 
 export function unpaintLook(folder: string, lookName: string, paint?: string): ChangeResult {
   const v = readVehicleItem(folder);
   const look = ownLook(v, lookName);
-  const gone = (look.paints ?? []).filter((p) => !paint || p.setup.toLowerCase() === paint.toLowerCase() || path.basename(p.setup, ".mlsetup").toLowerCase() === paint.toLowerCase().replace(/\.mlsetup$/, ""));
+  const gone = (look.paints ?? []).filter((p) => !paint || p.setup.toLowerCase() === paint.toLowerCase() || path.win32.basename(p.setup, ".mlsetup").toLowerCase() === paint.toLowerCase().replace(/\.mlsetup$/, ""));
   if (!gone.length) return { look: look.name, changed: [], notes: [paint ? `${plainLook(look)}'s paint ${paint} isn't changed.` : `${plainLook(look)}'s paint isn't changed.`] };
   // Weathering on a paint put back goes with it, on every setup that shares its mask set: its layers would show the
   // game's dust masks otherwise. A setup only the weathering had changed goes back too.
@@ -559,20 +560,20 @@ export function unpaintLook(folder: string, lookName: string, paint?: string): C
   const weathered = (look.weathering ?? []).filter((w) => w.setups.some((s) => gone.some((p) => p.setup.toLowerCase() === s.toLowerCase())));
   for (const w of weathered) {
     for (const p of look.paints ?? []) if (!gone.includes(p) && !p.changes.length && w.setups.some((s) => s.toLowerCase() === p.setup.toLowerCase())) gone.push(p);
-    fs.rmSync(path.join(vehicleRaw(folder), "looks", look.appLook, "weathering", slug(path.basename(w.mask, ".mlmask"), "paint")), { recursive: true, force: true });
+    fs.rmSync(path.join(vehicleRaw(folder), "looks", look.appLook, "weathering", slug(path.win32.basename(w.mask, ".mlmask"), "paint")), { recursive: true, force: true });
     notes.push(`Its weathering (${w.layers.map((l) => l.label).join(", ")}) went with it.`);
   }
-  for (const p of gone) fs.rmSync(path.join(vehicleRaw(folder), p.file), { force: true });
+  for (const p of gone) fs.rmSync(onDisk(vehicleRaw(folder), p.file), { force: true });
   look.paints = (look.paints ?? []).filter((p) => !gone.includes(p));
   if (!look.paints.length) delete look.paints;
   if (weathered.length) {
     look.weathering = look.weathering!.filter((w) => !weathered.includes(w));
     if (!look.weathering.length) delete look.weathering;
     const left = (look.paints ?? []).filter((p) => weathered.some((w) => w.setups.some((s) => s.toLowerCase() === p.setup.toLowerCase())));
-    if (left.length) notes.push(`${left.map((p) => path.basename(p.setup, ".mlsetup")).join(", ")} keep${left.length === 1 ? "s" : ""} its own changes, with the weathered layers' surfaces: put ${left.length === 1 ? "it" : "them"} back as the game has ${left.length === 1 ? "it" : "them"} too for the game's dust.`);
+    if (left.length) notes.push(`${left.map((p) => path.win32.basename(p.setup, ".mlsetup")).join(", ")} keep${left.length === 1 ? "s" : ""} its own changes, with the weathered layers' surfaces: put ${left.length === 1 ? "it" : "them"} back as the game has ${left.length === 1 ? "it" : "them"} too for the game's dust.`);
   }
   writeItem(folder, v);
-  return { look: look.name, changed: gone.map((p) => `${path.basename(p.setup, ".mlsetup")} as the game has it`), notes };
+  return { look: look.name, changed: gone.map((p) => `${path.win32.basename(p.setup, ".mlsetup")} as the game has it`), notes };
 }
 
 // ---- in plain words ----------------------------------------------------------------------------------------------
@@ -587,7 +588,7 @@ export function lookChanges(v: VehicleRecord, lookName: string): string[] {
     // A setup changed only by weathering is said below.
     if (!p.changes.length) continue;
     const words = p.changes.map((c) => Object.entries(c.words).map(([k, x]) => `${k} ${x}`).join(", ")).join("; then ");
-    out.push(`Paint ${path.basename(p.setup, ".mlsetup")} (${p.parts.slice(0, 3).join(", ")}${p.parts.length > 3 ? ", ..." : ""}): ${words}`);
+    out.push(`Paint ${path.win32.basename(p.setup, ".mlsetup")} (${p.parts.slice(0, 3).join(", ")}${p.parts.length > 3 ? ", ..." : ""}): ${words}`);
   }
   out.push(...describeCarWeathering(look), ...describeCarDecals(look));
   if (!from) return out;

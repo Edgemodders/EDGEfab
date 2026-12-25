@@ -73,7 +73,7 @@ function keyStore(): KeysBridge {
   if (!keysBridge) {
     const settings = vscodeUserSettings();
     const exe = process.env.EDGEFAB_REDBRIDGE?.trim() || findBridge({ configured: settings("redcode.bridgePath"), redcodeDirs: installedRedcodeDirs(), pathEnv: process.env.PATH });
-    if (!exe) throw new Error("EDGEfab reads keys from REDcode's Keys, through REDbridge, and REDbridge.exe is not installed (in VS Code: REDcode: Install REDbridge).");
+    if (!exe) throw new Error("EDGEfab reads keys from REDcode's Keys, through REDbridge, and REDbridge is not installed (in VS Code: REDcode: Install REDbridge).");
     // EDGEFAB_REDBRIDGE may name a stand-in script, for the keys check (scripts/keys-check.mjs).
     keysBridge = new KeysBridge(/\.c?js$/i.test(exe) ? { exe: process.execPath, args: [exe] } : { exe, dotnetRoot: settings("redcode.dotnetRoot") });
   }

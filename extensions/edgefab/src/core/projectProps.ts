@@ -7,6 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { carLooksInProject } from "./carProject";
+import { onDisk } from "./gamePath";
 import { readNote } from "./library";
 
 export interface ProjectProp {
@@ -75,8 +76,6 @@ export function propRecords(raw: string): string[] {
   walk(raw, 0);
   return out;
 }
-
-const onDisk = (root: string, gamePath: string) => path.join(root, ...gamePath.split(/[\\/]+/));
 
 /**
  * The project's other meshes: every .mesh under source\archive but the ones EDGEfab wrote (a prop's own, a car look's

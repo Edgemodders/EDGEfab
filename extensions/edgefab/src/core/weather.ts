@@ -997,6 +997,12 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     if (!found) throw new WeatherError(`No weathering called ${r}. There are: ${WeatherPresets.map((p) => p.label).join(", ")}.`);
     return found;
   });
+  const gamePart = readGame(raw)?.parts.find((p) => p.material === part.material);
+  if (gamePart?.kind === "decal") throw new WeatherError(`${part.name} is a decal: weather the part it lies on.`);
+  // Its masks named but not read (REDbridge couldn't export them, as its first Linux build can't): without them the
+  // weathering would take the place of the game's own layers, so say so instead.
+  if (!req.base && gamePart?.kind === "layered" && gamePart.mask && !gamePart.masks?.length)
+    throw new WeatherError(`${part.name}'s own game layers couldn't be read when it was opened, so weathering can't go on top of them. Pick a base surface to start it afresh, or open the prop again.`);
   const look = lookSlug(req.look ?? "weathered");
   const appearance = `${name}_${look}`;
   const folder = path.join(raw, "weathering", look);
@@ -1011,8 +1017,6 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
   const layerFile = (i: number) => `${part.material}_layers/${part.material}_${i}.png`;
   // A game prop's layered part (FMd, core gameProp.ts) keeps its own layers: its own masks first, as the game has
   // them, then the weathering's (EDGEmat #25). With a base named, it starts afresh like any other part.
-  const gamePart = readGame(raw)?.parts.find((p) => p.material === part.material);
-  if (gamePart?.kind === "decal") throw new WeatherError(`${part.name} is a decal: weather the part it lies on.`);
   const own = !req.base && gamePart?.kind === "layered" && gamePart.masks?.length ? gamePart.masks : undefined;
   if (own) {
     // At the weathering's size: REDbridge's .mlmask import keeps every layer only when they share one size (a 128²

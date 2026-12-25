@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { NodeIO, type Document, type Material } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
+import { onDisk } from "./gamePath";
 import { deskDir, slug } from "./config";
 import { ChunkInvisible } from "./decal";
 import { freeFolder, type AssetRecord } from "./make";
@@ -68,7 +69,7 @@ const DecalBase = /decal/i;
  * and words like masksset dropped, so rich_airconditioner_b's entry rich_airconditioner_a_material_masksset is "body".
  */
 function plainName(entry: string, mesh: string, kind: GamePart["kind"]): string {
-  const stem = new Set(path.basename(mesh, ".mesh").toLowerCase().split(/[_\s]+/));
+  const stem = new Set(path.win32.basename(mesh, ".mesh").toLowerCase().split(/[_\s]+/));
   const words = entry
     .toLowerCase()
     .split(/[_\s]+/)
@@ -131,22 +132,22 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
   const mesh = gamePath(req.mesh);
   if (!mesh.endsWith(".mesh")) throw new GamePropError(`Open in EDGEfab takes a game .mesh; ${req.mesh} is not one.`);
   const log = req.log ?? (() => undefined);
-  const { folder, name } = freeFolder(req.base ?? deskDir(), slug(req.name ?? path.basename(mesh, ".mesh")));
+  const { folder, name } = freeFolder(req.base ?? deskDir(), slug(req.name ?? path.win32.basename(mesh, ".mesh")));
   const raw = path.join(folder, "source", "raw", name);
   const work = path.join(raw, "game");
   const archive = path.join(work, "archive");
   const exported = path.join(work, "raw");
   fs.mkdirSync(exported, { recursive: true });
   // What a project's copy names is the project's own file when it has one there, else the game's.
-  const projectArchive = req.file && req.file.toLowerCase().endsWith(mesh.toLowerCase()) ? req.file.slice(0, -mesh.length) : undefined;
+  const projectArchive = req.file && req.file.replace(/\//g, "\\").toLowerCase().endsWith(mesh.toLowerCase()) ? req.file.slice(0, -mesh.length) : undefined;
   const take = async (from: string, outFile: string) => {
-    const own = projectArchive && path.join(projectArchive, ...from.split("\\"));
+    const own = projectArchive && onDisk(projectArchive, from);
     if (own && fs.existsSync(own)) fs.copyFileSync(own, outFile);
     else await req.call("archive.extract", { path: from, outFile });
   };
   try {
     // 1. The mesh, as it is in the game, and its JSON.
-    const meshFile = path.join(archive, mesh);
+    const meshFile = onDisk(archive, mesh);
     fs.mkdirSync(path.dirname(meshFile), { recursive: true });
     log(`reading ${req.file ?? mesh}`);
     if (req.file) {
@@ -181,7 +182,7 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
       const chain = [e.base];
       let values = e.values;
       for (let at = e.base; /\.mi$/i.test(at) && chain.length < 8; ) {
-        const own = projectArchive && path.join(projectArchive, ...at.split("\\"));
+        const own = projectArchive && onDisk(projectArchive, at);
         const r = (await (own && fs.existsSync(own) ? req.call("cr2w.fileToJson", { file: own }) : req.call("cr2w.toJson", { path: at })).catch(() => ({}))) as { json?: string | null };
         if (!r.json) break;
         const m = JSON.parse(r.json).Data.RootChunk as Json;
@@ -217,26 +218,26 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
     // 3. Each layered part's own setup (how many layers) and masks.
     for (const p of parts.filter((x) => x.kind === "layered")) {
       if (p.setup) {
-        const setupFile = path.join(archive, p.setup);
+        const setupFile = onDisk(archive, p.setup);
         fs.mkdirSync(path.dirname(setupFile), { recursive: true });
         await take(p.setup, setupFile);
         const s = (await req.call("cr2w.fileToJson", { file: setupFile })) as { json: string | null };
         p.layers = s.json ? (JSON.parse(s.json).Data.RootChunk.layers ?? []).length : undefined;
       }
       if (p.mask) {
-        const maskFile = path.join(archive, p.mask);
+        const maskFile = onDisk(archive, p.mask);
         fs.mkdirSync(path.dirname(maskFile), { recursive: true });
         await take(p.mask, maskFile);
         const done = (await req.call("project.export", { file: maskFile, archiveDir: archive, rawDir: exported, options: null })) as { written?: string[] };
         const list = (done.written ?? []).find((w) => w.toLowerCase().endsWith(".masklist"));
         if (list) {
-          const listFile = path.join(exported, list);
+          const listFile = onDisk(exported, list);
           // Paths in a .masklist are relative to it; kept relative to the item's raw folder.
           p.masks = fs
             .readFileSync(listFile, "utf8")
             .split(/\r?\n/)
             .filter(Boolean)
-            .map((f) => path.relative(raw, path.join(path.dirname(listFile), f)).split(path.sep).join("/"));
+            .map((f) => path.relative(raw, onDisk(path.dirname(listFile), f)).split(path.sep).join("/"));
         }
       }
       if (p.layers !== undefined && p.masks && p.masks.length !== p.layers) log(`${p.material}: its setup has ${p.layers} layers and its mask ${p.masks.length}`);
@@ -245,7 +246,7 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
     // 4. The shape: every level, each submesh's material named by its entry; decals left out.
     log("exporting the mesh");
     await req.call("project.export", { file: meshFile, archiveDir: archive, rawDir: exported, options: { meshBinary: true, meshMaterials: false, meshLodFilter: false } });
-    const glbFrom = path.join(exported, mesh.replace(/\.mesh$/, ".glb"));
+    const glbFrom = onDisk(exported, mesh.replace(/\.mesh$/, ".glb"));
     if (!fs.existsSync(glbFrom)) throw new GamePropError(`REDbridge exported no model for ${mesh}.`);
     const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
     const doc = await io.read(glbFrom);
@@ -319,7 +320,7 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
     const asset: AssetRecord = {
       format: 1,
       id: randomUUID(),
-      name: req.name ?? path.basename(mesh, ".mesh"),
+      name: req.name ?? path.win32.basename(mesh, ".mesh"),
       kind: "prop",
       main: null,
       version: 1,

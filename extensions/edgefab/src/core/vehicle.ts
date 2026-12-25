@@ -22,6 +22,7 @@ import {
   bridgeOver, buildLibrary, defaultCacheDir, isCurrent, loadLibrary, MaskSize, openSetup, parseSetup, renderMaterials, withSetup,
   type BridgeCall, type Library, type MaskSet, type OpenedSetup,
 } from "@edgemodders/edgemat-core";
+import { onDisk } from "./gamePath";
 import { deskDir, slug } from "./config";
 import { quiet } from "./quiet";
 import { decode, encodePng, resize } from "./pixels";
@@ -278,7 +279,7 @@ export function plainPart(component: string): string {
 
 /** Which group a part goes in, from its component and mesh names. */
 export function groupOf(component: string, mesh: string): VehicleGroup {
-  const s = `${component} ${path.basename(mesh)}`.toLowerCase();
+  const s = `${component} ${path.win32.basename(mesh)}`.toLowerCase();
   if (/window|glass/.test(s)) return "glass";
   if (/wheel_|tire|rim|_wheel/.test(s) && !/steering|stwheel/.test(s)) return "wheels";
   if (/light|lamp/.test(s)) return "lights";
@@ -335,7 +336,7 @@ export async function findVehicles(call: BridgeCall, words: string, limit = 50):
 // ---- reading a car --------------------------------------------------------------------------------------------
 
 async function readJson(call: BridgeCall, gamefile: string, work: string): Promise<Json> {
-  const out = path.join(work, `${slug(path.basename(gamefile), "file")}_${randomUUID().slice(0, 8)}.json`);
+  const out = path.join(work, `${slug(path.win32.basename(gamefile), "file")}_${randomUUID().slice(0, 8)}.json`);
   fs.mkdirSync(work, { recursive: true });
   try {
     await call("cr2w.toJson", { path: gamefile, outFile: out });
@@ -454,7 +455,7 @@ export async function readVehicle(call: BridgeCall, opts: { record?: string; ent
   return {
     format: 1,
     ...(opts.record ? { record: opts.record } : {}),
-    title: title || path.basename(ent, ".ent"),
+    title: title || path.win32.basename(ent, ".ent"),
     ent,
     look: look || shown,
     shown,
@@ -602,7 +603,7 @@ export async function openVehicle(req: OpenVehicleRequest): Promise<OpenVehicleR
   if (!req.record && !req.ent) throw new VehicleError("Say which car: its record or its .ent.");
   const log = req.log ?? (() => undefined);
   const base = req.base ?? deskDir();
-  const stem = req.name ?? (req.record ? req.record.replace(/^Vehicle\./, "") : path.basename(req.ent!, ".ent"));
+  const stem = req.name ?? (req.record ? req.record.replace(/^Vehicle\./, "") : path.win32.basename(req.ent!, ".ent"));
   const { folder, name } = freeVehicleFolder(base, slug(stem, "car"));
   const raw = rawOf(folder);
   fs.mkdirSync(raw, { recursive: true });
@@ -686,7 +687,7 @@ function meshInfo(root: Json): MeshInfo {
  * folder beside its model once the view has drawn it, else read from the game (no model exported).
  */
 export async function vehicleMeshInfo(call: BridgeCall, folder: string, mesh: string): Promise<{ appearances: Map<string, string[]>; bases: Map<string, string> }> {
-  const kept = path.join(rawOf(folder), "meshes", mesh.replace(/\.mesh$/, ".json"));
+  const kept = onDisk(path.join(rawOf(folder), "meshes"), mesh.replace(/\.mesh$/, ".json"));
   if (fs.existsSync(kept)) {
     const j = JSON.parse(fs.readFileSync(kept, "utf8"));
     return { appearances: new Map(j.appearances), bases: new Map(j.bases) };
@@ -762,8 +763,8 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
 
   // 1. Each mesh once: its GLB (most detailed level, no materials) and what its appearances use.
   const infos = new Map<string, MeshInfo>();
-  const glbOf = (mesh: string) => path.join(meshesDir, mesh.replace(/\.mesh$/, ".glb"));
-  const infoOf = (mesh: string) => path.join(meshesDir, mesh.replace(/\.mesh$/, ".json"));
+  const glbOf = (mesh: string) => onDisk(meshesDir, mesh.replace(/\.mesh$/, ".glb"));
+  const infoOf = (mesh: string) => onDisk(meshesDir, mesh.replace(/\.mesh$/, ".json"));
   for (const mesh of new Set(shown.map((p) => p.mesh))) {
     if (fs.existsSync(glbOf(mesh)) && fs.existsSync(infoOf(mesh))) {
       const j = JSON.parse(fs.readFileSync(infoOf(mesh), "utf8"));
@@ -771,7 +772,7 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
       continue;
     }
     log(`exporting ${mesh}`);
-    const file = path.join(archive, mesh);
+    const file = onDisk(archive, mesh);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     try {
       await opts.call("archive.extract", { path: mesh, outFile: file });
@@ -779,14 +780,14 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
       if (!read.json) throw new Error("unreadable");
       const info = meshInfo(JSON.parse(read.json).Data.RootChunk);
       await opts.call("project.export", { file, archiveDir: archive, rawDir: exported, options: { meshBinary: true, meshMaterials: false, meshLodFilter: true } });
-      const out = path.join(exported, mesh.replace(/\.mesh$/, ".glb"));
+      const out = onDisk(exported, mesh.replace(/\.mesh$/, ".glb"));
       if (!fs.existsSync(out)) throw new Error("no model exported");
       fs.mkdirSync(path.dirname(glbOf(mesh)), { recursive: true });
       fs.copyFileSync(out, glbOf(mesh));
       fs.writeFileSync(infoOf(mesh), JSON.stringify({ appearances: [...info.appearances], bases: [...info.bases] }));
       infos.set(mesh, info);
     } catch (e) {
-      notes.push(`${path.basename(mesh)} couldn't be exported (${e instanceof Error ? e.message : String(e)}): left out of the view, still in the car.`);
+      notes.push(`${path.win32.basename(mesh)} couldn't be exported (${e instanceof Error ? e.message : String(e)}): left out of the view, still in the car.`);
     }
   }
   fs.rmSync(work, { recursive: true, force: true });
@@ -815,9 +816,9 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
     // Weathering changes the masks, not only the setups: the kept renders name it too.
     if (look.weathering?.length) hash.update(JSON.stringify(look.weathering));
     for (const p of paints) {
-      const file = path.join(raw, p.file);
+      const file = onDisk(raw, p.file);
       if (!fs.existsSync(file)) {
-        notes.push(`The paint changed on ${path.basename(p.setup)} is missing (${p.file}): drawn as the game has it.`);
+        notes.push(`The paint changed on ${path.win32.basename(p.setup)} is missing (${p.file}): drawn as the game has it.`);
         continue;
       }
       const text = fs.readFileSync(file, "utf8");
@@ -828,9 +829,9 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
         if (weathered && opened.masks) opened = { ...opened, masks: weatheredMasks(opened.masks, weathered, raw, work) };
         const drawn = withSetup(opened, parseSetup(JSON.parse(text)), lib, work);
         if (drawn.composite?.file) painted.set(p.setup.toLowerCase(), drawn);
-        else notes.push(`The paint changed on ${path.basename(p.setup)} couldn't be drawn (no mask set): drawn as the game has it.`);
+        else notes.push(`The paint changed on ${path.win32.basename(p.setup)} couldn't be drawn (no mask set): drawn as the game has it.`);
       } catch (e) {
-        notes.push(`The paint changed on ${path.basename(p.setup)} couldn't be drawn (${e instanceof Error ? e.message : String(e)}): drawn as the game has it.`);
+        notes.push(`The paint changed on ${path.win32.basename(p.setup)} couldn't be drawn (${e instanceof Error ? e.message : String(e)}): drawn as the game has it.`);
       }
     }
     paintKey = hash.digest("hex").slice(0, 12);
@@ -843,7 +844,7 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
       const [mesh, appearance] = key.split("@");
       // Each picture is kept once, by its content (many meshes share the stickers' sheet), with a list per
       // mesh and appearance naming each material's (and the look's paint, when it has its own).
-      const done = path.join(texturesDir, `${slug(path.basename(mesh, ".mesh"), "mesh")}@${slug(appearance, "default")}_${createHash("sha1").update(key + paintKey).digest("hex").slice(0, 8)}.json`);
+      const done = path.join(texturesDir, `${slug(path.win32.basename(mesh, ".mesh"), "mesh")}@${slug(appearance, "default")}_${createHash("sha1").update(key + paintKey).digest("hex").slice(0, 8)}.json`);
       const map = new Map<string, string>();
       // A kept render names the library it was drawn with; one drawn with no library, another game's, or before
       // 2026-12-12 (a plain list, no library named) is drawn again.
@@ -863,7 +864,7 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
             { mesh, appearance },
             (l) => {
               problems.push(l);
-              log(`  ${path.basename(mesh)} @${appearance}: ${l}`);
+              log(`  ${path.win32.basename(mesh)} @${appearance}: ${l}`);
             },
             live,
           );
@@ -876,13 +877,13 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
             list[m] = f;
             map.set(m, path.join(texturesDir, f));
           }
-          log(`  ${path.basename(mesh)} @${appearance}: ${Object.keys(list).length} materials rendered${lib ? "" : " without EDGEmat's library (layered paint plain), not kept"}${problems.length ? `, ${problems.length} problem(s), not kept` : ""}`);
-          if (problems.length) unkept.add(path.basename(mesh));
+          log(`  ${path.win32.basename(mesh)} @${appearance}: ${Object.keys(list).length} materials rendered${lib ? "" : " without EDGEmat's library (layered paint plain), not kept"}${problems.length ? `, ${problems.length} problem(s), not kept` : ""}`);
+          if (problems.length) unkept.add(path.win32.basename(mesh));
           else if (lib) fs.writeFileSync(done, JSON.stringify({ library: lib.key, materials: list }));
           else fs.rmSync(done, { force: true });
         } catch (e) {
-          unkept.add(path.basename(mesh));
-          log(`  ${path.basename(mesh)} @${appearance}: not rendered (${e instanceof Error ? e.message : String(e)})`);
+          unkept.add(path.win32.basename(mesh));
+          log(`  ${path.win32.basename(mesh)} @${appearance}: not rendered (${e instanceof Error ? e.message : String(e)})`);
         }
       }
       pngs.set(key, map);
@@ -965,7 +966,7 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
   const buffer = doc.getRoot().listBuffers()[0];
   for (const d of look.decals ?? []) {
     if (look.parts.find((p) => p.component === d.part)?.off) continue;
-    const file = path.join(raw, d.patch);
+    const file = onDisk(raw, d.patch);
     if (!fs.existsSync(file)) continue;
     const src = (await io.read(file)).getRoot().listMeshes()[0]?.listPrimitives()[0];
     if (!src) continue;
@@ -977,7 +978,7 @@ export async function showLook(folder: string, lookName: string, opts: ShowOptio
     const idx = src.getIndices();
     if (idx) prim.setIndices(doc.createAccessor().setType("SCALAR").setArray(idx.getArray()!.slice()).setBuffer(buffer));
     const mat = doc.createMaterial(`${look.appLook}_${d.id}`).setAlphaMode("BLEND").setMetallicFactor(0).setRoughnessFactor(0.8);
-    const pic = d.picture ? path.join(raw, d.picture) : undefined;
+    const pic = d.picture ? onDisk(raw, d.picture) : undefined;
     if (pic && fs.existsSync(pic)) mat.setBaseColorTexture(doc.createTexture(`${look.appLook}_${d.id}`).setImage(new Uint8Array(fs.readFileSync(pic))).setMimeType("image/png"));
     else mat.setBaseColorFactor([0.9, 0.2, 0.6, 0.8]);
     car.addChild(doc.createNode(d.id).setMesh(doc.createMesh(d.id).addPrimitive(prim.setMaterial(mat))));
@@ -1007,7 +1008,7 @@ export function weatheredMasks(masks: MaskSet, w: CarWeathering, raw: string, di
   const files = masks.files.map((f, i) => {
     const to = path.join(out, `${i}.png`);
     const mine = w.layers.find((l) => l.layer === i);
-    const file = mine ? path.join(raw, mine.file) : undefined;
+    const file = mine ? onDisk(raw, mine.file) : undefined;
     if (file && fs.existsSync(file)) {
       const p = decode(fs.readFileSync(file), "image/png");
       fs.writeFileSync(to, encodePng(p.width === MaskSize && p.height === MaskSize ? p : resize(p, MaskSize, MaskSize)));

@@ -12,6 +12,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { applyLayerEdit, bridgeOver, meshMaterials, parseSetup, presetNames, readSetup, sameSetup, setupToJson, templateOf, type BridgeCall, type LayerPatch, type Setup } from "@edgemodders/edgemat-core";
+import { onDisk } from "./gamePath";
 import { slug } from "./config";
 import { encodePng } from "./pixels";
 import { findRecipe } from "./recipe";
@@ -42,10 +43,10 @@ const CarWear: { surface: RegExp; patch: LayerPatch }[] = [
 
 /** A layer a weathering can take over: one of the paint's own dust or grime layers. */
 const Grunge = /\\grunge\\/i;
-const plainSurface = (p: string) => path.basename(p, ".mltemplate").replace(/_/g, " ");
-const maskSlug = (mask: string) => slug(path.basename(mask, ".mlmask"), "paint");
+const plainSurface = (p: string) => path.win32.basename(p, ".mltemplate").replace(/_/g, " ");
+const maskSlug = (mask: string) => slug(path.win32.basename(mask, ".mlmask"), "paint");
 /** The setup edit's file, as carLook.ts's paint edits name it, so painting and weathering share one file. */
-const editFile = (look: VehicleLook, setup: string) => path.join("looks", look.appLook, `${slug(path.basename(setup, ".mlsetup"), "paint")}.mlsetup.json`);
+const editFile = (look: VehicleLook, setup: string) => path.join("looks", look.appLook, `${slug(path.win32.basename(setup, ".mlsetup"), "paint")}.mlsetup.json`);
 
 function ownLook(v: VehicleRecord, words: string): VehicleLook {
   const l = findLook(v, words) ?? v.looks.find((x) => x.made && x.made.title.toLowerCase() === words.toLowerCase().trim());
@@ -100,7 +101,7 @@ async function paintGroups(bridge: ReturnType<typeof bridgeOver>, look: VehicleL
   // A far level of detail's mask set (the Type-66's doors read type66_ext01_masksset_lod.mlmask on their far levels,
   // with the same setups) goes with the main set that shares its setups: not a paint of its own to weather.
   const all = [...groups.values()];
-  const lod = (g: PaintGroup) => /_lod$/i.test(path.basename(g.mask, ".mlmask"));
+  const lod = (g: PaintGroup) => /_lod$/i.test(path.win32.basename(g.mask, ".mlmask"));
   for (const g of all.filter(lod)) {
     const main = all.find((m) => !lod(m) && m.setups.some((s) => g.setups.some((t) => t.setup.toLowerCase() === s.setup.toLowerCase())));
     if (main) (main.lods ??= []).push(g.mask);
@@ -115,7 +116,7 @@ const mainSetup = (g: PaintGroup) => [...g.setups].sort((a, b) => b.parts.size -
 /** A paint group in plain words: its main setup's name and some of its parts. */
 const plainPaint = (g: { setups: { setup: string }[] | string[]; parts: Set<string> | string[] }, main: string) => {
   const parts = [...g.parts];
-  return `${path.basename(main, ".mlsetup").replace(/_/g, " ")} (${parts.slice(0, 4).join(", ")}${parts.length > 4 ? ", ..." : ""})`;
+  return `${path.win32.basename(main, ".mlsetup").replace(/_/g, " ")} (${parts.slice(0, 4).join(", ")}${parts.length > 4 ? ", ..." : ""})`;
 };
 
 /** Each setup of a group as the game has it. */
@@ -130,7 +131,7 @@ async function gameSetups(bridge: ReturnType<typeof bridgeOver>, g: PaintGroup):
 async function maskSizes(call: BridgeCall, mask: string, work: string): Promise<{ count: number; size: number; usual: number }> {
   const archive = path.join(work, "archive");
   const raw = path.join(work, "raw");
-  const file = path.join(archive, mask);
+  const file = onDisk(archive, mask);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await call("archive.extract", { path: mask, outFile: file });
   const done = (await call("project.export", { file, archiveDir: archive, rawDir: raw, options: null })) as { written?: string[] };
@@ -140,7 +141,7 @@ async function maskSizes(call: BridgeCall, mask: string, work: string): Promise<
   for (const w of pngs) {
     // A PNG's width and height are in its header, bytes 16 to 23.
     const head = Buffer.alloc(24);
-    const fd = fs.openSync(path.join(raw, w), "r");
+    const fd = fs.openSync(onDisk(raw, w), "r");
     try {
       fs.readSync(fd, head, 0, 24, 0);
     } finally {
@@ -204,7 +205,7 @@ function pickGroup(groups: PaintGroup[], look: VehicleLook, words?: string): Pai
   if (!outside.length) throw new VehicleError(`No part on the outside of ${plainLook(look)} wears a layered paint to weather.`);
   if (!words?.trim()) return outside[0];
   const w = words.toLowerCase().trim();
-  const base = (p: string, ext: string) => path.basename(p, ext).toLowerCase();
+  const base = (p: string, ext: string) => path.win32.basename(p, ext).toLowerCase();
   const byFile =
     outside.find((g) => base(g.mask, ".mlmask") === w.replace(/\.mlmask$/, "") || g.mask.toLowerCase() === w) ??
     outside.find((g) => g.setups.some((s) => base(s.setup, ".mlsetup") === w.replace(/\.mlsetup$/, "") || s.setup.toLowerCase() === w));
@@ -324,7 +325,7 @@ export async function weatherCar(req: CarWeatherRequest): Promise<CarWeatherResu
     v = readVehicleItem(req.folder);
     look = ownLook(v, req.look);
   }
-  log(`reading the car's shape (${group.parts.size} parts on ${path.basename(group.mask)})`);
+  log(`reading the car's shape (${group.parts.size} parts on ${path.win32.basename(group.mask)})`);
   const model = await loadWeatherModel(view, (node, material) => group.picks.has(`${node}|${material}`), paintWords);
 
   // The masks: baked and written at the set's largest size (1024² on the Type-66), so the set can be written at one
@@ -352,7 +353,7 @@ export async function weatherCar(req: CarWeatherRequest): Promise<CarWeatherResu
   for (const s of group.setups) {
     const game = games.get(s.setup.toLowerCase())!;
     const edit = look.paints?.find((p) => p.setup.toLowerCase() === s.setup.toLowerCase());
-    let setup: Setup = edit ? parseSetup(JSON.parse(fs.readFileSync(path.join(raw, edit.file), "utf8"))) : game;
+    let setup: Setup = edit ? parseSetup(JSON.parse(fs.readFileSync(onDisk(raw, edit.file), "utf8"))) : game;
     for (const l of before?.layers ?? []) if (l.layer < setup.layers.length && l.layer < game.layers.length) setup.layers[l.layer] = { ...game.layers[l.layer] };
     const on: string[] = [];
     for (const l of layers) {
@@ -366,7 +367,7 @@ export async function weatherCar(req: CarWeatherRequest): Promise<CarWeatherResu
       on.push(`layer ${l.layer} ${l.label}`);
     }
     saveEdit(req.folder, look, s.setup, group.mask, [...s.parts], setup, edit);
-    if (on.length) changed.push(`${path.basename(s.setup, ".mlsetup")} (${[...s.parts].join(", ")}): ${on.join(", ")}`);
+    if (on.length) changed.push(`${path.win32.basename(s.setup, ".mlsetup")} (${[...s.parts].join(", ")}): ${on.join(", ")}`);
   }
 
   const entry: CarWeathering = {
@@ -417,8 +418,8 @@ export async function unweatherCar(folder: string, lookName: string, call: Bridg
   const gone = all.filter(
     (x) =>
       !w ||
-      path.basename(x.mask, ".mlmask").toLowerCase() === w.replace(/\.mlmask$/, "") ||
-      x.setups.some((s) => path.basename(s, ".mlsetup").toLowerCase() === w.replace(/\.mlsetup$/, "")) ||
+      path.win32.basename(x.mask, ".mlmask").toLowerCase() === w.replace(/\.mlmask$/, "") ||
+      x.setups.some((s) => path.win32.basename(s, ".mlsetup").toLowerCase() === w.replace(/\.mlsetup$/, "")) ||
       x.parts.some((p) => flat(p) === flat(w)),
   );
   if (!gone.length) return { look: look.name, changed: [], notes: [paint ? `${plainLook(look)}'s paint ${paint} isn't weathered.` : `${plainLook(look)} isn't weathered.`] };
@@ -428,18 +429,18 @@ export async function unweatherCar(folder: string, lookName: string, call: Bridg
   for (const x of gone) {
     for (const s of x.setups) {
       const edit = look.paints?.find((p) => p.setup.toLowerCase() === s.toLowerCase());
-      if (!edit || !fs.existsSync(path.join(raw, edit.file))) continue;
+      if (!edit || !fs.existsSync(onDisk(raw, edit.file))) continue;
       const game = await readSetup(bridge, { gamePath: s });
-      const setup = parseSetup(JSON.parse(fs.readFileSync(path.join(raw, edit.file), "utf8")));
+      const setup = parseSetup(JSON.parse(fs.readFileSync(onDisk(raw, edit.file), "utf8")));
       for (const l of x.layers) if (l.layer < setup.layers.length && l.layer < game.layers.length) setup.layers[l.layer] = { ...game.layers[l.layer] };
       if (!edit.changes.length && sameSetup(setup, game)) {
         // Only the weathering had changed it: the edit goes.
-        fs.rmSync(path.join(raw, edit.file), { force: true });
+        fs.rmSync(onDisk(raw, edit.file), { force: true });
         look.paints = look.paints!.filter((p) => p !== edit);
-      } else fs.writeFileSync(path.join(raw, edit.file), JSON.stringify(setupToJson(setup), null, 2));
+      } else fs.writeFileSync(onDisk(raw, edit.file), JSON.stringify(setupToJson(setup), null, 2));
     }
     fs.rmSync(path.join(raw, "looks", look.appLook, "weathering", maskSlug(x.mask)), { recursive: true, force: true });
-    changed.push(`${path.basename(x.mask, ".mlmask")} (${x.parts.slice(0, 4).join(", ")}${x.parts.length > 4 ? ", ..." : ""}): ${x.layers.map((l) => `layer ${l.layer} back to ${l.was}`).join(", ")}`);
+    changed.push(`${path.win32.basename(x.mask, ".mlmask")} (${x.parts.slice(0, 4).join(", ")}${x.parts.length > 4 ? ", ..." : ""}): ${x.layers.map((l) => `layer ${l.layer} back to ${l.was}`).join(", ")}`);
   }
   look.weathering = all.filter((x) => !gone.includes(x));
   if (!look.weathering.length) delete look.weathering;
@@ -451,6 +452,6 @@ export async function unweatherCar(folder: string, lookName: string, call: Bridg
 /** A look's weathering in plain words, for the Desk and fab_vehicle_look. */
 export function describeCarWeathering(look: VehicleLook): string[] {
   return (look.weathering ?? []).map(
-    (w) => `Weathering on ${path.basename(w.mask, ".mlmask")} (${w.parts.slice(0, 3).join(", ")}${w.parts.length > 3 ? ", ..." : ""})${w.recipe ? `, ${w.recipe}` : ""}: ${w.layers.map((l) => `${l.label} (layer ${l.layer}, was ${l.was})`).join(", ")}`,
+    (w) => `Weathering on ${path.win32.basename(w.mask, ".mlmask")} (${w.parts.slice(0, 3).join(", ")}${w.parts.length > 3 ? ", ..." : ""})${w.recipe ? `, ${w.recipe}` : ""}: ${w.layers.map((l) => `${l.label} (layer ${l.layer}, was ${l.was})`).join(", ")}`,
   );
 }

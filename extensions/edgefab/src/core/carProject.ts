@@ -249,7 +249,7 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
       const last = JSON.parse(fs.readFileSync(recordFile, "utf8")) as CarLookRecord;
       unlock ??= last.unlock;
       for (const f of last.files ?? []) {
-        const file = path.resolve(req.project.dir, f);
+        const file = path.resolve(onDisk(req.project.dir, f));
         if (file.startsWith(path.resolve(req.project.dir) + path.sep)) fs.rmSync(file, { force: true });
       }
     } catch {
@@ -261,7 +261,7 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
     // 1. The paint: each changed setup, as the look's own .mlsetup.
     const setups = new Map<string, string>(); // game setup, lowercase -> the look's
     for (const p of look.paints ?? []) {
-      const file = path.join(raw, p.file);
+      const file = onDisk(raw, p.file);
       if (!fs.existsSync(file)) {
         notes.push(`The paint changed on ${path.win32.basename(p.setup)} is missing on the Desk (${p.file}): that paint goes in as the game has it.`);
         continue;
@@ -278,14 +278,14 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
       log(`writing the weathered mask set ${path.win32.basename(w.mask)}`);
       const archive = path.join(work, "archive");
       const exported = path.join(work, "raw");
-      const maskFile = path.join(archive, w.mask);
+      const maskFile = onDisk(archive, w.mask);
       fs.mkdirSync(path.dirname(maskFile), { recursive: true });
       await req.call("archive.extract", { path: w.mask, outFile: maskFile });
       const done = (await req.call("project.export", { file: maskFile, archiveDir: archive, rawDir: exported, options: null })) as { written?: string[] };
       const list = (done.written ?? []).find((f) => f.toLowerCase().endsWith(".masklist"));
       if (!list) throw new CarAddError(`REDbridge couldn't export the game's mask set ${w.mask}.`);
-      const listFile = path.join(exported, list);
-      const layers = fs.readFileSync(listFile, "utf8").split(/\r?\n/).filter(Boolean).map((f) => path.join(path.dirname(listFile), f));
+      const listFile = onDisk(exported, list);
+      const layers = fs.readFileSync(listFile, "utf8").split(/\r?\n/).filter(Boolean).map((f) => onDisk(path.dirname(listFile), f));
       const name = slug(path.win32.basename(w.mask, ".mlmask"), "mask");
       const mask = toGame(n.folder, `${name}.mlmask`);
       const toRaw = onDisk(req.project.raw, n.folder);
@@ -295,7 +295,7 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
       const names: string[] = [];
       layers.forEach((from, i) => {
         const taken = w.layers.find((l) => l.layer === i);
-        const src = taken ? path.join(raw, taken.file) : from;
+        const src = taken ? onDisk(raw, taken.file) : from;
         if (!fs.existsSync(src)) throw new CarAddError(`The weathering's mask for layer ${i} is missing (${src}).`);
         const pic = decode(fs.readFileSync(src), "image/png");
         // Named _0, _1, ...: WolvenKit adds a white layer 0 of its own when the first file's name doesn't end in _0.
@@ -402,7 +402,7 @@ export async function addCarLook(req: CarAddRequest): Promise<CarAddResult> {
         if (part?.off) notes.push(`The decal ${d.title} is on ${part.name}, which is off in this look: left out.`);
         continue;
       }
-      const file = path.join(raw, d.patch);
+      const file = onDisk(raw, d.patch);
       if (!fs.existsSync(file)) {
         notes.push(`The decal ${d.title}'s patch is missing on the Desk: left out.`);
         continue;
@@ -805,7 +805,7 @@ export async function removeCarLook(project: ProjectFolders, folder: string, loo
   const last = JSON.parse(fs.readFileSync(recordFile, "utf8")) as CarLookRecord;
   const removed: string[] = [];
   for (const f of last.files ?? []) {
-    const file = path.resolve(project.dir, f);
+    const file = path.resolve(onDisk(project.dir, f));
     if (file.startsWith(path.resolve(project.dir) + path.sep) && fs.existsSync(file)) {
       fs.rmSync(file, { force: true });
       removed.push(f);

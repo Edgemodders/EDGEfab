@@ -18,6 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [EDGEfab on Linux](#edgefab-on-linux) | Offline by Claude (WSL's Ubuntu, REDbridge's first Linux build, the game's files); by hand on the owner's Linux laptop | #14, with EDGEkit #11 | 2026-12-24 | Part A **pass** but for pictures, which that REDbridge can't make on Linux. Part B (L1 to L6) **not run**: needs REDbridge's `linux-native` build, REDcode's and EDGEmat's Linux packages and a build-only run of EDGEfab's Release workflow |
 | [Open in EDGEfab on REDcode's 3D view](#open-in-edgefab-on-redcodes-3d-view) | In VS Code | F1 | 2026-12-23 | Steps 1 to 4 **pass**; step 5 (no button on an `.ent`) not run |
 | [A model split into parts keeps them](#a-model-split-into-parts-keeps-them) | Automated; REDbridge for step 2; step 3 in the game | F1 | 2026-12-23 | Steps 1 and 2 **pass**; step 3 (the game) not run |
 | [Search and Filter in the side bar views](#search-and-filter-in-the-side-bar-views) | Offline by Claude (an adversarial review in five rounds; `scripts/viewquery-check.mjs`); on screen by EDGEweb's script | The EDGE tools' convention | 2026-12-21 | Part A **pass**: the review's 17 findings over five rounds all fixed (the fifth found nothing against the rule), the helper's check 22 of 22. Part B **pass** (EDGEweb, on screen): run 1 found 5, fixed the same night; run 2 on `ffbeca0` all 18 as expected. The Pictures tab's History card is a Look for the owner. Since then: rows keep their open state across a filter (helper's check 27 of 27), and one Clear button (2026-12-23, seen on the Desk by Claude, run 3), both for EDGEweb's next run to see |
@@ -76,6 +77,44 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## EDGEfab on Linux
+
+Added 2026-12-24 ([#14](https://github.com/Edgemodders/EDGEfab/issues/14), for EDGEkit's Linux test, [EDGEkit #11](https://github.com/Edgemodders/EDGEkit/issues/11)). The first stage, as REDcode's and EDGEmat's: a game path has backslashes on every system, and Linux takes `base\props\crate.mesh` for one long file name. Every game path now goes onto disk through `onDisk` (core `gamePath.ts`) and is taken apart with `path.win32`; REDbridge is found as `REDbridge` (core `bridge.ts`, `src/keyStore.ts`, EDGEwave's). The release workflow also packages a `linux-x64` VSIX, EDGEkit's copy, kept in the run's artifact (`dist/open-vsx`). Nothing publishes it until the owner says so.
+
+### Part A: without a Linux desktop
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | On Windows, any check with `scripts/pathwatch.cjs` loaded (its first lines say how) | No `join`, `basename` or `dirname` line in EDGEfab's own source with a game path. `relative` lines are only answers to look at |
+| 2 | On Linux, the checks that need no game: `recipe`, `names`, `parts`, `normals`, `weather`, `front`, `gameassets-search`, `project-view`, `pictures` | All pass |
+| 3 | On Linux with REDbridge's Linux build (`EDGEFAB_REDBRIDGE` its folder) and the game's files: `gameprop-check`, `vehicle-check --plain`, `decal-check`, `motion-check` | Pass. With a REDbridge that makes no pictures there: every check but those on masks and drawn materials |
+| 4 | `node tools/package-extension.mjs --target linux-x64 --out <file>` | The same files as the Windows package, the manifest's platform `linux-x64`, no Windows program inside |
+
+**Run 1, 2026-12-24** (Claude; Ubuntu in WSL 2 with Node 18, so each script was bundled into one file first; REDbridge 0.12.0's Linux build of 2026-11-06, reading the game 2.5 install on the Windows drive):
+
+- Step 1 found the places: 8 in `gameProp.ts` before the change, and the car files by reading.
+- Step 2: all pass (29, 4, 9, 3, 30, 3, 6, 23 and 23 checks).
+- Step 3: the car opened whole, every check (39 of 40 parts; REDbridge exports no model for the roof sticker, on Windows neither). Motion 9 of 9: made, packed, read back. Decals 31 of 33, both failures the decal's picture. The game prop: opened at three levels of detail with its parts, looks and names, through the MCP server too; its own masks and the drawn preview fail.
+- **That REDbridge makes no pictures on Linux** (`DirectXTexNet` is Windows only), so masks, the drawn materials, matching and Add to Project's textures are not tested on Linux. REDbridge's branch `linux-native` makes them, by its own notes; its build is the one for part B.
+- Found on the way and fixed: a game part whose own masks couldn't be read lost its layers under the weathering without a word. Weather a Part now stops and offers a base surface.
+- Step 4 as expected (12 files, 1.14 MB).
+- The Windows checks of the changed files, the same evening, all pass: `gameprop-check` (78; its first run timed out once on the MCP server while other checks loaded the PC), `vehicle-check` (27), `carlook-check` (49), `carweather-check` (30), `cardecal-check` (20), `carproject-check` (34), `partedit-check`, `weather-check`, the two keys checks, `annotations`, `wiki`, `recipe` and `project-view`.
+
+### Part B: on the Linux laptop
+
+Before: the owner's Linux laptop (Pop!_OS 22.04, Flatpak Steam, game 2.51 under Proton); EDGEkit's Linux build, or VS Code; REDbridge's `linux-native` build, unpacked, with `chmod +x REDbridge`; the Linux packages of REDcode, EDGEmat and EDGEfab (EDGEfab's from a build-only run of its Release workflow, the artifact **EDGEfab-build**, `open-vsx/edgefab-<version>-linux-x64.vsix`).
+
+| Step | Do | Expected |
+|---|---|---|
+| L1 | Install the three packages. In the settings, **REDcode: Bridge Path** = the folder holding `REDbridge` | The EDGEfab icon in the side bar, its Desk, Project, Library and Game Assets views |
+| L2 | Desk: **Open a Game Prop...**, `air conditioner`, pick `rich_airconditioner_a` | A prop on the Desk; clicked, it shows in 3D in the game's materials |
+| L3 | **Weather a Part...**, body, Rusty edges, keep its own game surfaces | A look `weathered` under the prop, rust on its edges in 3D |
+| L4 | **Import a Model...**, a GLB of your own | A prop on the Desk, its textures in 3D |
+| L5 | With a REDcode project open, **Add to Project** on that prop | The mesh, materials and textures under `source/archive/<mod>/props/<name>/`, in real folders (no backslash in a file name) |
+| L6 | **Open a Game Car...**, `Type-66 Jen Rowley` | The car on the Desk, whole in 3D |
+
+Not expected to work yet: anything through Blender unless `blender` is on the PATH or named in **Blender Path** (not tried), and the Shadow Box (REDnode runs under Proton; unverified).
 
 ## Test files in the game
 

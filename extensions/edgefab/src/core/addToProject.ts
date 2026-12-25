@@ -22,6 +22,7 @@ import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
 import { normalOf } from "./matchBuild";
+import { onDisk } from "./gamePath";
 import { readWeather } from "./weather";
 import { applyPartMaterials, type AppliedPart } from "./partMaterials";
 
@@ -479,7 +480,7 @@ export function deskItem(nameOrFolder: string, desk = deskDir()): string {
 }
 
 export const toGame = (...parts: string[]) => parts.join("\\");
-export const onDisk = (root: string, gamePath: string) => path.join(root, ...gamePath.split("\\"));
+export { onDisk };
 
 export async function addToProject(req: AddRequest): Promise<AddResult> {
   const log = req.log ?? (() => undefined);
@@ -540,7 +541,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     // What the last Add wrote goes, and only that, so old textures aren't packed into the mod. Kept materials stay.
     const stays = new Set(keptNames.flatMap((name) => [before.get(name)!.mi, ...(before.get(name)!.textures ?? [])]).map((f) => path.resolve(onDisk(req.project.archive, f)).toLowerCase()));
     for (const f of beforeFiles) {
-      const file = path.resolve(req.project.dir, f);
+      const file = path.resolve(onDisk(req.project.dir, f));
       if (file.startsWith(path.resolve(req.project.dir) + path.sep) && !stays.has(file.toLowerCase())) fs.rmSync(file, { force: true });
     }
   }

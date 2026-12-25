@@ -48,7 +48,7 @@ async function keyStore(): Promise<KeysApi | undefined> {
   }
 }
 
-/** REDbridge.exe as REDcode finds it: redcode.bridgePath, else the one inside REDcode, else on the PATH. */
+/** REDbridge as REDcode finds it: redcode.bridgePath, else the one inside REDcode, else on the PATH. */
 function bridgeExe(): string | undefined {
   const redcodeDir = vscode.extensions.getExtension(RedcodeId)?.extensionPath;
   return findBridge({
@@ -103,7 +103,7 @@ async function move(): Promise<void> {
   }
   if (!own.length) return;
   const exe = bridgeExe();
-  if (!exe) return log("Keys: EDGEfab's own keys stay in VS Code's secret storage: REDbridge.exe was not found");
+  if (!exe) return log("Keys: EDGEfab's own keys stay in VS Code's secret storage: REDbridge was not found");
   const bridge = new KeysBridge({ exe, dotnetRoot: vscode.workspace.getConfiguration("redcode").get<string>("dotnetRoot") || undefined });
   const moved: string[] = [];
   const kept: string[] = [];

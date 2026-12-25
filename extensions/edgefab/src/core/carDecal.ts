@@ -7,6 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
+import { onDisk } from "./gamePath";
 import { decalPicture, decalSide, findDecal, gameDecals, makePatch, writePatch, DecalError } from "./decal";
 import { history, readShape } from "./weather";
 import { findLook, plainLook, readVehicleItem, showLook, vehicleFile, vehicleRaw, VehicleError, viewIsCurrent, type CarDecal, type VehicleLook, type VehicleRecord } from "./vehicle";
@@ -153,8 +154,8 @@ export function undecalCar(folder: string, lookName: string, which: string): { l
   if (!gone.length) return { look: look.name, changed: [], notes: [`${plainLook(look)} has no decal ${which}. Its decals: ${(look.decals ?? []).map((d) => `${d.id} ${d.title} on the ${d.partName}`).join(", ") || "none"}.`] };
   const raw = vehicleRaw(folder);
   for (const d of gone) {
-    fs.rmSync(path.join(raw, d.patch), { force: true });
-    if (d.picture) fs.rmSync(path.join(raw, d.picture), { force: true });
+    fs.rmSync(onDisk(raw, d.patch), { force: true });
+    if (d.picture) fs.rmSync(onDisk(raw, d.picture), { force: true });
   }
   look.decals = (look.decals ?? []).filter((d) => !gone.includes(d));
   if (!look.decals.length) delete look.decals;
