@@ -60,7 +60,10 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
   private items: Promise<ItemEntry[]> | undefined;
   private tree: vscode.TreeView<GameAssetNode> | undefined;
   /** A folder's open state, kept across a filter or search (VS Code forgets it once either has hidden the folder). */
-  private readonly open = new OpenRows<GameAssetNode>((r) => (r.kind === "folder" ? r.path.toLowerCase() : undefined), () => !!this.filtered || !!this.search);
+  private readonly open = new OpenRows<GameAssetNode>(
+    (r) => (r.kind === "folder" ? r.path.toLowerCase() : r.kind === "group" ? `group:${r.which}` : r.kind === "item" ? `item:${r.item.id}` : r.kind === "body" ? `item:${r.item.id}:${r.body}` : undefined),
+    () => this.idBase(),
+  );
 
   constructor(
     private readonly withBridge: WithBridge,
@@ -373,14 +376,14 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
         return t;
       }
       case "group": {
-        const t = new vscode.TreeItem(node.label, C.Expanded);
+        const t = new vscode.TreeItem(node.label, this.open.state(node, C.Expanded));
         t.id = `${base}group:${node.which}`;
         t.iconPath = new vscode.ThemeIcon(node.which === "items" ? "tag" : "symbol-structure");
         t.tooltip = node.which === "items" ? "Clothing items whose name in the game, record or slot holds every word. Open one for the meshes it wears." : "Meshes whose path holds every word.";
         return t;
       }
       case "item": {
-        const t = new vscode.TreeItem(node.item.name ?? node.item.id, C.Collapsed);
+        const t = new vscode.TreeItem(node.item.name ?? node.item.id, this.open.state(node, C.Collapsed));
         t.id = `${base}item:${node.item.id}`;
         t.iconPath = new vscode.ThemeIcon("tag");
         t.description = [node.item.name ? node.item.id : "", node.item.slot].filter(Boolean).join("  ");
@@ -388,14 +391,14 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
         return t;
       }
       case "body": {
-        const t = new vscode.TreeItem(BodyNames[node.body], C.Expanded);
+        const t = new vscode.TreeItem(BodyNames[node.body], this.open.state(node, C.Expanded));
         t.id = `${base}item:${node.item.id}:${node.body}`;
         t.iconPath = new vscode.ThemeIcon("person");
         return t;
       }
       case "folder": {
         const opens = this.search ? this.shownHits(this.search).meshes.length <= ExpandUpTo : this.filtered ? this.filtered.count <= ExpandUpTo : false;
-        const t = new vscode.TreeItem(node.name, this.search || this.filtered ? (opens ? C.Expanded : C.Collapsed) : this.open.state(node, C.Collapsed));
+        const t = new vscode.TreeItem(node.name, this.open.state(node, opens ? C.Expanded : C.Collapsed));
         // Filtered, found and plain folders differ in their children, so their ids must too.
         t.id = `${base}${node.path.toLowerCase()}`;
         t.description = num(node.meshes);

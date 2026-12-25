@@ -56,7 +56,7 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
   /** A folder's and an item's open state, kept across a filter or search. */
   readonly open = new OpenRows<LibraryNode>(
     (r) => (r.kind === "folder" ? `folder:${r.rel}` : r.kind === "asset" ? `asset:${r.asset.folder}` : undefined),
-    () => !!this.query.filter || !!this.query.search,
+    () => this.query.now,
   );
   /** Per query: how many rows show under a folder, at any depth (by its path), and an item's search words (by its folder). */
   private readonly folderShows = new Map<string, number>();
@@ -220,12 +220,11 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
     }
     if (node.kind === "folder") {
       // Filtered, folders open by themselves to show what passed (and their ids differ from the plain tree's).
-      const q = this.query;
-      const on = q.filter || q.search ? `${q.search ? `s:${q.search.text}:` : ""}${q.filter ? `f:${q.filter.pattern}:` : ""}` : "";
+      const on = this.query.now;
       // Under a search or filter a folder opens by itself only when few rows show in it (Game Assets caps it too).
       const root = libraryRoot();
       const open = !!on && !!root && this.folderCount(root, node.rel) <= OpenUpTo;
-      const t = new vscode.TreeItem(node.name, on ? (open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed) : this.open.state(node, vscode.TreeItemCollapsibleState.Collapsed));
+      const t = new vscode.TreeItem(node.name, this.open.state(node, open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed));
       if (on) t.id = `${on}${node.rel}`;
       t.iconPath = vscode.ThemeIcon.Folder;
       t.resourceUri = vscode.Uri.file(path.join(libraryRoot() ?? "", ...node.rel.split("/")));

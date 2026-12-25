@@ -65,7 +65,7 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   /** Filter by a row's name and game paths (the view holds only names, so no Search). */
   readonly query = new ViewQuery("project", "Project view", () => this.changed.fire());
   /** A group's open state, kept across a filter. */
-  readonly open = new OpenRows<ProjectNode>((r) => (r.kind === "projgroup" ? `group:${r.group}` : undefined), () => !!this.query.filter);
+  readonly open = new OpenRows<ProjectNode>((r) => (r.kind === "projgroup" ? `group:${r.group}` : undefined), () => this.query.now);
   private project: OpenProject | undefined;
   private watchers: vscode.FileSystemWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;

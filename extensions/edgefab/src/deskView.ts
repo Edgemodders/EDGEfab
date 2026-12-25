@@ -139,7 +139,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
   /** A prop's and its parts row's open state, kept across a filter or search. */
   readonly open = new OpenRows<Item>(
     (r) => (r.kind === "desk" ? `desk:${r.entry.folder}` : r.kind === "parts" ? `parts:${r.entry.folder}` : undefined),
-    () => !!this.query.filter || !!this.query.search,
+    () => this.query.now,
   );
 
   refresh(): void {

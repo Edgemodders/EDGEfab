@@ -81,22 +81,36 @@ q.mark(9, 9);
 check("neither on: no mark", tree.description === undefined && tree.message === undefined);
 
 // ---- Rows keep their open state across a filter (EDGEfx's finding: VS Code forgets it) ---------------------------------
-let querying = false;
+let query = "";
 const handlers = {};
 const fakeTree = { onDidExpandElement: (h) => ((handlers.expand = h), { dispose() {} }), onDidCollapseElement: (h) => ((handlers.collapse = h), { dispose() {} }) };
-const rows = new OpenRows((r) => r.key, () => querying);
+const rows = new OpenRows((r) => r.key, () => query);
 rows.watch(fakeTree);
 const a = { key: "folder:a" }, b = { key: "folder:b" }, line = { key: undefined };
 handlers.expand({ element: a });
 check("a folder opened by hand is given back open", rows.state(a, 1) === 2);
 check("others keep their own state", rows.state(b, 1) === 1 && rows.state(line, 0) === 0);
-querying = true;
+query = "f:crate:";
+check("while a filter is on, the view opens rows by its own rules", rows.state(a, 1) === 1 && rows.state(b, 2) === 2);
+handlers.expand({ element: b });
+check("but a row opened by hand then stays open", rows.state(b, 1) === 2);
+query = "";
+check("once it's cleared, each row is as it was left before", rows.state(a, 1) === 2 && rows.state(b, 1) === 1);
+query = "f:crate:";
+handlers.collapse({ element: b });
+check("a row the filter opened, folded by hand, stays folded when the view is drawn again", rows.state(b, 2) === 1);
+query = "f:barrel:";
+check("another filter starts afresh", rows.state(b, 2) === 2);
 handlers.collapse({ element: a });
-check("while a filter is on, nothing is recorded and the view's own state stands", rows.state(a, 2) === 2);
-querying = false;
-check("and once it's cleared, the folder comes back open as left", rows.state(a, 1) === 2);
+query = "";
+check("folded under a filter, still folded once it's cleared", rows.state(a, 2) === 1);
+handlers.expand({ element: a });
 handlers.collapse({ element: a });
-check("closed by hand, given back closed", rows.state(a, 2) === 1);
+check("closed by hand with nothing on, given back closed", rows.state(a, 2) === 1);
+q.setFilter("crate");
+const one = q.now;
+q.setSearch("rusty");
+check("what is on is one string, new with each change, empty with neither", !!one && q.now !== one && (q.setFilter(), q.setSearch(), q.now === ""));
 
 // One Clear button per view (EDGEweb's rule, 2026-12-23): the same icon, in the same place, the filter's first.
 const pkg = JSON.parse(fs.readFileSync(path.join(here, "../package.json"), "utf8")).contributes;
@@ -106,6 +120,13 @@ for (const v of ["desk", "library", "gameAssets"]) {
   const f = button(`edgefab.${v}.clearFilter`), s = button(`edgefab.${v}.clearSearch`);
   check(`${v}: one Clear button at a time, the filter first`, icon(f.command) === "$(clear-all)" && icon(s.command) === "$(clear-all)" && f.group === s.group && s.when.endsWith(`edgefab.${v}Searched && !edgefab.${v}Filtered`));
   check(`${v}: both in the command palette while they are on`, ["Filter", "Search"].every((w) => pkg.menus.commandPalette.find((m) => m.command === `edgefab.${v}.clear${w}`)?.when === `edgefab.${v}${w}ed`));
+}
+
+// The funnel is filled while a filter is on (the owner, 2026-12-25): two commands, one shown at a time, one place.
+for (const v of ["desk", "project", "library", "gameAssets"]) {
+  const off = button(`edgefab.${v}.filter`), on = button(`edgefab.${v}.filterChange`);
+  check(`${v}: the funnel is filled while a filter is on, and only then`, icon(off.command) === "$(filter)" && icon(on.command) === "$(filter-filled)" && off.group === on.group && off.when === `view == edgefab.${v} && !edgefab.${v}Filtered` && on.when === `view == edgefab.${v} && edgefab.${v}Filtered`);
+  check(`${v}: once in the command palette`, pkg.menus.commandPalette.find((m) => m.command === on.command)?.when === "false");
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

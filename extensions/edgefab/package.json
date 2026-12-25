@@ -503,6 +503,12 @@
         "icon": "$(filter)"
       },
       {
+        "command": "edgefab.gameAssets.filterChange",
+        "title": "Filter...",
+        "category": "EDGEfab",
+        "icon": "$(filter-filled)"
+      },
+      {
         "command": "edgefab.gameAssets.clearFilter",
         "title": "Clear the Filter",
         "category": "EDGEfab",
@@ -549,6 +555,12 @@
         "icon": "$(filter)"
       },
       {
+        "command": "edgefab.desk.filterChange",
+        "title": "Filter...",
+        "category": "EDGEfab",
+        "icon": "$(filter-filled)"
+      },
+      {
         "command": "edgefab.desk.clearFilter",
         "title": "Clear the Filter",
         "category": "EDGEfab",
@@ -561,6 +573,12 @@
         "icon": "$(filter)"
       },
       {
+        "command": "edgefab.project.filterChange",
+        "title": "Filter...",
+        "category": "EDGEfab",
+        "icon": "$(filter-filled)"
+      },
+      {
         "command": "edgefab.project.clearFilter",
         "title": "Clear the Filter",
         "category": "EDGEfab",
@@ -571,6 +589,12 @@
         "title": "Filter...",
         "category": "EDGEfab",
         "icon": "$(filter)"
+      },
+      {
+        "command": "edgefab.library.filterChange",
+        "title": "Filter...",
+        "category": "EDGEfab",
+        "icon": "$(filter-filled)"
       },
       {
         "command": "edgefab.library.clearFilter",
@@ -655,7 +679,12 @@
         },
         {
           "command": "edgefab.gameAssets.filter",
-          "when": "view == edgefab.gameAssets",
+          "when": "view == edgefab.gameAssets && !edgefab.gameAssetsFiltered",
+          "group": "navigation@3"
+        },
+        {
+          "command": "edgefab.gameAssets.filterChange",
+          "when": "view == edgefab.gameAssets && edgefab.gameAssetsFiltered",
           "group": "navigation@3"
         },
         {
@@ -705,7 +734,12 @@
         },
         {
           "command": "edgefab.desk.filter",
-          "when": "view == edgefab.desk",
+          "when": "view == edgefab.desk && !edgefab.deskFiltered",
+          "group": "navigation@6"
+        },
+        {
+          "command": "edgefab.desk.filterChange",
+          "when": "view == edgefab.desk && edgefab.deskFiltered",
           "group": "navigation@6"
         },
         {
@@ -715,7 +749,12 @@
         },
         {
           "command": "edgefab.project.filter",
-          "when": "view == edgefab.project",
+          "when": "view == edgefab.project && !edgefab.projectFiltered",
+          "group": "navigation@2"
+        },
+        {
+          "command": "edgefab.project.filterChange",
+          "when": "view == edgefab.project && edgefab.projectFiltered",
           "group": "navigation@2"
         },
         {
@@ -725,7 +764,12 @@
         },
         {
           "command": "edgefab.library.filter",
-          "when": "view == edgefab.library",
+          "when": "view == edgefab.library && !edgefab.libraryFiltered",
+          "group": "navigation@5"
+        },
+        {
+          "command": "edgefab.library.filterChange",
+          "when": "view == edgefab.library && edgefab.libraryFiltered",
           "group": "navigation@5"
         },
         {
@@ -1240,6 +1284,10 @@
           "when": "false"
         },
         {
+          "command": "edgefab.gameAssets.filterChange",
+          "when": "false"
+        },
+        {
           "command": "edgefab.gameAssets.clearFilter",
           "when": "edgefab.gameAssetsFiltered"
         },
@@ -1360,6 +1408,10 @@
           "when": "false"
         },
         {
+          "command": "edgefab.desk.filterChange",
+          "when": "false"
+        },
+        {
           "command": "edgefab.desk.clearFilter",
           "when": "edgefab.deskFiltered"
         },
@@ -1368,11 +1420,19 @@
           "when": "false"
         },
         {
+          "command": "edgefab.project.filterChange",
+          "when": "false"
+        },
+        {
           "command": "edgefab.project.clearFilter",
           "when": "edgefab.projectFiltered"
         },
         {
           "command": "edgefab.library.filter",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.library.filterChange",
           "when": "false"
         },
         {

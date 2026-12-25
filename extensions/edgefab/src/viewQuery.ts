@@ -60,6 +60,11 @@ export class ViewQuery {
     this.changed();
   }
 
+  /** What is on now, as one string; "" with neither. For row ids, and for OpenRows to start afresh when it changes. */
+  get now(): string {
+    return `${this.search ? `s:${this.search.text}:` : ""}${this.filter ? `f:${this.filter.pattern}:` : ""}`;
+  }
+
   /**
    * Whether a row passes the filter: every typed word in one of its names or paths (`texts`, each on its own, so words
    * or a * pattern never span two of them).
@@ -130,13 +135,20 @@ export class ViewQuery {
 /**
  * Which rows the modder opened or closed, kept by the view itself: VS Code forgets a row's state once a filter or a
  * search has hidden it, so a folder that was open came back folded after Clear the Filter (EDGEfx's finding, its
- * efccda6). Recorded only while no filter or search is on (a filtered view opens rows by its own rules), and given back
- * as each row is drawn again. `key` names a row; undefined for rows that don't open.
+ * efccda6). Given back as each row is drawn again. `key` names a row; undefined for rows that don't open.
+ *
+ * While a filter or search is on, the view opens rows by its own rules, except a row the modder opened or folded
+ * since: that stays as they left it (the owner, 2026-12-25: "folded stays folded, in every tool"). Each new filter or
+ * search starts afresh. A row folded then stays folded once it is cleared too; one opened then doesn't stay open (it
+ * was opened to look at what passed), as in EDGEdeck.
  */
 export class OpenRows<T> {
   private readonly open = new Map<string, boolean>();
+  /** The same under the filter or search that is on, `during.query`. */
+  private during = { query: "", open: new Map<string, boolean>() };
 
-  constructor(private readonly key: (row: T) => string | undefined, private readonly querying: () => boolean) {}
+  /** `query`: what filter and search are on, as one string; "" with neither. */
+  constructor(private readonly key: (row: T) => string | undefined, private readonly query: () => string) {}
 
   /** Listens to a tree's expand and collapse; answers what to dispose. */
   watch(tree: vscode.TreeView<T>): vscode.Disposable[] {
@@ -144,16 +156,24 @@ export class OpenRows<T> {
   }
 
   private set(row: T, open: boolean): void {
-    if (this.querying()) return;
     const k = this.key(row);
-    if (k !== undefined) this.open.set(k, open);
+    if (k === undefined) return;
+    const now = this.now();
+    now.set(k, open);
+    if (now !== this.open && !open) this.open.set(k, false);
   }
 
-  /** A row's state: as the modder left it, else `fallback`; while a filter or search is on, always `fallback`. */
+  /** The states that count now: the view's own, or those since this filter or search came on. */
+  private now(): Map<string, boolean> {
+    const query = this.query();
+    if (query !== this.during.query) this.during = { query, open: new Map() };
+    return query ? this.during.open : this.open;
+  }
+
+  /** A row's state: as the modder left it, else `fallback` (what the view itself would do). */
   state(row: T, fallback: vscode.TreeItemCollapsibleState): vscode.TreeItemCollapsibleState {
-    if (this.querying()) return fallback;
     const k = this.key(row);
-    const was = k === undefined ? undefined : this.open.get(k);
+    const was = k === undefined ? undefined : this.now().get(k);
     return was === undefined ? fallback : was ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
   }
 }
