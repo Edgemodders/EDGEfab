@@ -61,6 +61,29 @@ export const NpcFaceGraph: Record<CharacterGender, string> = {
   male: toGame("base", "animations", "facial", "_facial_graphs", "man_average_sermo.animgraph"),
 };
 
+/**
+ * An entVisualControllerComponent for a look, shaped as the plain NPC's own (`from`, its look's components), listing
+ * every component with a mesh (its name, mesh and mesh appearance). The citizen's cooked data and far proxy are its
+ * look's, so they're left out.
+ */
+export function visualController(from: Json[], components: Json[], id: string): Json | undefined {
+  const shape = from.find((c) => c.$type === "entVisualControllerComponent");
+  if (!shape) return undefined;
+  const out = structuredClone(shape);
+  delete out.cookedAppearanceData;
+  delete out.meshProxy;
+  out.id = id;
+  out.appearanceDependency = components
+    .filter((c) => c.mesh?.DepotPath && c.$type !== "entVisualControllerComponent")
+    .map((c) => ({
+      $type: "entVisualControllerDependency",
+      appearanceName: { $type: "CName", $storage: "string", $value: String(val(c.meshAppearance) ?? "default") },
+      componentName: { $type: "CName", $storage: "string", $value: String(val(c.name)) },
+      mesh: structuredClone(c.mesh),
+    }));
+  return out;
+}
+
 /** An option the NPC leaves out: first person, photo mode, proxies, censored variants, a quest's bruises, the censor's underpants. */
 const NotForNpc = /fpp|photomode|proxy|censored|finalscenebruises|underpants/i;
 /**
@@ -371,12 +394,23 @@ export async function addCharacterToProject(req: NpcAddRequest): Promise<NpcAddR
     // The face's animation graph an NPC's: V's head brings the character creator's (paperdoll), which doesn't blink or
     // move in the world (EF16, 2026-12-25: her face bones stood at rest beside a citizen's).
     const faceRig = components.find((c) => c.$type === "entAnimatedComponent" && val(c.name) === "face_rig");
-    if (faceRig) faceRig.graph = rp(NpcFaceGraph[gender]);
+    if (faceRig) {
+      faceRig.graph = rp(NpcFaceGraph[gender]);
+      // The facial setup of the face the rig mostly comes from (the eyes' donor; each of V's faces has one beside its
+      // skeleton), in place of V's own player setup.
+      const eyes = face.donors?.eyes;
+      if (eyes && /_skeleton\.rig$/i.test(eyes)) faceRig.facialSetup = rp(eyes.replace(/_skeleton\.rig$/i, "_rigsetup.facialsetup"));
+    }
 
     // The .app: the plain NPC's, with this one look.
     const appJson = structuredClone(template);
     const root = appJson.Data.RootChunk;
     const wrapper = structuredClone(root.appearances[0]);
+    // The look's visual controller, as every citizen look carries: without it the face's animation never starts (EF16,
+    // 2026-12-25: the face at animation level 4, at rest; with it level 0, blinking and talking).
+    const controller = visualController(wrapper.Data.components ?? [], components, componentId(`${n.record}:AppearanceVisualController`));
+    if (controller) components.push(controller);
+    else notes.push("The plain NPC's look has no visual controller to copy: the face may not move.");
     const def = wrapper.Data;
     def.name = cn(n.look);
     def.components = components;

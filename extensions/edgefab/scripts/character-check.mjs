@@ -296,9 +296,14 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
     const noProject = await call("fab_character_add", { character: "Ripperdoc", to: "project", project: data });
     check("fab_character_add: a folder that isn't a project is said", noProject.error && /not a WolvenKit project/.test(noProject.text));
   }
-  // Without the game the box says so; it never starts or touches the game.
-  const b = await call("fab_character_box", { character: "Ripperdoc" });
-  check("the Shadow Box with no game says so", b.error && /Start the game with REDnode|Shadow Box/.test(b.text), b.text);
+  // Without the game the box says so; it never starts or touches the game. With the game running (REDnode answers on
+  // its port) the check is left out, so it never opens the box in someone's game (EF16's sitting, 2026-12-25).
+  const gameOn = await fetch("http://127.0.0.1:41820/mcp", { method: "GET", signal: AbortSignal.timeout(1500) }).then(() => true, () => false);
+  if (gameOn) console.log("skip the Shadow Box with no game says so: the game is running");
+  else {
+    const b = await call("fab_character_box", { character: "Ripperdoc" });
+    check("the Shadow Box with no game says so", b.error && /Start the game with REDnode|Shadow Box/.test(b.text), b.text);
+  }
   await client.close();
 }
 
@@ -435,6 +440,10 @@ if (withBridge) {
     check("CDd: the clothes for her body, V's own (pwa)", has(/l1_012_pwa_pants__jeans_tight\.mesh$/) && comps.some((c) => /\\feet\\.*_pwa_/.test(String(v(c.mesh?.DepotPath) ?? ""))));
     const faceRigComp = comps.find((c) => c.$type === "entAnimatedComponent" && v(c.name) === "face_rig");
     check("CDd: the face animated by a citizen's graph, not the creator's paperdoll (EF16: no blinking)", v(faceRigComp?.graph?.DepotPath) === core.NpcFaceGraph.female, v(faceRigComp?.graph?.DepotPath));
+    check("CDd: the facial setup the eyes' donor face's, beside its skeleton", v(faceRigComp?.facialSetup?.DepotPath) === npc.face.donors.eyes.replace(/_skeleton\.rig$/i, "_rigsetup.facialsetup") && (await exists(v(faceRigComp.facialSetup.DepotPath))), v(faceRigComp?.facialSetup?.DepotPath));
+    const vc = comps.find((c) => c.$type === "entVisualControllerComponent");
+    const meshComps = comps.filter((c) => c.mesh?.DepotPath && c.$type !== "entVisualControllerComponent");
+    check("CDd: a visual controller listing every mesh of the look, as a citizen's (EF16: without it the face never animated)", !!vc && vc.appearanceDependency.length === meshComps.length && vc.appearanceDependency.every((d, k) => v(d.componentName) === v(meshComps[k].name)) && [undefined, "0"].includes(v(vc.cookedAppearanceData?.DepotPath)), vc ? `${vc.appearanceDependency.length} of ${meshComps.length}` : "none");
     check("CDd: no arm cyberware, first person, photo mode or proxy", !has(/mantisblade|launcher|strongarms|monowire|_fpp_|photo_mode|\\proxy\\/));
     check("CDd: under shoes, no bare feet", !has(/l0_000_pwa_base__(cs_flat|full)\.mesh$/));
     const compNames = comps.map((c) => v(c.name));
