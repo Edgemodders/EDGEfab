@@ -55,6 +55,12 @@ export const NpcBase: Record<CharacterGender, { ent: string; app: string; record
   },
 };
 
+/** The face's animation graph the game's own citizens use (citizen__default_wa.app's face_rig; man_average for men). */
+export const NpcFaceGraph: Record<CharacterGender, string> = {
+  female: toGame("base", "animations", "facial", "_facial_graphs", "woman_average_sermo.animgraph"),
+  male: toGame("base", "animations", "facial", "_facial_graphs", "man_average_sermo.animgraph"),
+};
+
 /** An option the NPC leaves out: first person, photo mode, proxies, censored variants, a quest's bruises, the censor's underpants. */
 const NotForNpc = /fpp|photomode|proxy|censored|finalscenebruises|underpants/i;
 /**
@@ -362,6 +368,10 @@ export async function addCharacterToProject(req: NpcAddRequest): Promise<NpcAddR
     // from the per-face rigs, so the joints match the shapes.
     const face = await bakeFace({ ...req, item, names: n, components, work, files, rel, log });
     notes.push(...face.notes);
+    // The face's animation graph an NPC's: V's head brings the character creator's (paperdoll), which doesn't blink or
+    // move in the world (EF16, 2026-12-25: her face bones stood at rest beside a citizen's).
+    const faceRig = components.find((c) => c.$type === "entAnimatedComponent" && val(c.name) === "face_rig");
+    if (faceRig) faceRig.graph = rp(NpcFaceGraph[gender]);
 
     // The .app: the plain NPC's, with this one look.
     const appJson = structuredClone(template);
@@ -433,6 +443,8 @@ export async function addCharacterToProject(req: NpcAddRequest): Promise<NpcAddR
         `  entityTemplatePath: ${n.ent}`,
         `  appearanceName: ${n.look}`,
         `  displayName: LocKey#${n.textKey}`,
+        // The scanner shows fullDisplayName, which otherwise stays the base NPC's (EF16, 2026-12-25: "Nell Rees").
+        `  fullDisplayName: LocKey#${n.textKey}`,
       ].join("\n") + "\n",
     );
     files.push(rel(yaml));

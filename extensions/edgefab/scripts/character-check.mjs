@@ -433,6 +433,8 @@ if (withBridge) {
     check("CDd bake: the baked head's eyelid bound where the rig has it, its Head joint as before", JSON.stringify(brm(baked, "l_J_eye_lid_up_rowA_0_JNT")) !== JSON.stringify(brm(base, "l_J_eye_lid_up_rowA_0_JNT")) && Math.abs(brm(baked, "Head").W.X - brm(base, "Head").W.X) < 1e-4);
     check("CDd bake: its materials and appearances the base mesh's", baked.appearances.length === base.appearances.length);
     check("CDd: the clothes for her body, V's own (pwa)", has(/l1_012_pwa_pants__jeans_tight\.mesh$/) && comps.some((c) => /\\feet\\.*_pwa_/.test(String(v(c.mesh?.DepotPath) ?? ""))));
+    const faceRigComp = comps.find((c) => c.$type === "entAnimatedComponent" && v(c.name) === "face_rig");
+    check("CDd: the face animated by a citizen's graph, not the creator's paperdoll (EF16: no blinking)", v(faceRigComp?.graph?.DepotPath) === core.NpcFaceGraph.female, v(faceRigComp?.graph?.DepotPath));
     check("CDd: no arm cyberware, first person, photo mode or proxy", !has(/mantisblade|launcher|strongarms|monowire|_fpp_|photo_mode|\\proxy\\/));
     check("CDd: under shoes, no bare feet", !has(/l0_000_pwa_base__(cs_flat|full)\.mesh$/));
     const compNames = comps.map((c) => v(c.name));
@@ -442,6 +444,7 @@ if (withBridge) {
     check("CDd: the .ent, the plain citizen's with this one look", entRoot.components.length > 100 && entRoot.appearances.length === 1 && v(entRoot.appearances[0].appearanceResource.DepotPath) === npc.names.app && v(entRoot.defaultAppearance) === "preset_check");
     const yaml = fs.readFileSync(path.join(project.dir, "source", "resources", npc.names.yaml), "utf8");
     check("CDd: the TweakXL record names the .ent, the look and the name", yaml.includes("Character.npccheck_preset_check:") && yaml.includes(`  $base: ${core.NpcBase.female.record}`) && yaml.includes(`  entityTemplatePath: ${npc.names.ent}`) && yaml.includes("  appearanceName: preset_check") && yaml.includes(`LocKey#${npc.names.textKey}`));
+    check("CDd: the scanner's name too, fullDisplayName (EF16: the base NPC's name showed)", yaml.includes(`  fullDisplayName: LocKey#${npc.names.textKey}`));
     const xl = fs.readFileSync(path.join(project.dir, "source", "resources", npc.names.xl), "utf8");
     const texts = await readBack(npc.names.texts);
     check("CDd: its name in the game, through the .xl", xl.includes(npc.names.texts) && texts.root.Data.entries[0].secondaryKey === npc.names.textKey && texts.root.Data.entries[0].femaleVariant === "Preset check");

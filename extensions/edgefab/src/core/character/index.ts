@@ -17,7 +17,7 @@ export {
   type IconRef, type Wardrobe, type WardrobeItem, type WardrobeSlot,
 } from "./wardrobe";
 export { characterWardrobe, dress, dressIn, dressedWords, wornOf, type DressPick, type DressResult, type Worn } from "./dress";
-export { addCharacterToProject, npcNames, npcParts, NpcBase, NpcError, type NpcAddRequest, type NpcAddResult, type NpcNames, type NpcPart } from "./npc";
+export { addCharacterToProject, npcNames, npcParts, NpcBase, NpcError, NpcFaceGraph, type NpcAddRequest, type NpcAddResult, type NpcNames, type NpcPart } from "./npc";
 export { addCharacterToLibrary, type CharacterLibraryResult } from "./characterLibrary";
 export { projectCharacters, type ProjectCharacter } from "./projectCharacters";
 export { bakeGlb, composeFaceRig, facePicks, faceRigs, rigModelSpace, FaceFeatures, type BakeResult, type FaceFeature, type FacePicks } from "./faceBake";
