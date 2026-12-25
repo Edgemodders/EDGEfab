@@ -22,14 +22,23 @@ const TAG = 'edge-shadow-box';
  * owner, SB1 step 9). Music stays. Set as the Settings menu sets them; opening the game's menu closes the box first.
  */
 const QUIET = ['SfxVolume', 'DialogueVolume', 'CarRadioVolume', 'RadioportVolume'];
+/**
+ * The game's own restrictions put on V while the box is open, so a click the overlay doesn't take fires no gun and
+ * moves no one (the owner, SB1 step 4 on 0.1.3: sparks behind the drum). Taken off when the box closes.
+ */
+const RESTRICT = ['GameplayRestriction.NoCombat', 'GameplayRestriction.NoMovement'];
 /** The scene tier that hides the game's HUD, as its cutscenes do. */
 const HUD_HIDDEN = 4;
 
+/** The height the room's floor stands at, in world metres: over every building in Night City and the Badlands. */
+export const AboveWorld = 1500;
 /** The room inside: metres from its middle to a wall, and its height. */
 export const Room = { half: 7, height: 7 };
 const Reach = 6.7; // the camera and the lamp stay this side of the walls
 const Lift = 0.02; // objects stand this far over the floor, so the two don't flicker
 const Fov = 40;
+/** The lamp's beam at first, in degrees: its outer angle, as the lamp's entity has it (make-assets.mjs). */
+const Beam = 75;
 export const MostObjects = 12;
 
 const rad = (d) => (d * Math.PI) / 180;
@@ -50,7 +59,7 @@ const box = {
   /** Turned by the mouse: every object round the middle of the floor. */
   yaw: 0,
   view: { around: 30, above: 12, distance: 3, height: 0.5, right: 0 },
-  light: { around: 65, above: 45, distance: 5.5, brightness: 4000, color: '#ffffff' },
+  light: { around: 65, above: 45, distance: 5.5, brightness: 4000, color: '#ffffff', beam: 75 },
   time: 'stopped',
   note: '',
 };
@@ -62,6 +71,8 @@ let camera = null; // { id, ref }
 let home = null; // the view a double click goes back to
 let was = {}; // the game's state as last heard
 let interactive = false; // the player has had the mouse in the box since it opened
+let lampPlaced = false; // a caller set the lamp's distance: frame() leaves it, until the box closes
+let took = false; // the box took the mouse itself (REDnode 0.102.0's ui.takeMouse, REDnode #73), so no F10 is needed
 
 /** The box in plain values, for callers and the page. */
 export function state() {
@@ -70,6 +81,8 @@ export function state() {
     opening: box.opening,
     // Whether the player has the mouse in REDnode's windows (F10). Without it the game keeps it, and the panel is hidden.
     mouse: was.overlay === 'interactive',
+    // Whether the box took the mouse itself, or will as soon as the game is in front: no F10 to press.
+    takes: took,
     by: box.by,
     title: box.title,
     objects: [...objects.values()].map((o) => ({ key: o.key, title: o.title, by: o.by, ...o.what, at: o.at, yaw: o.yaw, entityId: o.id?.hash ?? '' })),
@@ -123,6 +136,15 @@ async function player() {
 }
 const timeSystem = () => api.GameInstance.GetTimeSystem(game.instance);
 
+/** RESTRICT on V, or off again. */
+async function restrict(on) {
+  const v = await player();
+  for (const id of RESTRICT) {
+    if (on) await api.$static('StatusEffectHelper', 'ApplyStatusEffect;GameObjectTweakDBIDFloat', v, id, 0);
+    else await api.$static('StatusEffectHelper', 'RemoveStatusEffect;GameObjectTweakDBIDUint32', v, id, 1);
+  }
+}
+
 /** The game's volume settings: read them, or set the ones given. Answers what they were. */
 async function volumes(set) {
   const settings = await api.GameInstance.GetSettingsSystem(game.instance);
@@ -152,9 +174,11 @@ async function sceneTier(value) {
 }
 
 /** A rotation that looks from `at` to `to`: +Y forward, yaw about Z, then pitch about X. */
-function lookAt(at, to) {
+function lookAt(at, to, around = 0) {
   const d = { x: to.x - at.x, y: to.y - at.y, z: to.z - at.z };
-  const yaw = Math.atan2(d.y, d.x) - Math.PI / 2;
+  // Straight down (or up) there is no heading to take from the line: the one it came round from (EDGEmat's ask, 90°).
+  const flat = Math.hypot(d.x, d.y) < 1e-4;
+  const yaw = (flat ? Math.atan2(-Math.sin(rad(around)), -Math.cos(rad(around))) : Math.atan2(d.y, d.x)) - Math.PI / 2;
   const pitch = Math.atan2(d.z, Math.hypot(d.x, d.y));
   const cz = Math.cos(yaw / 2), sz = Math.sin(yaw / 2), cx = Math.cos(pitch / 2), sx = Math.sin(pitch / 2);
   return { i: cz * sx, j: sz * sx, k: sz * cx, r: cz * cx };
@@ -167,12 +191,17 @@ function onBall({ around, above, distance }, to) {
     y: clamp(to.y + Math.sin(rad(around)) * flat, box.centre.y - Reach, box.centre.y + Reach),
     z: clamp(to.z + Math.sin(rad(above)) * distance, box.centre.z + 0.05, box.centre.z + Room.height - 0.3),
   };
-  return { at, orientation: lookAt(at, to) };
+  return { at, orientation: lookAt(at, to, around) };
 }
-/** What the view turns round: the middle of the floor, at the view's height, moved sideways by a pan. */
+/**
+ * What the view turns round: the middle of the floor, or the object `look({ object })` named (EDGEmat's ask: a close-up
+ * of one candidate among several), at the view's height, moved sideways by a pan.
+ */
 function target() {
   const side = rad(box.view.around + 90);
-  return { x: box.centre.x + Math.cos(side) * box.view.right, y: box.centre.y + Math.sin(side) * box.view.right, z: box.centre.z + box.view.height };
+  const o = box.view.object ? objects.get(box.view.object) : undefined;
+  const base = o ? poseOf(o).at : box.centre;
+  return { x: base.x + Math.cos(side) * box.view.right, y: base.y + Math.sin(side) * box.view.right, z: (o ? base.z : box.centre.z) + box.view.height };
 }
 /** Where an object stands now: its own place on the floor, turned with the box. */
 function poseOf(o) {
@@ -299,7 +328,8 @@ function frame() {
   }
   const radius = Math.hypot(height / 2, reach);
   box.view = { around: 30, above: 12, distance: clamp((radius / Math.tan(rad(Fov / 2))) * 1.1, 0.3, Reach), height: height / 2, right: 0 };
-  box.light.distance = clamp(radius * 2.5, 2.2, 6);
+  // A lamp a caller placed stays where they put it (EDGEmat's measuring, 2026-12-22: show() moved it in to 2.2 m).
+  if (!lampPlaced) box.light.distance = clamp(radius * 2.5, 2.2, 6);
   home = { ...box.view };
 }
 
@@ -338,8 +368,14 @@ async function makeRoom() {
   if (!s.world) throw new Error('Load a save first: the Shadow Box stands above V.');
   if (s.menu) throw new Error("Close the game's menu first, then open the Shadow Box.");
   const p = await (await player()).GetWorldPosition();
+  // The last box's mouse doesn't count for this one: kept, the first change of state while this one opened closed it
+  // (the owner, SB1 on 0.1.4: F10 twice, then View again, showed it for a moment).
+  interactive = false;
   const why = await mount();
-  box.centre = { x: p.X, y: p.Y, z: p.Z + 40 };
+  // High above anything the game builds, over V, whatever V stands in: indoors, 40 m above V put the room among a
+  // building's upper floors (SB1 run 4). The camera goes there and comes back, as EDGEbuilder's editor camera does;
+  // EDGEbuilder's B2b test found the world stays loaded with the camera far from V (the owner's idea, 2026-12-21).
+  box.centre = { x: p.X, y: p.Y, z: Math.max(AboveWorld, p.Z + 40) };
   box.yaw = 0;
   box.note = '';
   const at = { ground: false, alwaysSpawned: true, tags: [TAG] };
@@ -372,7 +408,20 @@ async function makeRoom() {
     await volumes()
       .then((was) => (remember({ volumes: was }), volumes(Object.fromEntries(Object.keys(was).map((k) => [k, 0])))))
       .catch((err) => console.log(`The world's sound stays: ${err.message}`));
+    // Noted first, so a crash takes them off too.
+    remember({ restricted: true });
+    await restrict(true).catch((err) => console.log(`V can still fire and move: ${err.message}`));
     interactive = was.overlay === 'interactive'; // opened with the cursor already there: leaving it closes the box
+    // The mouse, the keys and Esc for the box at once, with only its window shown (the owner, SB1 run 5: no control
+    // until F10, and Esc opened the game's menu). F10 still wins, and closes the box as before.
+    if (typeof ui.takeMouse === 'function') {
+      took = await ui.takeMouse(true).catch((err) => (console.log(`The mouse stays the game's: ${err.message}`), false));
+      // Refused, most often for want of the Solo permission (reset after an update, the owner's sitting of 2026-12-21):
+      // said, so the player knows why F10 is needed and how to have the box take the mouse itself.
+      if (!took) box.note = "The Shadow Box couldn't take the mouse: allow Solo for it in REDnode's Mod Manager (F10). Press F10 once meanwhile.";
+    }
+    // The world's glowing pins stay out of the room (REDnode 0.102.2, #75). They come back when solo ends.
+    if (typeof ui.hidePins === 'function') await ui.hidePins(true).catch((err) => console.log(`The world pins stay: ${err.message}`));
   } catch (err) {
     box.open = true; // so giveBack takes out what came
     await giveBack();
@@ -399,12 +448,17 @@ async function giveBack() {
   if (was.paused) await tries('Time', async () => (await timeSystem()).SetPausedState(false, PAUSE));
   if (was.tier !== undefined) await tries('The HUD', () => sceneTier(was.tier));
   if (was.volumes) await tries('The sound', () => volumes(was.volumes));
+  if (was.restricted) await tries("V's weapons and movement", () => restrict(false));
   for (const s of world.spawned()) await world.remove(s.id).catch(() => false);
+  if (took) await ui.takeMouse(false).catch(() => undefined);
+  took = false;
   await ui.solo(false).catch(() => undefined);
   objects.clear();
   dirty.clear();
   room = lamp = camera = home = box.centre = null;
   box.open = false;
+  interactive = false;
+  lampPlaced = false;
   box.title = '';
   forget();
 }
@@ -420,6 +474,12 @@ async function lampLook() {
   if (!lamp?.ref) throw new Error("The Shadow Box's lamp has no light in it.");
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(box.light.color.slice(i, i + 2), 16));
   await lamp.ref.SetIntensity(box.light.brightness, 0);
+  // The beam's width: the outer angle, the inner 20° less, so its edge stays soft. Wide and overhead, the floor is lit
+  // evenly enough to compare materials side by side (EDGEmat's ask, 2026-12-22).
+  const beam = box.light.beam ?? Beam;
+  await Promise.resolve()
+    .then(() => lamp.ref.SetAngles(Math.max(5, beam - 20), beam, 0))
+    .catch((err) => console.log(`The lamp's beam: ${err.message}`));
   await lamp.ref.SetColor({ Red: r, Green: g, Blue: b, Alpha: 255 }, 0).catch((err) => console.log(`The lamp's color: ${err.message}`));
 }
 
@@ -434,7 +494,7 @@ function inTurn(fn) {
 }
 
 /** Objects into the box, opening it first. `keep`: beside what is there; otherwise they replace it. */
-export function show(list, { by = 'A package', title = '', files = [], time, keep = false } = {}) {
+export function show(list, { by = 'A package', title = '', files = [], time, keep = false, keepView = false } = {}) {
   return inTurn(async () => {
     const given = (Array.isArray(list) ? list : [list]).filter((x) => x !== undefined && x !== null);
     const wanted = keysApart(given.map((o) => readObject(o, by)), keep);
@@ -460,8 +520,9 @@ export function show(list, { by = 'A package', title = '', files = [], time, kee
     if (!keep) for (const key of before) if (!wanted.some((o) => o.key === key)) await take(key);
     box.by = by;
     box.title = title || wanted.map((o) => o.title).join(', ');
-    // The same object changed keeps the view, so a before and an after can be compared.
-    if (fresh || !wanted.every((o) => before.has(o.key))) {
+    // The same object changed keeps the view, so a before and an after can be compared. keepView keeps it whatever comes
+    // in, so pictures taken for measuring stay comparable (EDGEmat's ask, 2026-12-22: add() stepped back).
+    if (fresh || (!keepView && !wanted.every((o) => before.has(o.key)))) {
       if (!keep) box.yaw = 0;
       frame();
     }
@@ -494,13 +555,23 @@ export function turn({ to, by } = {}) {
 export function look(v = {}) {
   mustBeOpen();
   if (v.reset && home) box.view = { ...home };
-  const now = box.view;
+  // One object to look at: aimed at its middle, near enough to see it whole; '' goes back to the middle of the floor.
+  let fit = {};
+  if (v.object !== undefined) {
+    const o = v.object ? objects.get(String(v.object)) : undefined;
+    if (v.object && !o) throw new Error(`There is no "${v.object}" in the Shadow Box.`);
+    fit = o
+      ? { object: o.key, height: o.size.height / 2, right: 0, distance: clamp((Math.hypot(o.size.height / 2, o.size.width / 2) / Math.tan(rad(Fov / 2))) * 1.2, 0.3, Reach) }
+      : { object: undefined, height: home?.height ?? box.view.height, right: 0 };
+  }
+  const now = { ...box.view, ...fit };
   box.view = {
     around: (((num(v.around, now.around) % 360) + 360) % 360),
-    above: clamp(num(v.above, now.above), -60, 85),
+    above: clamp(num(v.above, now.above), -60, 90),
     distance: clamp(num(v.distance, now.distance), 0.05, Reach * 1.4),
     height: clamp(num(v.height, now.height), 0, Room.height - 0.5),
     right: clamp(num(v.right, now.right), -5, 5),
+    ...(now.object && !v.reset ? { object: now.object } : {}),
   };
   move('view');
   changed();
@@ -512,12 +583,14 @@ export async function light(v = {}) {
   const now = box.light;
   box.light = {
     around: (((num(v.around, now.around) % 360) + 360) % 360),
-    above: clamp(num(v.above, now.above), 0, 88),
+    above: clamp(num(v.above, now.above), 0, 90),
     distance: clamp(num(v.distance, now.distance), 0.5, 8),
     brightness: clamp(num(v.brightness, now.brightness), 0, 100000),
     color: (v.color ?? now.color).toLowerCase(),
+    beam: clamp(num(v.beam, now.beam ?? Beam), 20, 170),
   };
-  if (v.brightness !== undefined || v.color !== undefined) await lampLook();
+  if (v.distance !== undefined) lampPlaced = true;
+  if (v.brightness !== undefined || v.color !== undefined || v.beam !== undefined) await lampLook();
   move('light');
   changed();
   return state();

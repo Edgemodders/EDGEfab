@@ -22,6 +22,19 @@
       "outFiles": ["${workspaceFolder}/extensions/edgefab/dist/**/*.js"]
     },
     {
+      // Match Materials watched in the 3D view: both tools' builds, until edgemat-core 0.6 and the REDcode after
+      // 0.10.20 are out. EDGEfab built with npm run build:edgemat.
+      "name": "Run EDGEfab with EDGEmat's and REDcode's builds",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/edgefab",
+        "--extensionDevelopmentPath=${workspaceFolder}/../EDGEmat/extensions/edgemat",
+        "--extensionDevelopmentPath=${workspaceFolder}/../REDcode/extensions/redcode"
+      ],
+      "outFiles": ["${workspaceFolder}/extensions/edgefab/dist/**/*.js"]
+    },
+    {
       // The Character Designer's branch (worktree .claude/worktrees/character), on a scratch Desk and Library: every
       // start copies the MCP server into EDGEFAB_DATA\mcp, so a branch build must never run on the modder's own.
       "name": "Run EDGEfab (Character Designer, scratch Desk)",

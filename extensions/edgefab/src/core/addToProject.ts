@@ -9,6 +9,7 @@
 // Every REDbridge call goes through one call function (docs/tools-together.md, rule 4), so the extension
 // passes REDcode's bridge and the MCP server its own.
 
+import { pieceComponents, type Piece } from "./motion";
 import { isGameItem } from "./gameRecord";
 import { addGameProp } from "./gameAdd";
 import * as fs from "node:fs";
@@ -20,6 +21,7 @@ import { entryLooks, isSwapped, materialSources, modelWithOnly, sameSource, setE
 import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
+import { normalOf } from "./matchBuild";
 import { readWeather } from "./weather";
 import { applyPartMaterials, type AppliedPart } from "./partMaterials";
 
@@ -76,6 +78,12 @@ export interface AddRequest {
   layerPart?: LayerPartCall;
   /** false: the parts keep the model's own textures, whatever the Desk chose (GM2's copy as made). Default true. */
   gameMaterials?: boolean;
+  /**
+   * false: the model's own textures aren't made into game files, so its parts have no material until one is put on
+   * them. For a bench that only game materials are built and drawn on (GM6): Tripo's 4096² textures are most of the
+   * time an add takes (648 s for the vending machine). Never for a project that is packed. Default true.
+   */
+  modelTextures?: boolean;
   log?: (line: string) => void;
 }
 
@@ -395,6 +403,19 @@ export function entityJson(mesh: string, name: string, collision: Collision, box
       });
     }
   }
+  return entityOf(components, [mesh]);
+}
+
+/** A prop made of several meshes, any of them moving by itself (core/motion.ts). It only draws: no collision. */
+export function movingEntityJson(pieces: Piece[]): Json {
+  let ids = 0;
+  let handles = 0; // 0 is the entity's own
+  const id = () => String(++ids);
+  const use = { id, handle: () => String(++handles), mesh: (p: Piece, extra: Json) => meshComponent("entMeshComponent", p.mesh, p.name, id(), extra, p.appearance) };
+  return entityOf(pieces.flatMap((p) => pieceComponents(p, use)), [...new Set(pieces.map((p) => p.mesh))]);
+}
+
+function entityOf(components: Json[], meshes: string[]): Json {
   return {
     Header: { WolvenKitVersion: "10.0.0-beta.1", WKitJsonVersion: "0.0.9", GameVersion: 2500, ExportedDateTime: new Date().toISOString(), DataType: "CR2W" },
     Data: {
@@ -415,7 +436,7 @@ export function entityJson(mesh: string, name: string, collision: Collision, box
         includes: [],
         inplaceResources: [],
         localData: null,
-        resolvedDependencies: [rp(mesh, "Soft")],
+        resolvedDependencies: meshes.map((m) => rp(m, "Soft")),
         visualTagsSchema: null,
       },
       EmbeddedFiles: [],
@@ -578,7 +599,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
 
   // 4. Materials from the model's own textures (EDGEmat's core): view.glb has the textures and factors.
   //    Only the ones not kept are made; with every material kept, EDGEmat isn't asked at all.
-  const toMake = prepared.materials.filter((m) => !keptNames.includes(m));
+  const toMake = req.modelTextures === false ? [] : prepared.materials.filter((m) => !keptNames.includes(m));
   const made = { from: asset.from, license: asset.license, id: asset.id, by: "EDGEfab" };
   let result: FromModelMaterial[] = [];
   if (toMake.length) {
@@ -638,7 +659,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   }
   // 4c. The game materials chosen on the Desk (GM1), over the model's textures; over a material given in the project too.
   const partName = (m: string) => prepared.parts?.find((p) => p.material === m)?.name ?? (m.startsWith(`${itemName}_`) ? m.slice(itemName.length + 1) : m);
-  const game = req.gameMaterials === false ? { applied: {}, notes: [] as string[] } : await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log });
+  const game = req.gameMaterials === false ? { applied: {}, notes: [] as string[] } : await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log, normals: Object.fromEntries(result.map((m) => [m.name, normalOf(m.textures)])) });
   for (const a of Object.values(game.applied)) for (const f of a.files) written.add(rel(onDisk(req.project.archive, f)));
   for (const m of Object.keys(game.applied)) {
     const at = swapped.findIndex((x) => x.material === m);

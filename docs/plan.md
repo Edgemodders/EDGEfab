@@ -550,7 +550,7 @@ The owner, after FVa4's first run in the game, "useful sooner than later": **an 
 | Part | How | Why |
 |---|---|---|
 | The dark | EDGEfab's environment file: no sun, moon, sky or stars, the exposure fixed | Black walls alone may let the sky's ambient light in, and the automatic exposure would brighten a dark room and change with the hour. With it fixed, two looks can be compared |
-| The room | A black shell around the object, **straight above V** (about 40 m, adjustable) | At street level, walls, lamp posts and cars would poke through it, and a car needs a room about 12 m across. Above V the air is empty, what V is near still streams in, and V needs neither hiding nor moving |
+| The room | A black shell around the object, **straight above V** (about 40 m, adjustable; **since 0.1.7 at 1,500 m**, above every building, since 40 m put it inside a building when V was indoors: the owner's idea of a detached camera that goes to a fixed place and back, 2026-12-21) | At street level, walls, lamp posts and cars would poke through it, and a car needs a room about 12 m across. Above V the air is empty, what V is near still streams in, and V needs neither hiding nor moving |
 | The view | Our own camera in the room | Seen to work; V's comes back with one call |
 
 Without the environment call (or until it comes): the shell alone, which SB0 tries first. If that is dark enough, nothing else is needed. The player sees the same thing either way: press the button, the world goes black, the object stands in its light, press again and V is where they were.
@@ -563,7 +563,7 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 |---|---|---|
 | **SB0 The checks** | A REDnode test app, one button per question: is the world still and silent while paused; does an object spawned, turned or swapped while paused show; does a spawned lamp light it; how dark is the shell by itself, at noon and at night; does it draw 40 m above V. **Built 2026-12-15, not run; taken into SB1's test 2026-12-16** | SB1's test asks them |
 | **SB1 The box** | One REDnode package for every tool, **Shadow Box** (`shadow-box`, the owner's word of 2026-12-16): the room, one lamp, objects by their record, `.ent` or mesh, spin, orbit and zoom, everything given back at the end; its service for packages, tools on the PC (a client file) and assistants: [the contract](shadow-box.html). **Built 2026-12-16**, part A passed (50 checks); not yet in the game | The Type-66 turned under the lamp at noon and at night, the same picture |
-| **SB2 From EDGEfab** | **View in the Shadow Box** on the Desk's props, game props and cars, in Game Assets and in the Project view; MCP `fab_shadowbox` (show, view, state, close), so an assistant can look at what it made. A made prop or a weathered look packed by itself as a preview, no project needed. **Built 2026-12-16**, part A passed (18 checks); not yet in the game. Left: a car look of the modder's own, which reaches the car through ArchiveXL (whether that swaps in live isn't known) | A Desk prop and a car look from a button in VS Code |
+| **SB2 From EDGEfab** | **View in Shadow Box** on the Desk's props, game props and cars, in Game Assets and in the Project view; MCP `fab_shadowbox` (show, view, state, close), so an assistant can look at what it made. A made prop or a weathered look packed by itself as a preview, no project needed. **Built 2026-12-16**, part A passed (18 checks); not yet in the game. Left: a car look of the modder's own, which reaches the car through ArchiveXL (whether that swaps in live isn't known) | A Desk prop and a car look from a button in VS Code |
 | **SB3 Live** | A change in EDGEfab (paint, weathering, a decal) packed and swapped into the box by itself; before and after | A rust setting changed in VS Code and seen in the box within seconds (FMe's test) |
 | **SB4 The studio** | The lamps by name, the backdrop, the pictures | The same prop in four lights |
 
@@ -598,7 +598,33 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 
 **Decided by the owner, 2026-12-18:** a swap lives on the Desk item ("that is what the desk is for, to make destructive changes and edits that don't impact projects or library because they are throw away or experiments until it's decided they are good enough to be moved elsewhere"), carried into projects and the Library; picking starts in VS Code, a click in the Shadow Box later ("an interesting idea itself... once the other ways are working"); GM1 to GM4 straight after the Shadow Box, before FW ("You can work on that stuff now while I'm away").
 
-**Built 2026-12-18:** **GM1** (core `partMaterials.ts`: the choice in `game_materials\game_materials.json`, Add to Project's step 4c through edgemat-core 0.4.0's `useSurface` and `useGameMaterial`, the record's `gameMaterials`, the Desk's view drawn from the preview project; the Desk's **Use a Game Material...** and its line) and **GM4's first part** (MCP `fab_material`: `parts` with a picture of each part drawn in software from its model and texture, `find` with each surface's closest colors, `set` with `why`, `clear`, `draw` with a picture of the whole prop; the matching procedure in its description). Part A passed ([Tests](testing.html#gm1-and-gm4-game-materials-on-a-desk-prop)); the VS Code steps and the game wait. **GM2 built the same day:** View in the Shadow Box's **With and without its game materials**, and `fab_shadowbox` `compare`: the prop as made built beside it in the same preview project (`<name>_as_made`, Add to Project's `gameMaterials: false`), one archive, both shown side by side. **GM3's first step built the same day:** a made prop's parts as rows on the Desk, each with Use a Game Material (a click and an inline icon); a click in REDcode's 3D view is asked as [REDcode #57](https://github.com/Edgemodders/REDcode/issues/57) (actions on a clicked part for the tool that opened the model; FMb could place decals where clicked with it). **Left:** GM3 in the 3D view (after REDcode #57) and in the Shadow Box (later, the owner's word), GM4's command for EDGEfab's own agent (FA). **Exact colors and worn materials built 2026-12-20** on edgemat-core 0.5.0 (released by EDGEmat the day before): a surface choice's `newColor` (useSurface makes the color on a copy of the surface when nothing is close), and a third kind of choice, `compose` (a base surface and up to four wear layers by coverage words, each short of all placed by a microblend, EDGEfab's default per coverage or one named; composeMaterial onPart in Add to Project's step 4c); the Desk's **Exactly its paint** and **A worn material...**, `fab_material` `exact` and `compose`.
+**Built 2026-12-18:** **GM1** (core `partMaterials.ts`: the choice in `game_materials\game_materials.json`, Add to Project's step 4c through edgemat-core 0.4.0's `useSurface` and `useGameMaterial`, the record's `gameMaterials`, the Desk's view drawn from the preview project; the Desk's **Use a Game Material...** and its line) and **GM4's first part** (MCP `fab_material`: `parts` with a picture of each part drawn in software from its model and texture, `find` with each surface's closest colors, `set` with `why`, `clear`, `draw` with a picture of the whole prop; the matching procedure in its description). Part A passed ([Tests](testing.html#gm1-and-gm4-game-materials-on-a-desk-prop)); the VS Code steps and the game wait. **GM2 built the same day:** View in Shadow Box's **With and without its game materials**, and `fab_shadowbox` `compare`: the prop as made built beside it in the same preview project (`<name>_as_made`, Add to Project's `gameMaterials: false`), one archive, both shown side by side. **GM3's first step built the same day:** a made prop's parts as rows on the Desk, each with Use a Game Material (a click and an inline icon); a click in REDcode's 3D view is asked as [REDcode #57](https://github.com/Edgemodders/REDcode/issues/57) (actions on a clicked part for the tool that opened the model; FMb could place decals where clicked with it). **Left:** GM3 in the 3D view (after REDcode #57) and in the Shadow Box (later, the owner's word), GM4's command for EDGEfab's own agent (FA). **Exact colors and worn materials built 2026-12-20** on edgemat-core 0.5.0 (released by EDGEmat the day before): a surface choice's `newColor` (useSurface makes the color on a copy of the surface when nothing is close), and a third kind of choice, `compose` (a base surface and up to four wear layers by coverage words, each short of all placed by a microblend, EDGEfab's default per coverage or one named; composeMaterial onPart in Add to Project's step 4c); the Desk's **Exactly its paint** and **A worn material...**, `fab_material` `exact` and `compose`.
+
+### GM6 Match Materials, the demo (asked by the owner, 2026-12-22)
+
+**The owner's demo:** a new object from a prompt, back from Tripo in high detail with named parts; the whole object seen in REDcode's 3D view and in the Shadow Box; then one button that matches and replaces Tripo's flat textures with game-ready materials, or makes new ones, watched as it works: a progress meter, the materials changing in the 3D view as they come, and what was done to each part. Proposed next, ahead of FS.
+
+| Step | State |
+|---|---|
+| A prompt, a picture, Tripo's model in named parts, High detail | Built (F1) |
+| The whole object in the 3D view and the Shadow Box | Built (GM3's 3D view, SB1 and SB2; SB2 to run) |
+| Matching a part from its own picture | EDGEmat main (`matchPicture`, `buildFromPicture`), in edgemat-core 0.6.0, not on npm (0.5.0 is) on 2026-12-22 |
+| New materials where nothing fits | Partly: layered surfaces and new colors. A new surface is EDGEmat's T3, not built |
+| One button, progress, live changes, what it did | To build |
+
+| Stage | Builds | Waits on |
+|---|---|---|
+| **GM6a The matching pass** | Core: the parts one after another, each step reported, cancelled or undone; a fourth kind of choice on the Desk beside surface, game and compose; the first part soon after the press. MCP too | edgemat-core 0.6.0 to release; built against EDGEmat's main until then |
+| **GM6b Watching it** | **Match Materials** on the Desk prop and in the 3D view: a row per part (waiting, matching, building, done, kept), what it was given and why, how close, Keep or Revert, each part changed in the view as it is done | **Built 2026-12-22** on REDcode's main (`1a7af75`, [REDcode #62](https://github.com/Edgemodders/REDcode/issues/62)); to release, the REDcode after 0.10.20. **Replace All and Lock added 2026-12-23** (the owner): parts that have a game material keep it unless Replace All is ticked; a locked part never changes until unlocked |
+| **GM6c The end of it** | The prop as made and as matched, side by side in the Shadow Box (GM2's, built) | Nothing |
+
+**GM7 Edit a part's material (the owner, 2026-12-24), built the same day:** **Edit** on a matched part opens its material in EDGEmat's setup editor beside the 3D view; edits show on the model before a save, and a save comes back to the Desk ([Tests](testing.html#gm7-edit-a-parts-material)). With it, one selection shared by the Match Materials tab, Submeshes and the model, and Select All and De-select All, asked of REDcode as [REDcode #64](https://github.com/Edgemodders/REDcode/issues/64).
+
+**EDGEfab in REDcode's 3D view (the owner's idea, 2026-12-22):** EDGEfab gets its own section there. REDcode #62 asks for it in the described form agreed for the sector view (REDcode's `sector-plugins.md`): EDGEfab hands over data, the view draws it, events come back. Read the same day: when a model's file changes, the view is mounted again and the camera goes back to the start, so watching materials change needs them set in place.
+
+**The main risk was the wait before the first part changes:** the vending machine's game files took 648 s the first time (its 4096² textures). **Settled by GM6a, built 2026-12-22:** a bench with only the mesh, the first part at 21 s, all three at 37 s ([Tests](testing.html#gm6-match-materials)).
+
+**Agreed by the owner, 2026-12-22:** parts that are pictures (screens, labels, goods behind glass) keep Tripo's texture, with the reason shown, and can be matched all the same by hand.
 
 ### FM in the order
 
@@ -816,13 +842,49 @@ As agreed for animation on 2026-11-24 (animation editing is REDcode's), and for 
 
 **Agreed by the owner, 2026-12-13** (Claude's proposal, taken as it was): **FG right after FVb**, whole (FGa not moved up after FVa). **Order: F0, F1, F3, FM, FVa, FW, FS, F4a, F4b, F2, FN, FB, F7a, FVb, FG, FA, F8, F9.** **FG is not in 1.0**: 1.0 stays props, clothing, NPC looks and vehicle appearances (F1, F3, FM, FVa, F4a, F4b, F2, FN). FGb needs F7a's skeleton tab and FGc needs REDcode's paired clips (#52), both later; FG reuses FVa's and FVb's way of opening a whole asset from its `.app`.
 
+## Simple motion (the owner, 2026-12-23)
+
+The owner asked for objects and parts that move in a loop: a windmill, a part on an object, an object that turns forever. The plan had this only as F7a, with a skeleton and a clip, late in the order. **Agreed 2026-12-23: F7a is split, and the easy half comes forward as MO Simple motion, right after GM6's test and before FS.** Two more words from the owner the same day: it matters for the Cyberspace levels (EDGEspace), whose objects are simple geometric shapes with simple loops, and **picking a ready-made loop, without building it in EDGEanim, is an easy feature for modders**. So the way in is a short list, not a timeline.
+
+**The game does this itself** (read 2026-12-23 from its files, by name: fans, turbines, holograms, doors):
+
+| What | Where the game uses it |
+|---|---|
+| `gameTransformAnimatorComponent` on an entity: starts by itself, loops, turns about an axis or moves between two places, can play sounds. The mesh is bound to it by name; one animator can carry another | Fans, the badlands' wind turbines, spinning signs, holograms, casino chips; doors and elevators started by the game |
+| `worldRotatingMeshNode` in a sector: a mesh, an axis, the seconds a turn takes, a direction | Read as a type only; for EDGEspace's levels, perhaps the lighter choice |
+
+No skeleton, no clip, nothing from REDcode's editor or REDbridge's rig import.
+
+**The loops:** the words and units are EDGEspace's `motion`.
+
+| Loop | Set by | In the game |
+|---|---|---|
+| Spin | Axis, degrees a second, direction | A turn, repeated |
+| Bob | Metres each way, times a second | A move up and back, eased |
+| Slide | Axis, metres each way, times a second | The same, sideways |
+| Swing | Axis, degrees each way, times a second | A part turn and back. **Unverified:** no game file read swings this way |
+| Spin and bob together | Both | One animator carries the other |
+| Pulse (EDGEspace has it) | | Nothing found among the animator's items; not offered |
+
+**Stages:**
+
+| Stage | What | State |
+|---|---|---|
+| **MOa The check** | Core `motion.ts` writes the components; six simple shapes in a test project, seen in the game | Built 2026-12-23, offline check passed; waits for the game (EF18) |
+| **MOb In EDGEfab** | **Add Motion...** on a Desk prop or one of its parts: pick the loop, the speed, the direction. The pivot is proposed from the part's shape (a hub's middle, a hinge's edge), moved by the modder. Kept on the Desk, carried by Add to Project (the part split into a mesh of its own), the Library and the Shadow Box. MCP too | After MOa passes |
+| **MOc Seen before the game** | The loop playing in REDcode's 3D view | Needs a small call from REDcode; asked when MOb starts |
+
+**Open:** collision on a moving part (the game's fans have none on their blades), what the motion does far away, and whether it plays in the Shadow Box while time is stopped.
+
+**F7a keeps** what needs bones: bending, a chain of joints, a creature, a flag. It stays where it was in the order.
+
 ## The Character Designer in the order (2026-12-21)
 
 The owner asked for a character designer on 2026-12-21; the Character Designer session wrote [its design](character-designer.html) (draft 1) the same day. The owner asked this session to slot it into the order, and to run it beside the other work without getting in its way.
 
 **Taken as the draft proposes:** in scope for designing NPCs (V's own look stays the game's creator); one Character tab; **FW's doll and slots (FWa, FWb) become CDa to CDc, and FN's output for a designed character becomes CDd**. FWc (accessories) and FWd (into the game for V) stay, after CDd. FN keeps its other way in (a game NPC opened and changed) in its own place.
 
-**Order: F0, F1, F3, FM, FVa, CD (CDa, CDb, CDc, CDd, then FWc, FWd), FS, F4a, F4b, F2, FN (the rest), FB, F7a, FVb, FG, FA, F8, F9.** CDe (EDGEfab's own clothes in the wardrobe) comes after F4b. 1.0 stays props, clothing, NPC looks and vehicle appearances; CDd is an NPC look, so it joins 1.0 (F1, F3, FM, FVa, CDa to CDd, F4a, F4b, F2, FN).
+**Order (MO added 2026-12-23): F0, F1, F3, FM, FVa, CD (CDa, CDb, CDc, CDd, then FWc, FWd), MO, FS, F4a, F4b, F2, FN (the rest), FB, F7a, FVb, FG, FA, F8, F9.** CDe (EDGEfab's own clothes in the wardrobe) comes after F4b. 1.0 stays props, clothing, NPC looks and vehicle appearances; CDd is an NPC look, so it joins 1.0 (F1, F3, FM, FVa, CDa to CDd, F4a, F4b, F2, FN).
 
 **Two tracks at once.** The Character Designer session builds CD; this session finishes what waits on tests (FM, GM, FVa, the Shadow Box, F3) and then FS, once the owner says go. They keep out of each other's way like this:
 
@@ -837,7 +899,7 @@ The owner asked for a character designer on 2026-12-21; the Character Designer s
 
 **The go (2026-12-21):** CDa may start now. The session that builds CD (a new one on the owner's dev PC) starts from this section: it makes its worktree, tells the EDGEfab main session when it starts and before each merge into `main`, and keeps to the game folder's hold while the owner has one. CDb, CDc and CDd follow in order on its branch, each built while the one before waits on its test. Once the owner says yes to A, it files the REDcode request for a character stage. Before characters are released into the Library, it files the request to EDGEbuilder for the `character` kind in the shared rules, as `weathering` came through EDGEbuilder #13.
 
-**Still the owner's:** the draft's decision 4 (where the 3D lives: A, REDcode's character stage, with C as the first stage's stopgap, proposed) and 5 (EDGEfab bakes the NPC's face, proposed). CDa starts on what doesn't hang on them.
+**Decided by the owner, 2026-12-21:** decision 4, **A**: REDcode is asked for a character stage in its 3D view (skinned parts added, removed and swapped on one rig while a clip plays, shape key weights, camera presets, from `REDcodeApi`), with C as the stopgap until it comes; decision 5, **EDGEfab bakes the NPC's face** into plain meshes and sets the facial rig that matches it.
 
 ## Phases
 
@@ -865,7 +927,7 @@ Each phase ends with a test the owner runs, recorded in [Tests](testing.html). A
 | **F5b Characters, heard and read** **Left EDGEfab 2026-11-22** (props and clothing only) (the rest of F5) | The character's **voice** lines listed and playable (through EDGEwave), its records in plain words (name, affiliation, behaviour). Read-only | Click an NPC asset and see the whole character move and hear it speak, in EDGEfab |
 | **FA The agent** (moved out of F2 by the owner, 2026-11-04) | EDGEfab's own agent (the Claude Agent SDK with the modder's key) and the prompt bar on the asset page, with EDGEfab's and EDGEmat's tools, the Blender MCP server, the part map for words to parts. What Claude Code could already do through MCP, typed in EDGEfab | "Make the jacket green and the sleeves red" shows on V in the running game, typed in EDGEfab's prompt bar |
 | **F6 Characters, edited** **Left EDGEfab 2026-11-22** (props and clothing only) | Every aspect changed by orchestrating the EDGE tools: looks (EDGEmat), clothes swapped or made (F4), hair and head from the game's parts, animations (Blender, Unreal), voice (EDGEwave), records (TweakDB through TweakXL). A new NPC made from an existing one. Placed through EDGEbuilder's `npc` scene kind (its B3c, on REDnode's `world.load`) | "Make a new fixer from this one, in a leather coat, with a deeper voice" stands in a scene in the game |
-| **F7a Animated props** (narrowed 2026-11-25; kept by the owner 2026-11-26, after FB) | The prop in the view first, then "animate the pinwheel": **the skeleton tab** (a bone per moving part, pivots proposed from the parts, from words or by hand; [Skeletons](#skeletons-made-in-edgefab-the-owner-2026-11-26)), the `.rig`, and the entity that plays its looping clip. **Animate** opens the rig and the mesh in REDcode's Animation Editor (animation editing is REDcode's since 2026-11-24); Blender's background as the other way | The pinwheel turns in the game |
+| **F7a Animated props** (narrowed 2026-11-25; kept by the owner 2026-11-26, after FB) | **Simple loops moved to MO, 2026-12-23** ([Simple motion](#simple-motion-the-owner-2026-12-23)); this keeps what needs bones. The prop in the view first, then "animate the pinwheel": **the skeleton tab** (a bone per moving part, pivots proposed from the parts, from words or by hand; [Skeletons](#skeletons-made-in-edgefab-the-owner-2026-11-26)), the `.rig`, and the entity that plays its looping clip. **Animate** opens the rig and the mesh in REDcode's Animation Editor (animation editing is REDcode's since 2026-11-24); Blender's background as the other way | The pinwheel turns in the game |
 | **F7b-2 Character animation** **Left EDGEfab 2026-11-22** (props and clothing only) (a key focus; proposed right after F5b) | The character in the view first (F5a), then keyframes (simple ones in the animation tab), animations brought in from Blender (actions on the game's rig, or retargeted) and played through workspots or added to its idles; text to motion is REDcode's since 2026-11-22, and EDGEfab edits its clips. Unreal clips join in F8 (U4 of [UE5 assets](ue-assets.html)) | A Blender idle plays on an NPC in the game, previewed on that NPC in EDGEfab first |
 | **F8 Unreal assets** (props only since 2026-11-22; its characters left with the character phases) | U1 to U3 of [UE5 assets](ue-assets.html): the headless export script, material mapping and baking, Nanite reduction, the license record (props, through F1's path), then characters moved onto the game's body rigs (through F5 and F6's path) | A free Fab prop stands in a scene in minutes. A Mannequin- or MetaHuman-based character walks and idles as an NPC |
 | **F9 Ship** | Docs and tutorials, the Nexus page (an extension: Mod Manager Download off), the EDGEkit and EDGEchat bundles | A non-coder makes a prop and a garment from the docs alone (the NPC left with the character phases, 2026-11-22) |

@@ -6,7 +6,7 @@ title: The Shadow Box
 
 **Status: built 2026-12-16, checked without the game (50 checks); not yet seen in the game.** The plan and why it exists: [the build plan](plan.html#the-shadow-box-the-owner-2026-12-15-what-fme-becomes). The test: [SB1](testing.html#sb1-the-shadow-box).
 
-The Shadow Box is a black room in the running game with one lamp, where an object stands by itself, drawn by the game, with the game's time stopped. The player turns it with the mouse and comes as close as 5 cm. V stays where V is.
+The Shadow Box is a black room in the running game with one lamp, where an object stands by itself, drawn by the game, with the game's time stopped. The player turns it with the mouse and comes as close as 5 cm. V stays where V is. Since 0.1.7 the room stands over V at 1,500 m, above every building, so it works wherever V is, indoors too; the box's own camera goes up there and comes back to V on close, as EDGEbuilder's editor camera does (the owner's idea, 2026-12-21; until 0.1.6 it stood 40 m above V, which indoors put it among a building's floors).
 
 It is **one REDnode package, `shadow-box`, that any tool can use**. A tool names an object the game can spawn; the box does the rest (the room, the lamp, the camera, the mouse, the panel, and giving the game back).
 
@@ -56,11 +56,11 @@ Exactly one of `record`, `entity` and `mesh`; the rest is optional.
 | Function | Does |
 |---|---|
 | `show(objects, options)` | Shows them in place of what was there, opening the box if it is closed |
-| `add(objects, options)` | Puts them beside what is there, to compare. Give each an `at` |
+| `add(objects, options)` | Puts them beside what is there, to compare. Give each an `at`. The view steps back to see them all, unless `options.keepView` (0.1.9, for `show` too) |
 | `remove(key)` | Takes one out |
-| `turn({ to, by })`, `look({ around, above, distance, height, right, reset })`, `light({ around, above, distance, brightness, color })` | What the mouse does, for a tool or an assistant |
+| `turn({ to, by })`, `look({ around, above, distance, height, right, object, reset })`, `light({ around, above, distance, brightness, color, beam })` | What the mouse does, for a tool or an assistant. Since 0.1.9 (EDGEmat's ask, for measuring materials): `above` up to 90, straight down, for the view and the lamp; `look({ object: key })` aims at one object from near enough to see it whole (`''` back to the floor's middle); `beam` the lamp's spread in degrees (20 to 170, 75 at first). To compare materials side by side: `light({ above: 90, distance: 6, beam: 150 })`, `look({ above: 90 })`, `add(..., { keepView: true })`. The exposure stays steady in the box (SB1 step 8, 2026-12-17) |
 | `time('stopped' \| 'running')` | Running lets an animation or an effect play |
-| `state()` | What is in it, who showed it, the view, the lamp, the time, and `mouse`: whether the player has the mouse there (F10) |
+| `state()` | What is in it, who showed it, the view, the lamp, the time, `mouse`: whether the player has the mouse there, and `takes`: whether the box took the mouse itself, or will once the game is in front (0.1.6 on REDnode 0.102.0) |
 | `close()` | Gives the game back |
 | `open(options)`, `stage()` | For a package that spawns its own objects, such as a person playing a clip: an empty box, and where the middle of its floor is. It takes its own objects out when `closed` comes |
 | Events `opened`, `changed`, `closed` | What `state()` answers, sent to every package that connected |
@@ -79,7 +79,7 @@ Showing the same object again keeps the view where the player left it. That make
 - **Ask when the modder asks.** Open the box from a button, not by itself.
 - **Say `r.say`.** The client's refusals are in plain words for the modder: the game isn't running, no save is loaded, the box isn't installed, the player said no.
 - **The first call from each tool on the PC waits for the player's Allow** in the game (REDnode's Editor request window, F10). It lasts until the game restarts.
-- **Say F10 when `mouse` is false.** Opened from a desktop tool, the box comes up while the game still has the mouse, and its panel is hidden. `show` answers `mouse: false` then: tell the modder to press F10 once, and that a second press closes the box.
+- **Say F10 only when `mouse` and `takes` are both false.** Since 0.1.6, on REDnode 0.102.0 or later, the box takes the mouse itself as it opens (REDnode's `ui.takeMouse`): only its window shows, the player drags at once, and Esc closes the box without reaching the game's menu. On an older REDnode the box comes up while the game still has the mouse, and its panel is hidden: `show` answers both false then, so tell the modder to press F10 once, and that a second press closes the box.
 - **A call takes at most 30 seconds** from the PC. Pack first, then call.
 
 ## What ends it
@@ -96,6 +96,6 @@ The package and the client live in EDGEfab (`packages/shadow-box`), and a need g
 |---|---|
 | Is the room dark by day, and is the exposure the same at noon and at night | **Settled 2026-12-17** (SB1 in the game): pitch black with the lamp at 0, the brightness steady, a car the same at noon and at midnight. REDnode #71 isn't needed for the box. If that ever changes, EDGEspace's darkness spike (2026-12-18) found a sector-free fallback worth trying first: the game's own `24h_cyberspace_v002.envparam`, whose 600 m far plane leaves no sky, through an environment area (notifier priority in the game's range, about 6 or 7) |
 | Does everything spawned show while time is stopped | **Settled 2026-12-17:** a car, the drum and a person added beside them with time stopped, all shown |
-| Taking the mouse by itself when opened from a desktop tool | Asked as [REDnode #73](https://github.com/Edgemodders/REDnode/issues/73). Until then the player presses F10 once |
+| Taking the mouse by itself when opened from a desktop tool | Done in 0.1.6 with REDnode 0.102.0's `ui.takeMouse` ([REDnode #73](https://github.com/Edgemodders/REDnode/issues/73)). On an older REDnode the player presses F10 once |
 | How players get it | Today by hand, through EDGEdeck. It is one folder with its archive inside, so a tool could offer to install it, as REDcode does with its own package. The owner's to decide |
 | A picture from the box for a tool or a chat | Not yet: an assistant uses REDnode's `game_image` |

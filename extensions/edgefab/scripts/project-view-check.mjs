@@ -90,7 +90,7 @@ const welcome = pkg.contributes.viewsWelcome.filter((w) => w.view === "edgefab.p
 check("two welcome texts: no project, and a project with none (saying where it looks)", welcome.length === 2 && welcome.some((w) => /No REDcode project is open/.test(w.contents)) && welcome.some((w) => /edgefab\.json/.test(w.contents) && /library\.json/.test(w.contents)));
 const all = pkg.contributes.menus["view/item/context"];
 const onMesh = all.filter((m) => /gamemesh/.test(m.when)).map((m) => `${m.command}@${m.group}`);
-check("a game mesh's row: Add to Desk inline and first in the menu, View in REDcode, View in the Shadow Box, Copy Game Path", onMesh.join(",") === "edgefab.addToDesk@inline@1,edgefab.addToDesk@0@0,edgefab.showMesh@0@1,edgefab.shadowBox@0@4,edgefab.copyMeshPath@1@1", onMesh.join(", "));
+check("a game mesh's row: Add to Desk inline and first in the menu, View in REDcode, View in Shadow Box, Copy Game Path", onMesh.join(",") === "edgefab.addToDesk@inline@1,edgefab.addToDesk@0@0,edgefab.showMesh@0@1,edgefab.shadowBox@0@4,edgefab.copyMeshPath@1@1", onMesh.join(", "));
 check("REDcode's Game Assets and Project views offer Open in EDGEfab on a mesh", ["redcode.assets", "redcode.project"].every((v) => all.some((m) => m.command === "edgefab.openInEdgefab" && m.when.includes(`view == ${v} `))));
 const menus = all.filter((m) => /view == edgefab\.project/.test(m.when) && /projprop/.test(m.when));
 const cmds = (group) => menus.filter((m) => (group === "inline" ? m.group.startsWith("inline") : !m.group.startsWith("inline"))).map((m) => m.command).sort().join(",");

@@ -1,4 +1,4 @@
-// View in the Shadow Box: an object in the running game's black room, drawn by the game (docs/shadow-box.md). What the
+// View in Shadow Box: an object in the running game's black room, drawn by the game (docs/shadow-box.md). What the
 // game can already load goes in as it is: a game mesh, a prop or mesh in the project once it is packed, a game prop or a
 // game car's look on the Desk. A made prop, or a weathered look of any prop, is packed first as a preview of EDGEfab's
 // own (core/boxPreview.ts), with no project needed. The box is shared by every EDGE tool, through
@@ -56,6 +56,17 @@ function pickOf(item: unknown): Pick | string | undefined {
   };
 }
 
+/**
+ * What to tell the player: a box that takes the mouse itself (0.1.6 on REDnode 0.102.0) needs no F10; an older one
+ * needs F10 once (a second press closes it).
+ */
+function howToTurn(r: { mouse?: boolean; takes?: boolean; note?: string }, what: "it" | "them"): string {
+  if (r.mouse || r.takes) return `In the game, drag to turn ${what}; Esc leaves.`;
+  // The box says why it couldn't take the mouse (such as no Solo permission), with what to do.
+  if (r.note && /couldn't take the mouse/.test(r.note)) return r.note;
+  return `In the game, press F10 once for the mouse, then drag to turn ${what}. Esc leaves.`;
+}
+
 export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<void> {
   const pick = pickOf(item);
   if (!pick) return;
@@ -103,8 +114,8 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
           { entity: preview.asMade.entity, title: preview.asMade.title, size: preview.size, at: { x: -apart }, key: preview.asMade.entity },
         ], { files: [preview.archive], title: `${pick.item!.title}: with game materials, and as made` });
         if (two.ok) {
-          const r = two.result as { mouse?: boolean };
-          void vscode.window.showInformationMessage(`EDGEfab: ${pick.item!.title} is in the Shadow Box with its game materials beside it as made. ${r.mouse ? "Drag to turn them; Esc leaves." : "In the game, press F10 once for the mouse, then drag to turn them. Esc leaves."}`);
+          const r = two.result as { mouse?: boolean; takes?: boolean; note?: string };
+          void vscode.window.showInformationMessage(`EDGEfab: ${pick.item!.title} is in the Shadow Box with its game materials beside it as made. ${howToTurn(r, "them")}`);
         } else {
           hooks.log(`Shadow Box: ${two.why}: ${two.say}`);
           refuse(two.say);
@@ -117,9 +128,7 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
     }
     const r = await showInShadowBox("EDGEfab", object, { files });
     if (r.ok) {
-      // The box can't take the mouse from the game by itself: the player presses F10, once (a second press closes it).
-      const how = r.result.mouse ? "Drag to turn it; Esc leaves." : "In the game, press F10 once for the mouse, then drag to turn it. Esc leaves.";
-      void vscode.window.showInformationMessage([`EDGEfab: ${object.title} is in the Shadow Box. ${how}`, ...notes].join(" "));
+      void vscode.window.showInformationMessage([`EDGEfab: ${object.title} is in the Shadow Box. ${howToTurn(r.result, "it")}`, ...notes].join(" "));
       return;
     }
     hooks.log(`Shadow Box: ${r.why}: ${r.say}`);

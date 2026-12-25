@@ -2,19 +2,20 @@
 // textures) made into a few parts a modder can give materials to, one by one with EDGEmat (owner, 2026-11-09;
 // docs/testing.md, "parts from Tripo"). Each small piece joins the large part it sits in or on; small pieces
 // close together and large enough together (the bottles behind the glass) make a part of their own. Each part
-// becomes one submesh with one material, its pieces' textures packed into one atlas.
+// becomes one submesh with one material, its pieces' textures packed into one atlas. A model of KeptPieces pieces or
+// fewer (split into parts on Tripo's site: 27 for a city block) keeps every piece as a part of its own.
 //
 // Also: back faces for parts that are open on one side and marked double-sided (glTF draws both sides; the
 // game's metal_base draws one), so a thin panel isn't see-through in the game.
 
 import { type Document, type Material, type Primitive, type Texture } from "@gltf-transform/core";
-import { MaxParts, type PreparedPart } from "./prepare";
+import { KeptPieces, MaxParts, type PreparedPart } from "./prepare";
 import { blank, blit, decode, encodePng, multiply, resize, type Pixels } from "./pixels";
 
-/** At most this many parts: each is a submesh with three levels of detail and its own material. */
 const AtlasMax = 4096;
 const Pad = 4;
-/** A piece with this share of its kind's surface or more is a part of its own. */
+/** A piece with this share of its kind's surface or more is a part of its own. A shell with half the surface or more
+ *  is left out of the count, or everything beside it would be too small to be a part. */
 const SeedShare = 0.04;
 
 
@@ -100,13 +101,17 @@ function plainName(s: string): string {
   return Generic.test(n) ? "" : n;
 }
 
+/** The distinct materials of the pieces. */
+const materialsOf = (prims: Primitive[]) => new Set(prims.map((p) => p.getMaterial())).size;
+
 /**
  * A few pieces with their own names and materials (a model from Blender: body, lid, pipe): one part per
  * material, named by its object, else by its material. Pieces that share a material are one part, so a part is
  * still one material. A part with no name of its own (Blender's "Cube" with "Material", added in Edit in Blender)
- * has name "", for groupParts to name by where it sits. Undefined when there is one material, or no part has a name.
+ * has name "", for groupParts to name by where it sits. Undefined when there is one material, or no part has a name
+ * (unless unnamed: more pieces than groupParts leaves as they are, so they are parts all the same).
  */
-function ownGroups(prims: Primitive[], nodeNames: string[]): Group[] | undefined {
+function ownGroups(prims: Primitive[], nodeNames: string[], unnamed: boolean): Group[] | undefined {
   const byMaterial = new Map<Material | null, number[]>();
   prims.forEach((p, i) => byMaterial.set(p.getMaterial(), [...(byMaterial.get(p.getMaterial()) ?? []), i]));
   if (byMaterial.size < 2) return undefined;
@@ -115,7 +120,7 @@ function ownGroups(prims: Primitive[], nodeNames: string[]): Group[] | undefined
     const name = [...members.map((i) => nodeNames[i]), material?.getName() ?? ""].map(plainName).find(Boolean) ?? "";
     groups.push({ members, cluster: false, kind: material?.getAlphaMode() ?? "OPAQUE", name });
   }
-  return groups.some((g) => g.name) ? groups : undefined;
+  return unnamed || groups.some((g) => g.name) ? groups : undefined;
 }
 
 /** Names unique: the second of a name gets _2, and so on. */
@@ -137,9 +142,13 @@ function groupPieces(pieces: Piece[]): Group[] {
   pieces.forEach((p, i) => kinds.set(p.kind, [...(kinds.get(p.kind) ?? []), i]));
   const groups: Group[] = [];
   for (const [kind, members] of kinds) {
-    const total = areaOf(pieces, members);
     const order = [...members].sort((a, b) => pieces[b].area - pieces[a].area);
+    const whole = areaOf(pieces, members);
+    const shelled = members.length > 1 && pieces[order[0]].area >= 0.5 * whole;
+    const total = shelled ? whole - pieces[order[0]].area : whole;
     let seeds = order.filter((i) => pieces[i].area >= SeedShare * total).slice(0, MaxParts);
+    // Many pieces of a size beside a shell, none large enough: the largest stand for those round them.
+    if (shelled && seeds.length === 1) seeds = order.slice(0, MaxParts);
     if (!seeds.length) seeds = [order[0]];
     const mine: Group[] = seeds.map((s) => ({ members: [s], cluster: false, kind }));
     const seedBoxes = seeds.map((s) => pieces[s].box);
@@ -213,6 +222,8 @@ function groupPieces(pieces: Piece[]): Group[] {
 /** Plain names: the largest is the body; see-through parts are glass; small pieces together inside the body are
  *  "inside"; the rest by where they are (glTF's axes after the turn: front -Z, up +Y, the prop's right +X). */
 function nameGroups(pieces: Piece[], groups: Group[], beside = false): string[] {
+  // With many parts, one word leaves top, top_2 ... top_9: say height, front or back and side ("top_front_left").
+  const many = groups.length > MaxParts;
   const all = pieces.map((p) => p.box).reduce(union);
   const centre = [0, 1, 2].map((i) => (all.min[i] + all.max[i]) / 2);
   const half = [0, 1, 2].map((i) => Math.max(1e-6, (all.max[i] - all.min[i]) / 2));
@@ -231,6 +242,10 @@ function nameGroups(pieces: Piece[], groups: Group[], beside = false): string[] 
     // Small pieces spread over much of the body (trims, panels, feet on several sides): its details.
     if (g.cluster && [0, 1, 2].filter((k) => box.max[k] - box.min[k] > 0.5 * (bodyBox.max[k] - bodyBox.min[k])).length >= 2) return "details";
     const d = c.map((v, k) => (v - centre[k]) / half[k]);
+    if (many) {
+      const words = [d[1] > 0.33 ? "top" : d[1] < -0.33 ? "base" : "", d[2] < -0.33 ? "front" : d[2] > 0.33 ? "back" : "", d[0] > 0.33 ? "right" : d[0] < -0.33 ? "left" : ""].filter(Boolean);
+      return words.length ? words.join("_") : "middle";
+    }
     // A modder's new piece among named ones (beside): when it lies wholly off the rest of the prop on some axes, it
     // is named by that side, so a box set on the floor to the right of a tall prop is "right", not "base".
     const others = beside ? groups.filter((_, j) => j !== i).map((o) => boxOf(pieces, o.members)) : [];
@@ -441,9 +456,11 @@ export function groupParts(doc: Document, notes: string[], opts: { nameFew?: boo
   const prims = nodes.flatMap((n) => n.getMesh()!.listPrimitives());
   const nodeNames = nodes.flatMap((n) => n.getMesh()!.listPrimitives().map(() => n.getName()));
   // Few enough pieces: kept as they are, but Tripo's (tripo_part_0...) are named by place, so each is a part to change,
-  // and a model whose pieces have their own names and materials (from Blender) keeps those names as parts.
-  const few = prims.length <= MaxParts;
-  const own = few && !opts.nameFew ? ownGroups(prims, nodeNames) : undefined;
+  // and a model whose pieces have their own names and materials (from Blender) keeps those names as parts. More pieces
+  // than MaxParts are kept as parts too, up to KeptPieces, when they have materials of their own.
+  const some = prims.length <= MaxParts;
+  const few = some || (prims.length <= KeptPieces && materialsOf(prims) > 1);
+  const own = few && !opts.nameFew ? ownGroups(prims, nodeNames, !some) : undefined;
   if (few && !own && (!opts.nameFew || prims.length < 2)) return undefined;
   const pieces = prims.map(pieceOf);
   // Largest first, so the largest of parts named alike gets the plain name (top, then top_2...).
@@ -471,7 +488,7 @@ export function groupParts(doc: Document, notes: string[], opts: { nameFew?: boo
   }
   for (const m of oldMaterials) m.dispose();
   for (const t of root.listTextures()) if (!root.listMaterials().some((m) => [m.getBaseColorTexture(), m.getMetallicRoughnessTexture(), m.getNormalTexture(), m.getOcclusionTexture(), m.getEmissiveTexture()].includes(t))) t.dispose();
-  notes.push(own ? `Its ${parts.length} parts keep the model's own names, each with its own material: ${parts.map((p) => p.name).join(", ")}.${unnamed.length ? ` ${unnamed.length === 1 ? "One had" : `${unnamed.length} had`} no name of its own, so ${unnamed.length === 1 ? "it was" : "they were"} named by where ${unnamed.length === 1 ? "it sits" : "they sit"}: ${unnamed.join(", ")}.` : ""}` : few ? `Its ${parts.length} parts were named by where they sit, each with its own material: ${parts.map((p) => p.name).join(", ")}.` : `Its ${pieces.length} pieces were grouped into ${parts.length} parts, each with its own material: ${parts.map((p) => p.name).join(", ")}.`);
+  notes.push(own && unnamed.length < parts.length ? `Its ${parts.length} parts keep the model's own names, each with its own material: ${parts.map((p) => p.name).join(", ")}.${unnamed.length ? ` ${unnamed.length === 1 ? "One had" : `${unnamed.length} had`} no name of its own, so ${unnamed.length === 1 ? "it was" : "they were"} named by where ${unnamed.length === 1 ? "it sits" : "they sit"}: ${unnamed.join(", ")}.` : ""}` : few ? `Its ${parts.length} parts were named by where they sit, each with its own material: ${parts.map((p) => p.name).join(", ")}.` : `Its ${pieces.length} pieces were grouped into ${parts.length} parts, each with its own material: ${parts.map((p) => p.name).join(", ")}.`);
   return parts;
 }
 
@@ -501,23 +518,14 @@ function isOpen(prim: Primitive): boolean {
   return open > edges.size * 0.01;
 }
 
-/**
- * Back faces for parts marked double-sided that are open (a thin panel, an open shell): glTF draws both sides of
- * such a part, the game's material one. Closed parts are left alone, since their back faces are never seen.
- * Meshes named alike but for their level (submesh_00_LOD_1, _LOD_2...) are decided together, on the first level.
- * Answers the names of the meshes that got them.
- */
-export function addBackFaces(doc: Document): string[] {
-  const added: string[] = [];
-  const family = (name: string) => name.replace(/_LOD_\d+$/, "");
-  const meshes = doc.getRoot().listMeshes();
-  const decided = new Map<string, boolean>();
-  const byLevel = [...meshes].sort((a, b) => a.getName().localeCompare(b.getName()));
-  for (const mesh of byLevel) {
-    if (!decided.has(family(mesh.getName()))) decided.set(family(mesh.getName()), mesh.listPrimitives().some((p) => p.getMaterial()?.getDoubleSided() && isOpen(p)));
-  }
-  for (const mesh of meshes) {
-    if (!decided.get(family(mesh.getName()))) continue;
+/** Whether a part needs back faces: marked double-sided and open (a thin panel, an open shell). glTF draws both
+ *  sides of such a part, the game's material one. A closed part's back faces are never seen. */
+export const needsBackFaces = (prim: Primitive): boolean => !!prim.getMaterial()?.getDoubleSided() && isOpen(prim);
+
+/** Back faces for every level (_LOD_1, _LOD_2...) of the parts named (submesh_00). */
+export function addBackFaces(doc: Document, parts: Set<string>): void {
+  for (const mesh of doc.getRoot().listMeshes()) {
+    if (!parts.has(mesh.getName().replace(/_LOD_\d+$/, ""))) continue;
     for (const prim of mesh.listPrimitives()) {
       const n = prim.getAttribute("POSITION")!.getCount();
       const idx = indicesOf(prim, n);
@@ -546,10 +554,8 @@ export function addBackFaces(doc: Document): string[] {
       }
       const buffer = doc.getRoot().listBuffers()[0] ?? doc.createBuffer();
       prim.setIndices(doc.createAccessor().setType("SCALAR").setArray(both).setBuffer(buffer));
-      added.push(mesh.getName());
     }
   }
-  return added;
 }
 
 /** For checks only. */

@@ -1,0 +1,207 @@
+// One part's game material built from the part's own picture (GM6), through EDGEmat's Match a picture (buildFromPicture,
+// edgemat-core 0.6). Used by the matching pass (matchMaterials.ts) to choose, and by Add to Project to build a kept
+// match again (partMaterials.ts). EDGEmat's function is found by name, so EDGEfab still builds and runs with an older
+// edgemat-core, where a match says what it needs.
+
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import * as edgemat from "@edgemodders/edgemat-core";
+import type { bridgeOver, Library } from "@edgemodders/edgemat-core";
+import type { MatchChoice } from "./partMaterials";
+import { decode, encodePng, resize } from "./pixels";
+import { readPrepared } from "./prepare";
+
+type Bridge = ReturnType<typeof bridgeOver>;
+
+/** The picture given to EDGEmat, at most this many pixels a side: its masks are 1024 at most, and Tripo's 4096² only cost time. */
+const PictureSize = 1024;
+
+/** What this needs of edgemat-core 0.6's match (its MatchResult and BuildResult, as far as they are read here). */
+interface Candidate {
+  surface: string;
+  title: string;
+  color: { name: string; plain: string; hex: string };
+  newColor?: boolean;
+  roughness?: { name: string };
+  metal?: { name: string };
+}
+export interface BuiltMatch {
+  written: string[];
+  mi: string;
+  notes: string[];
+  match: { regions: { index: number; share: number; color: { hex: string; plain: string }; candidates: Candidate[] }[] };
+  layerList: { region: number; share: number; surface: string; color?: string; newColor?: boolean }[];
+  difference?: { overall: number };
+  /** The picture, and what was built, side by side (a PNG in EDGEmat's cache). */
+  compare?: string;
+}
+type Build = (bridge: Bridge, lib: Library, dir: string, archive: string, req: Record<string, unknown>, folder?: string, progress?: (line: string) => void) => Promise<BuiltMatch>;
+
+export const NeedsMatch = "Matching a part to its own picture needs EDGEmat's Match a picture (edgemat-core 0.6 or later), which this EDGEfab wasn't built with.";
+const builder = (): Build | undefined => (edgemat as unknown as { buildFromPicture?: Build }).buildFromPicture;
+export const canMatch = () => typeof builder() === "function";
+
+/** The game's own surface behind a copy EDGEmat made of it in a project (`<folder>\edgemat\<file>`). */
+export const gameSurface = (surface: string) => surface.replace(/\\edgemat\\([^\\]+)$/i, "\\$1");
+
+export interface BuildMatchRequest {
+  /** The item's source\raw\<name>. */
+  raw: string;
+  archive: string;
+  /** The mesh's game path in that archive. */
+  mesh: string;
+  /** The part, by its material. */
+  material: string;
+  bridge: Bridge;
+  lib: Library;
+  /** A kept match, built again as it was; left out, the best is found. */
+  choice?: MatchChoice;
+  words?: string;
+  roughness?: number;
+  metal?: number;
+  /** Where the part uses its texture, a PNG; left out, the whole picture counts. */
+  used?: Buffer;
+  /** The part's own normal map as a game texture (its game path), kept under the surfaces. */
+  normal?: string;
+  /** Surfaces to try for a region that comes out far from the picture. */
+  tries?: number;
+  progress?: (line: string) => void;
+}
+
+const textureOf = (raw: string, material: string, slot: "baseColor" | "normal"): string | undefined => {
+  const file = readPrepared(raw)?.textures.find((t) => t.material === material && t.slot === slot)?.file;
+  return file && fs.existsSync(file) ? file : undefined;
+};
+
+/** The part's painted texture, as the item keeps it. */
+export const partPicture = (raw: string, material: string) => textureOf(raw, material, "baseColor");
+
+/** Words that say what a thing is made of, to EDGEmat's kinds of surface. */
+const Kinds: [RegExp, string][] = [
+  [/\b(metal\w*|steel|iron|alumini?um|brass|bronze|copper|chrome\w*|gold\w*|silver|titanium|rust\w*|tin|oil drum|barrel)\b/i, "metal"],
+  [/\b(wood\w*|oak|pine|ebony|plywood|planks?|timber|log)\b/i, "wood"],
+  [/\b(plastic\w*|rubber\w*|vinyl|polymer|foam|tyres?|tires?)\b/i, "plastic"],
+  [/\b(fabric|cloth|leather\w*|canvas|denim|cotton|wool\w*|silk|velvet|cushions?|upholster\w*)\b/i, "fabric"],
+  [/\b(concrete|cement)\b/i, "concrete"],
+  [/\b(stone|marble)\b/i, "stone"],
+  [/\b(bricks?)\b/i, "brick"],
+  [/\b(tiles?|tiled|ceramic|porcelain)\b/i, "tile"],
+  [/\b(paint\w*|enamel\w*|lacquer\w*)\b/i, "paint"],
+  [/\b(carpet|rug)\b/i, "carpet"],
+];
+/**
+ * The kinds of surface a part may take, as words for EDGEmat: what its own name says, else what the prop was asked for
+ * as, else metal, paint and plastic. Without them the closest color wins whatever it is made of: a vending machine came
+ * out in knitted polyester (2026-12-22).
+ */
+export function kindsFor(part: string, words: string[]): string {
+  const said = (text: string) => Kinds.filter(([re]) => re.test(text.replace(/_/g, " "))).map(([, k]) => k);
+  const own = said(part);
+  const found = own.length ? own : said(words.join(" "));
+  // Metal is painted as often as not.
+  if (found.includes("metal") && !found.includes("paint")) found.push("paint");
+  return (found.length ? [...new Set(found)] : ["metal", "paint", "plastic"]).join(" ");
+}
+
+/**
+ * The part's own normal map as a game texture at the mesh's bench, where Add to Project hasn't made it: at most 2048
+ * a side, to be drawn and thrown away. Answers its game path. The part's entry is EDGEmat's plain material until its
+ * game material goes on.
+ */
+export async function benchNormal(req: { raw: string; archive: string; mesh: string; material: string; bridge: Bridge }): Promise<string | undefined> {
+  const file = textureOf(req.raw, req.material, "normal");
+  if (!file) return undefined;
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-normal-"));
+  try {
+    const p = decode(fs.readFileSync(file), /\.jpe?g$/i.test(file) ? "image/jpeg" : "image/png");
+    const scale = Math.min(1, 2048 / Math.max(p.width, p.height));
+    const normal = path.join(work, "normal.png");
+    fs.writeFileSync(normal, encodePng(scale < 1 ? resize(p, Math.round(p.width * scale), Math.round(p.height * scale)) : p));
+    const r = await edgemat.materialsFromModel(req.bridge, {
+      project: { archive: req.archive, raw: path.join(path.dirname(req.archive), "raw") },
+      materials: [{ name: req.material, normal }], mesh: req.mesh, folder: path.win32.dirname(req.mesh), flipNormalGreen: true,
+    });
+    return normalOf(r.materials.find((m) => m.name === req.material)?.textures);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+/** The normal map among a material's textures, as EDGEmat names them. */
+export const normalOf = (textures?: string[]) => textures?.find((t) => /_n\d*\.xbm$/i.test(t));
+
+/**
+ * The part's own normal map under a layered material (multilayered.mt's GlobalNormal): its seams, bolts and vents stay
+ * as shapes, which a surface that repeats over the part has none of.
+ */
+async function keepShapes(bridge: Bridge, archive: string, mi: string, normal: string): Promise<void> {
+  const file = path.join(archive, ...mi.split("\\"));
+  const read = (await bridge.fileToJson(file)) as { json?: string | null };
+  if (!read?.json) throw new Error("its material couldn't be read back");
+  const json = JSON.parse(read.json);
+  const root = json.Data.RootChunk;
+  root.values = [
+    ...(root.values ?? []).filter((v: Record<string, unknown>) => !("GlobalNormal" in v)),
+    { $type: "rRef:ITexture", GlobalNormal: { DepotPath: { $type: "ResourcePath", $storage: "string", $value: normal }, Flags: "Default" } },
+  ];
+  await bridge.fromJson(file, { json: JSON.stringify(json) });
+}
+
+export async function buildMatch(req: BuildMatchRequest): Promise<BuiltMatch> {
+  const build = builder();
+  if (!build) throw new Error(NeedsMatch);
+  const picture = partPicture(req.raw, req.material);
+  if (!picture) throw new Error("it has no painted picture to match, only a plain color");
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-match-"));
+  try {
+    const p = decode(fs.readFileSync(picture), /\.jpe?g$/i.test(picture) ? "image/jpeg" : "image/png");
+    const scale = Math.min(1, PictureSize / Math.max(p.width, p.height));
+    const file = path.join(work, "picture.png");
+    fs.writeFileSync(file, encodePng(scale < 1 ? resize(p, Math.round(p.width * scale), Math.round(p.height * scale)) : p));
+    // A kept match keeps its own mask of what the part uses, so its regions come out as they did.
+    const kept = path.join(req.raw, "game_materials", "used", `${req.material}.png`);
+    const usedFile = path.join(work, "used.png");
+    if (req.used) fs.writeFileSync(usedFile, req.used);
+    else if (fs.existsSync(kept)) fs.copyFileSync(kept, usedFile);
+    const c = req.choice;
+    const built = await build(
+      req.bridge, req.lib, edgemat.defaultCacheDir(), req.archive,
+      {
+        file, mesh: req.mesh, part: req.material, onPart: true,
+        ...(fs.existsSync(usedFile) ? { used: usedFile } : {}),
+        ...((c?.words ?? req.words) ? { words: c?.words ?? req.words } : {}),
+        ...(req.roughness !== undefined ? { roughness: req.roughness } : {}),
+        ...(req.metal !== undefined ? { metal: req.metal } : {}),
+        ...(c
+          ? { choices: c.regions.map((r, i) => ({ region: i + 1, surface: r.surface, ...(r.color ? { color: r.color } : {}), ...(r.roughness ? { roughness: r.roughness } : {}), ...(r.metal ? { metal: r.metal } : {}) })) }
+          : { tries: req.tries ?? 1 }),
+      },
+      undefined,
+      req.progress ?? (() => undefined),
+    );
+    if (req.normal) await keepShapes(req.bridge, req.archive, built.mi, req.normal);
+    return built;
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** What a build chose, to keep on the Desk. */
+export function choiceOf(b: BuiltMatch, words?: string): MatchChoice {
+  const regions = b.layerList.map((l) => {
+    const r = b.match.regions.find((x) => x.index + 1 === l.region);
+    const surface = gameSurface(l.surface);
+    const from = r?.candidates.find((c) => c.surface.toLowerCase() === surface.toLowerCase());
+    return {
+      surface,
+      title: from?.title ?? path.win32.basename(surface, ".mltemplate").replace(/_/g, " "),
+      // A new color is kept as the color itself, so it is made again wherever the prop goes.
+      ...(l.newColor ? { color: r?.color.hex, colorTitle: `${r?.color.plain}, new` } : l.color ? { color: l.color, colorTitle: from?.color.name === l.color ? from.color.plain : undefined } : {}),
+      share: l.share,
+      ...(!l.newColor && from?.color.hex ? { hex: from.color.hex } : {}),
+      ...(from?.roughness ? { roughness: from.roughness.name } : {}),
+      ...(from?.metal ? { metal: from.metal.name } : {}),
+    };
+  });
+  return { kind: "match", title: regions[0]?.title ?? "matched", regions, ...(words ? { words } : {}), ...(b.difference ? { difference: b.difference.overall } : {}) };
+}

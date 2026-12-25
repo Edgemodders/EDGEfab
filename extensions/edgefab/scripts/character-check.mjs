@@ -229,7 +229,8 @@ check("female and male dolls differ", core.Doll.female.anims !== core.Doll.male.
   const client = new Client({ name: "character-check", version: "1" });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.resolve(here, "../dist/mcp/edgefab-mcp.cjs")], env: { ...process.env, EDGEFAB_DATA: data }, stderr: "ignore" }));
   const call = async (name, args) => {
-    const r = await client.callTool({ name, arguments: args });
+    // An NPC's add bakes its face (minutes the first time): past the SDK's 60 s default.
+    const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 15 * 60_000 });
     const t = r.content?.[0]?.text ?? "";
     let json;
     try {

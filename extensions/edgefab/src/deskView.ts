@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
-  partMaterialsView, plainChoice, readPartMaterials, describeCharacter, isCharacterFolder, readCharacter, choicesOf, clothesOf, findItem, keptWardrobe, BaseSlots,
+  partMaterialsView, plainChoice, readPartMaterials, canUndoMatch, describeCharacter, isCharacterFolder, readCharacter, choicesOf, clothesOf, findItem, keptWardrobe, BaseSlots,
   type CharacterItem, type EditRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 
@@ -39,6 +39,10 @@ export interface DeskEntry {
   looks?: WeatherLook[];
   /** Game materials on its parts (GM1), by part material. */
   gameMaterials?: Record<string, PartChoice>;
+  /** The last Match Materials can be undone (GM6). */
+  matched?: boolean;
+  /** Its parts the modder locked, by material. */
+  lockedParts?: string[];
   /** A game car (FVa), a <name>.vehicle.asset item: its looks and parts. */
   vehicle?: VehicleRecord;
   /** A character (CD), a <name>.character.asset item: its design. */
@@ -88,7 +92,8 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const edited = state && (state.edited || state.record?.saves) ? { record: state.record, undo: state.edited, blend: state.blend } : undefined;
       const looks = prepared ? readWeather(raw).looks : [];
       const gameMaterials = prepared ? readPartMaterials(raw).parts : undefined;
-      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, at: fs.statSync(folder).mtimeMs });
+      const lockedParts = prepared ? readPartMaterials(raw).locked : undefined;
+      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -334,10 +339,11 @@ Add to Library again updates it there, one version up.` });
     if (item.kind === "part") {
       const chosen = item.entry.gameMaterials?.[item.material];
       const t = new vscode.TreeItem(item.name, vscode.TreeItemCollapsibleState.None);
-      t.description = `${chosen ? plainChoice(chosen) : "its own texture"}, ${Math.round(item.share * 100)}%`;
-      t.iconPath = new vscode.ThemeIcon(chosen ? "symbol-color" : "circle-outline");
-      t.tooltip = `${item.name} (${item.material}), ${Math.round(item.share * 100)}% of the prop's surface\n${chosen ? `Wears ${plainChoice(chosen)} on the Desk${chosen.why ? `: ${chosen.why}` : ""}` : "Wears its own painted texture"}\n\nClick to give it one of the game's materials, or take it off.`;
-      t.contextValue = "propPart"; // not "desk...": the prop's own menus match /^desk/
+      const locked = !!item.entry.lockedParts?.includes(item.material);
+      t.description = `${locked ? "locked, " : ""}${chosen ? plainChoice(chosen) : "its own texture"}, ${Math.round(item.share * 100)}%`;
+      t.iconPath = new vscode.ThemeIcon(locked ? "lock" : chosen ? "symbol-color" : "circle-outline");
+      t.tooltip = `${item.name} (${item.material}), ${Math.round(item.share * 100)}% of the prop's surface\n${chosen ? `Wears ${plainChoice(chosen)} on the Desk${chosen.why ? `: ${chosen.why}` : ""}` : "Wears its own painted texture"}${locked ? "\nLocked: nothing changes it until you unlock it" : ""}\n\nClick to give it one of the game's materials, or take it off.`;
+      t.contextValue = locked ? "propPart.locked" : chosen && chosen.kind !== "game" ? "propPart.edit" : "propPart"; // not "desk...": the prop's own menus match /^desk/
       t.command = { command: "edgefab.gameMaterial", title: "Use a Game Material...", arguments: [item] };
       return t;
     }
@@ -376,7 +382,7 @@ Add to Library again updates it there, one version up.` });
     // "picture" for a picture waiting for Make 3D; "desk" for a model, with what it has: .preview for Tripo's
     // picture, .glow when it glows, .views when it has four views to make again from, .fixed when Undo Fix Mesh can
     // put its mesh back, .edited when Undo Blender Edits can, .weathered when it has a weathered look (package.json's menus match these).
-    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.looks?.length ? ".weathered" : ""}${entry.from && "game" in entry.from ? ".game" : ""}`;
+    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.matched ? ".matched" : ""}${entry.looks?.length ? ".weathered" : ""}${entry.from && "game" in entry.from ? ".game" : ""}`;
     t.resourceUri = vscode.Uri.file(entry.folder);
     if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
     else if (entry.picture) t.command = { command: "edgefab.openPicture", title: "Open the Pictures", arguments: [item] };

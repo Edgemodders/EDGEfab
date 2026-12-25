@@ -39,6 +39,7 @@ As of 2026-12-13. The first build (F1) is released (0.1.0 on 2026-11-18, 0.2.0 o
 | F5b Characters, heard and read | Left EDGEfab 2026-11-22 (props and clothing only) |
 | FA The agent (moved out of F2, 2026-11-04) | Not started |
 | F6 Characters, edited | Left EDGEfab 2026-11-22 (props and clothing only) |
+| MO Simple motion (a prop or a part that spins, swings, bobs or slides by itself, picked from a list) | Started 2026-12-23: the check is built, waits for the game. The easy half of F7a, moved forward by the owner |
 | F7a Animated props (a skeleton made in EDGEfab, the entity that plays its clip; the clip made in REDcode's Animation Editor or Blender) | Not started. Kept by the owner 2026-11-26, after FB |
 | FVb Vehicles, whole (part by part: body parts, wheels, lights, interior, doors on the rig, damage, handling and sound; then a new car from a model) | Not started. Asked by the owner 2026-12-10, after F7a and after 1.0 ([plan](plan.html#fvb-vehicles-whole-agreed-2026-12-10-after-f7a-stages-to-agree-when-it-starts)) |
 | FG Weapons (a game gun opened whole and given new looks; a new gun from a model on a game gun's rig; its reload and cocking edited with V's arms in REDcode; fired in the game) | Not started. Proposed 2026-12-12 at the owner's ask; **agreed 2026-12-13: after FVb, not in 1.0**; its stages are proposals until it starts ([plan](plan.html#weapons-the-owner-asked-2026-12-12)). Read the same day on the Lexington: V's arm clips and the gun's own clips share names and lengths, so they are edited together (asked of REDcode, #52) |

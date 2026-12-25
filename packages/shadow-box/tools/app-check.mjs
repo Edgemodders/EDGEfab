@@ -30,13 +30,14 @@ const appDir = path.join(tmp, "shadow-box");
 fs.cpSync(app, appDir, { recursive: true });
 fs.writeFileSync(path.join(appDir, "edge_shadowbox.archive"), "stand-in");
 
-const g = { calls: [], spawned: new Map(), next: 100, paused: false, active: "V", tier: 1, lumen: null, color: null, solo: false, posts: [], events: [], caller: null, allowArchives: true, state: { connected: true, menu: false, mainMenu: false, world: true, overlay: "passive" }, refuseSpawn: null };
+const g = { calls: [], spawned: new Map(), next: 100, paused: false, active: "V", tier: 1, lumen: null, color: null, solo: false, posts: [], events: [], caller: null, allowArchives: true, restricted: new Set(), state: { connected: true, menu: false, mainMenu: false, world: true, overlay: "passive" }, refuseSpawn: null };
 const on = { channel: [], state: [], respawn: [] };
 const component = (name) => ({
   Activate: async () => void (g.active = name),
   Deactivate: async () => void (g.active = "none"),
   SetFOV: async (x) => void (g.fov = x),
   SetIntensity: async (x) => void (g.lumen = x),
+  SetAngles: async (inner, outer) => void (g.angles = [inner, outer]),
   SetColor: async (c) => void (g.color = c),
 });
 const sound = { SfxVolume: 80, DialogueVolume: 90, CarRadioVolume: 70, RadioportVolume: 60, MusicVolume: 50 };
@@ -49,6 +50,13 @@ globalThis.__rednode = {
     GetPlayer: async () => v,
     GetAllBlackboardDefs: async () => ({ $get: async () => ({ $get: async () => "SceneTier" }) }),
     $new: async (type, props) => ({ type, ...props, ...component(props.name) }),
+    // V's restrictions (GameplayRestriction.NoCombat, NoMovement), by the overloads box.mjs names.
+    $static: async (cls, fn, target, id) => {
+      if (cls !== "StatusEffectHelper" || target !== v) throw new Error(`unexpected ${cls}.${fn}`);
+      if (fn === "ApplyStatusEffect;GameObjectTweakDBIDFloat") return void g.restricted.add(id);
+      if (fn === "RemoveStatusEffect;GameObjectTweakDBIDUint32") return void g.restricted.delete(id);
+      throw new Error(`unexpected ${cls}.${fn}`);
+    },
     GameInstance: {
       GetTimeSystem: async () => ({ SetPausedState: async (x, source) => (g.calls.push(`pause ${x} ${source}`), void (g.paused = x)) }),
       GetBlackboardSystem: async () => ({ GetLocalInstanced: async () => board }),
@@ -65,6 +73,7 @@ globalThis.__rednode = {
   world: {
     spawn: async (o) => {
       if (g.refuseSpawn?.(o)) throw new Error("it was not in the world after 10 s");
+      g.onSpawn?.(o);
       const hash = String(g.next++);
       g.spawned.set(hash, { id: { hash }, o, at: o.position, q: o.orientation, paused: g.paused });
       const names = (o.components ?? []).map((c) => c.name);
@@ -82,7 +91,39 @@ globalThis.__rednode = {
     spawned: () => [...g.spawned.values()],
     onRespawn: (h) => on.respawn.push(h),
   },
-  ui: { solo: async (x) => void (g.solo = x) },
+  ui: {
+    solo: async (x) => {
+      g.solo = x;
+      if (!x) g.pinsHidden = false; // REDnode gives them back when solo ends, however it ends
+    },
+    // REDnode 0.102.2's (#75), with the take: an older REDnode has none.
+    get hidePins() {
+      return g.takes ? async (x) => (g.pinsHidden = x) : undefined;
+    },
+    // REDnode 0.102.0's take (#73), only while g.takes is on (an older REDnode has none): interactive mode as a
+    // package's change, and the mode from before given back.
+    get takeMouse() {
+      if (!g.takes) return undefined;
+      return async (take) => {
+        g.calls.push(`takeMouse ${take}`);
+        if (take && g.refuseTake) return false; // no Solo permission: REDnode says no, the reason in its log
+        if (take) {
+          g.modeBefore = g.state.overlay;
+          g.taken = true;
+          g.state = { ...g.state, overlay: "interactive", overlayBy: "package" };
+        } else {
+          g.taken = false;
+          g.state = { ...g.state, overlay: g.modeBefore ?? "passive", overlayBy: "package" };
+        }
+        // The plugin's mode event comes after the call answers.
+        const now = { ...g.state };
+        setTimeout(() => {
+          for (const h of on.state) h(now);
+        }, 1);
+        return true;
+      };
+    },
+  },
   channel: { post: (d) => g.posts.push(d), on: (h) => on.channel.push(h) },
   service: { caller: () => g.caller, emit: (name, data) => g.events.push({ name, data }) },
 };
@@ -117,7 +158,7 @@ const off = (e, to) => {
   const d = [to.x - e.at.x, to.y - e.at.y, to.z - e.at.z];
   return (Math.acos(Math.min(1, (f[0] * d[0] + f[1] * d[1] + f[2] * d[2]) / Math.hypot(...d))) * 180) / Math.PI;
 };
-const inside = (e) => Math.abs(e.at.x - 100) < 6.9 && Math.abs(e.at.y - 200) < 6.9 && e.at.z > 60 && e.at.z < 67;
+const inside = (e) => Math.abs(e.at.x - 100) < 6.9 && Math.abs(e.at.y - 200) < 6.9 && e.at.z > 1500 && e.at.z < 1507;
 const cam = () => find((o) => o.components);
 const lampOf = () => find((o) => /lamp/.test(o.template ?? ""));
 const thing = (re) => find((o) => re.test(o.mesh ?? o.record ?? "") || (re.test(o.template ?? "") && !/shadowbox|mq061/.test(o.template)));
@@ -133,14 +174,15 @@ try {
   const a = await s.show([{ mesh: Drum.replace(/\\/g, "/"), title: "Drum", size: { height: 0.9, width: 0.6 } }]);
   await settle();
   const roomAt = find((o) => /room/.test(o.template ?? ""))?.at;
-  check("show() opens it: a room 40 m above V, a lamp, a camera and the drum", a.open && roomAt?.x === 100 && roomAt.z === 60 && !!lampOf() && !!cam() && !!thing(/barrel_drum_a/), a.title);
+  check("show() opens it: a room over V high above the world (1,500 m), a lamp, a camera and the drum", a.open && roomAt?.x === 100 && roomAt.y === 200 && roomAt.z === 1500 && !!lampOf() && !!cam() && !!thing(/barrel_drum_a/), a.title);
   check("its own archive swapped in first", g.calls[0] === "reload edge_shadowbox.archive");
-  const mid = { x: 100, y: 200, z: 60 + 0.45 };
+  const mid = { x: 100, y: 200, z: 1500 + 0.45 };
   check("the camera and the lamp are aimed at its middle", off(cam(), mid) < 0.01 && off(lampOf(), mid) < 0.01, `${off(cam(), mid).toFixed(3)}°, ${off(lampOf(), mid).toFixed(3)}°`);
   check("near enough to fill the view, for a drum", a.view.distance > 0.8 && a.view.distance < 3, `${a.view.distance.toFixed(2)} m`);
   check("the view is the box's, the HUD hidden, time stopped under its own name", g.active === "edge_shadowbox_camera" && g.tier === 4 && g.paused && g.calls.at(-1) === "pause true EDGEShadowBox");
   check("everything came before time was stopped", [...g.spawned.values()].every((e) => !e.paused));
   check("the world's sound is down while it is open, the music left", sound.SfxVolume === 0 && sound.DialogueVolume === 0 && sound.CarRadioVolume === 0 && sound.RadioportVolume === 0 && sound.MusicVolume === 50);
+  check("V can't fire or move while it is open", g.restricted.has("GameplayRestriction.NoCombat") && g.restricted.has("GameplayRestriction.NoMovement"));
   check("it says who asked, and sends opened", a.by === "EDGEbuilder" && g.events.at(-1).name === "opened" && g.posts.at(-1).state.open);
 
   // ---- beside it, from an assistant ----------------------------------------------------------------------------------
@@ -196,18 +238,46 @@ try {
   check("a double click goes back", s.state().yaw === 0 && s.state().view.distance > 3);
   await page({ type: "light", light: { brightness: 9000, color: "#ff8000" } });
   check("the lamp's brightness and color", g.lumen === 9000 && g.color.Red === 255 && g.color.Green === 128 && g.color.Blue === 0);
+
+  // ---- for measuring materials (EDGEmat's ask, 2026-12-22) ----------------------------------------------------------
+  s.light({ above: 90, distance: 6, beam: 150 });
+  await settle();
+  const lampNow = lampOf();
+  check("an even light: the lamp straight overhead, its beam 150° wide (inner 130°)", g.angles?.[0] === 130 && g.angles?.[1] === 150 && Math.hypot(lampNow.at.x - 100, lampNow.at.y - 200) < 0.01 && s.state().light.beam === 150);
+  s.look({ above: 90, around: 30 });
+  await settle();
+  const down = cam();
+  // The camera looks along its +Y: that axis turned by its rotation must point straight down.
+  const { r: qr, i: qi, j: qj, k: qk } = down.q;
+  const forwardZ = 2 * (qj * qk + qr * qi);
+  check("a view straight down: above 90, over the middle, looking down", s.state().view.above === 90 && Math.hypot(down.at.x - 100, down.at.y - 200) < 0.01 && forwardZ < -0.999, `forward z ${forwardZ.toFixed(4)}`);
+  const viewBefore = JSON.stringify(s.state().view);
+  await s.add([{ mesh: Drum, key: "panelC", at: { x: -2 }, size: { height: 0.9, width: 0.6 } }], { keepView: true });
+  await settle();
+  check("add() with keepView: the view stays exactly where it was", JSON.stringify(s.state().view) === viewBefore, `${viewBefore} then ${JSON.stringify(s.state().view)}`);
+  s.look({ object: "panelC", above: 20 });
+  await settle();
+  const pc = thing(/barrel_drum_a/) && [...g.spawned.values()].find((e) => e.o.mesh === Drum && Math.abs(e.at.x - 98) < 0.01);
+  check("look at one object: aimed at its middle, near enough to see it whole", s.state().view.object === "panelC" && off(cam(), { x: pc.at.x, y: pc.at.y, z: pc.at.z + 0.45 }) < 0.01 && s.state().view.distance < 3, `${off(cam(), { x: pc.at.x, y: pc.at.y, z: pc.at.z + 0.45 }).toFixed(3)}°`);
+  s.look({ object: "" });
+  await settle();
+  check("and back to the middle of the floor", s.state().view.object === undefined);
+  await s.remove("panelC");
+  await s.show([{ mesh: Drum, key: "small", size: { height: 0.3, width: 0.3 } }]);
+  check("show() keeps a lamp the caller placed (its distance 6, not moved in for a small object)", s.state().light.distance === 6 && s.state().light.beam === 150, JSON.stringify(s.state().light));
+  s.light({ above: 45, beam: 75 });
   await page({ type: "time", time: "running" });
   check("time let run", !g.paused && s.state().time === "running");
   await page({ type: "show", object: { mesh: "nothing" } });
   check("a mistake on the panel is said on the panel", /not a \.mesh/.test(g.posts.at(-1).state.note));
   await gameState({ overlay: "passive" });
-  const given = () => g.active === "V" && !g.paused && g.tier === 1 && !g.solo && !g.spawned.size && !fs.existsSync(path.join(dataDir, "open.json")) && sound.SfxVolume === 80 && sound.DialogueVolume === 90 && sound.CarRadioVolume === 70 && sound.RadioportVolume === 60;
+  const given = () => g.active === "V" && !g.paused && g.tier === 1 && !g.solo && !g.spawned.size && !fs.existsSync(path.join(dataDir, "open.json")) && sound.SfxVolume === 80 && sound.DialogueVolume === 90 && sound.CarRadioVolume === 70 && sound.RadioportVolume === 60 && !g.restricted.size;
   check("Esc closes it: the view, time, the HUD and the sound as they were, nothing left", given() && !s.state().open && g.events.at(-1).name === "closed", `${g.active}, tier ${g.tier}, ${g.spawned.size} left`);
 
   // ---- opened for a package's own objects ----------------------------------------------------------------------------
   g.caller = { id: "edgefx", name: "EDGEfx" };
   const stage = await s.open({ time: "running" });
-  check("open() for a package's own: where the floor is, time running", stage.open && stage.centre.z === 60.02 && stage.half === 7 && !g.paused);
+  check("open() for a package's own: where the floor is, time running", stage.open && stage.centre.z === 1500.02 && stage.half === 7 && !g.paused);
   await s.close();
   check("close() gives it all back", given());
 
@@ -216,6 +286,45 @@ try {
   const on10 = await s.show([{ mesh: Drum }]);
   await gameState({ overlay: "passive" });
   check("opened with the cursor already there: Esc closes it too", on10.mouse === true && given() && !s.state().open);
+
+  // F10 in, F10 out (it closes), then shown again with the game's state changing while it builds: the last box's mouse
+  // must not close the new one (the owner, SB1 on 0.1.4: it showed for a moment and went).
+  await s.show([{ mesh: Drum }]);
+  await gameState({ overlay: "interactive" });
+  await gameState({ overlay: "passive" });
+  const closedFirst = !s.state().open;
+  g.onSpawn = (o) => {
+    if (/lamp/.test(o.template ?? "")) for (const h of on.state) h({ ...g.state, scene: true });
+  };
+  await s.show([{ mesh: Drum }]);
+  await settle();
+  g.onSpawn = null;
+  check("closed by F10, then shown again: it stays open", closedFirst && s.state().open && s.state().objects.length === 1);
+  await s.close();
+
+  // REDnode 0.102.0's ui.takeMouse (#73): the box takes the mouse as it opens, so no F10 (the owner, SB1 run 5).
+  g.takes = true;
+  await gameState({ overlay: "hidden" });
+  await s.show([{ mesh: Drum }]);
+  await settle();
+  check("with REDnode 0.102: it takes the mouse as it opens, no F10", g.taken && s.state().open && s.state().takes && s.state().mouse && g.calls.includes("takeMouse true"));
+  check("with REDnode 0.102.2: the world's pins are hidden in it", g.pinsHidden === true);
+  await page({ type: "close" });
+  await settle();
+  check("and shown again once it closes", !g.pinsHidden);
+  check("Esc on its page closes it and gives the mouse back, the overlay as it was", !s.state().open && !g.taken && g.state.overlay === "hidden" && !s.state().takes && given());
+  await s.show([{ mesh: Drum }]);
+  await settle();
+  await gameState({ overlay: "passive", overlayBy: "player" });
+  check("F10 during the take still closes it", !s.state().open && given());
+  g.refuseTake = true;
+  await gameState({ overlay: "hidden" });
+  const refusedTake = await s.show([{ mesh: Drum }]);
+  check("a take refused (no Solo permission): it opens all the same and says to allow Solo, F10 meanwhile", refusedTake.open && !refusedTake.takes && /allow Solo/.test(refusedTake.note) && /F10/.test(refusedTake.note));
+  await s.close();
+  g.refuseTake = false;
+  g.takes = false;
+  await gameState({ overlay: "passive", overlayBy: "player" });
 
   g.refuseSpawn = (o) => /nothere/.test(o.mesh ?? "");
   check("opened for something the game hasn't got: it closes again", /Is its file in the game/.test(await refused(() => s.show([{ mesh: "mod\\nothere.mesh" }]))) && given() && !s.state().open && !g.posts.at(-1).state.opening);
@@ -322,4 +431,6 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 print(failed ? `${failed} check(s) failed` : "all checks passed");
+// Node on Windows asserts when it exits right after a fetch, its sockets still closing.
+await new Promise((r) => setTimeout(r, 200));
 process.exit(failed ? 1 : 0);

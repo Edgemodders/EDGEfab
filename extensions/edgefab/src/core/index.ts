@@ -7,7 +7,7 @@ export {
   type Generated, type TextToModel, type TripoBalance, type TripoCall, type TripoTask,
 } from "./tripo";
 export {
-  DefaultLods, MaxParts, MaxSubmeshVertices, prepareModel, readPrepared, whoMade, PrepareError, type Facing, type MadeBy, type PreparedPart,
+  DefaultLods, KeptPieces, MaxParts, MaxSubmeshVertices, prepareModel, readPrepared, whoMade, PrepareError, type Facing, type MadeBy, type PreparedPart,
   type LodLevel, type PrepareOptions, type PrepareResult, type PreparedSubmesh, type PreparedTexture, type PreparedGlow,
 } from "./prepare";
 export { blenderToGlb, describeReport, findBlender, needsBlender, BlenderError, BlenderExtensions, ModelExtensions, type BlenderReport } from "./blender";
@@ -18,7 +18,7 @@ export {
 } from "./edit";
 export { drawPicture, makeModel, renameItem, setSize, type AssetRecord, type FromPictureRequest, type MadeModel, type MakeRequest } from "./make";
 export {
-  addToProject, deskItem, entityJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,
+  addToProject, boxOf, deskItem, entityJson, movingEntityJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,
   type AddRequest, type AddResult, type AddedLook, type Collision, type LayerPartAsk, type LayerPartCall, type ProjectFolders, type SwappedPart,
 } from "./addToProject";
 export { entryLooks, isSwapped, MaterialRecipe, type EntryLook, type MaterialSource } from "./keep";
@@ -34,11 +34,17 @@ export {
 } from "./glow";
 export { layerPartFrom } from "./layers";
 export { projectCarLooks, projectMeshes, projectProps, propRecords, ProjectPropsWhere, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./projectProps";
-export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, type MeshNode } from "./gameAssets";
+export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, searchWords, SearchMinLetters, type MeshNode } from "./gameAssets";
 export { compileFilter } from "./treeFilter";
+export { canUndoMatch, matchMaterials, undoMatch, whyKept, LitShare, PictureVariation, type MatchPassRequest, type MatchPassResult, type MatchRow, type MatchState } from "./matchMaterials";
+export { canMatch, kindsFor, NeedsMatch } from "./matchBuild";
+export {
+  editDirOf, editingDir, editMeshFile, editPartLayers, editSetupFile, openedPartEdit, openPartEdit, readPartEdit, takePartEdit,
+  type LayerNow, type PartEdit, type TakenEdit,
+} from "./editPart";
 export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
 export {
-  choosePartMaterial, describeParts, drawModel, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,
+  choosePartMaterial, describeParts, drawModel, isLocked, keepOwnPicture, lockPart, wornMaterials, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,
   type ChooseResult, type MaterialFound, type PartChoice, type PartLook, type SurfaceFound,
 } from "./partMaterials";
 export {
@@ -71,4 +77,5 @@ export {
   type SaveRecipeRequest, type SaveRecipeResult, type Weathering, type WeatheringRecipe,
 } from "./recipe";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
+export { motionWords, readMotion, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
 export * from "./character";

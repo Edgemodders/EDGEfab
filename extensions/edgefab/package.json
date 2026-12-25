@@ -54,7 +54,8 @@
     "onCommand:edgefab.library.setRoot",
     "onCommand:edgefab.library.setModder",
     "onCommand:edgefab.refreshFromLibrary",
-    "onCommand:edgefab.makeProp"
+    "onCommand:edgefab.makeProp",
+    "onCommand:edgefab.openFromEditor"
   ],
   "contributes": {
     "viewsContainers": {
@@ -309,6 +310,35 @@
         "icon": "$(symbol-color)"
       },
       {
+        "command": "edgefab.matchMaterials",
+        "title": "Match Materials",
+        "category": "EDGEfab",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "edgefab.editPart",
+        "title": "Edit in EDGEmat",
+        "category": "EDGEfab",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "edgefab.lockPart",
+        "title": "Lock",
+        "category": "EDGEfab",
+        "icon": "$(lock)"
+      },
+      {
+        "command": "edgefab.unlockPart",
+        "title": "Unlock",
+        "category": "EDGEfab",
+        "icon": "$(unlock)"
+      },
+      {
+        "command": "edgefab.undoMatch",
+        "title": "Undo Match Materials",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.removeWeather",
         "title": "Remove Weathering...",
         "category": "EDGEfab"
@@ -453,6 +483,12 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.openFromEditor",
+        "title": "Open in EDGEfab",
+        "category": "EDGEfab",
+        "icon": "$(package)"
+      },
+      {
         "command": "edgefab.addToDesk",
         "title": "Add to Desk",
         "category": "EDGEfab",
@@ -470,8 +506,21 @@
       },
       {
         "command": "edgefab.shadowBox",
-        "title": "View in the Shadow Box",
-        "category": "EDGEfab"
+        "title": "View in Shadow Box",
+        "category": "EDGEfab",
+        "icon": "$(color-mode)"
+      },
+      {
+        "command": "edgefab.gameAssets.search",
+        "title": "Search...",
+        "category": "EDGEfab",
+        "icon": "$(search)"
+      },
+      {
+        "command": "edgefab.gameAssets.clearSearch",
+        "title": "Clear the Search",
+        "category": "EDGEfab",
+        "icon": "$(clear-all)"
       },
       {
         "command": "edgefab.gameAssets.filter",
@@ -517,7 +566,7 @@
         "command": "edgefab.desk.clearSearch",
         "title": "Clear the Search",
         "category": "EDGEfab",
-        "icon": "$(search-stop)"
+        "icon": "$(clear-all)"
       },
       {
         "command": "edgefab.desk.filter",
@@ -565,7 +614,7 @@
         "command": "edgefab.library.clearSearch",
         "title": "Clear the Search",
         "category": "EDGEfab",
-        "icon": "$(search-stop)"
+        "icon": "$(clear-all)"
       }
     ],
     "menus": {
@@ -626,19 +675,29 @@
           "group": "navigation@9"
         },
         {
-          "command": "edgefab.gameAssets.filter",
+          "command": "edgefab.gameAssets.search",
           "when": "view == edgefab.gameAssets",
           "group": "navigation@1"
         },
         {
+          "command": "edgefab.gameAssets.clearSearch",
+          "when": "view == edgefab.gameAssets && edgefab.gameAssetsSearched && !edgefab.gameAssetsFiltered",
+          "group": "navigation@4"
+        },
+        {
+          "command": "edgefab.gameAssets.filter",
+          "when": "view == edgefab.gameAssets",
+          "group": "navigation@3"
+        },
+        {
           "command": "edgefab.gameAssets.clearFilter",
           "when": "view == edgefab.gameAssets && edgefab.gameAssetsFiltered",
-          "group": "navigation@2"
+          "group": "navigation@4"
         },
         {
           "command": "edgefab.gameAssets.refresh",
           "when": "view == edgefab.gameAssets",
-          "group": "navigation@3"
+          "group": "navigation@5"
         },
         {
           "command": "edgefab.wiki.gameAssets",
@@ -672,8 +731,8 @@
         },
         {
           "command": "edgefab.desk.clearSearch",
-          "when": "view == edgefab.desk && edgefab.deskSearched",
-          "group": "navigation@5"
+          "when": "view == edgefab.desk && edgefab.deskSearched && !edgefab.deskFiltered",
+          "group": "navigation@7"
         },
         {
           "command": "edgefab.desk.filter",
@@ -712,8 +771,8 @@
         },
         {
           "command": "edgefab.library.clearSearch",
-          "when": "view == edgefab.library && edgefab.librarySearched",
-          "group": "navigation@4"
+          "when": "view == edgefab.library && edgefab.librarySearched && !edgefab.libraryFiltered",
+          "group": "navigation@6"
         }
       ],
       "view/item/context": [
@@ -740,6 +799,11 @@
         {
           "command": "edgefab.view",
           "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle)/",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.shadowBox",
+          "when": "view == edgefab.desk && viewItem =~ /^(vehicle$|desk)/",
           "group": "inline"
         },
         {
@@ -968,18 +1032,58 @@
           "group": "1@10"
         },
         {
+          "command": "edgefab.matchMaterials",
+          "when": "view == edgefab.desk && viewItem =~ /^desk(?!.*\\.game)/",
+          "group": "1@8"
+        },
+        {
+          "command": "edgefab.undoMatch",
+          "when": "view == edgefab.desk && viewItem =~ /^desk.*\\.matched/",
+          "group": "1@10"
+        },
+        {
+          "command": "edgefab.matchMaterials",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
+          "group": "1@2"
+        },
+        {
           "command": "edgefab.gameMaterial",
           "when": "view == edgefab.desk && viewItem =~ /^desk(?!.*\\.game)/",
           "group": "1@9"
         },
         {
           "command": "edgefab.gameMaterial",
-          "when": "view == edgefab.desk && viewItem == propPart",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
           "group": "inline"
         },
         {
+          "command": "edgefab.editPart",
+          "when": "view == edgefab.desk && viewItem == propPart.edit",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.editPart",
+          "when": "view == edgefab.desk && viewItem == propPart.edit",
+          "group": "1@2"
+        },
+        {
+          "command": "edgefab.lockPart",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
+          "group": "1@3"
+        },
+        {
+          "command": "edgefab.unlockPart",
+          "when": "view == edgefab.desk && viewItem == propPart.locked",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.unlockPart",
+          "when": "view == edgefab.desk && viewItem == propPart.locked",
+          "group": "1@3"
+        },
+        {
           "command": "edgefab.gameMaterial",
-          "when": "view == edgefab.desk && viewItem == propPart",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
           "group": "1@1"
         },
         {
@@ -1143,6 +1247,26 @@
           "when": "false"
         },
         {
+          "command": "edgefab.matchMaterials",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.undoMatch",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.editPart",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.lockPart",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.unlockPart",
+          "when": "false"
+        },
+        {
           "command": "edgefab.revealInRedcode",
           "when": "false"
         },
@@ -1167,12 +1291,20 @@
           "when": "false"
         },
         {
+          "command": "edgefab.gameAssets.search",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.gameAssets.clearSearch",
+          "when": "edgefab.gameAssetsSearched"
+        },
+        {
           "command": "edgefab.gameAssets.filter",
           "when": "false"
         },
         {
           "command": "edgefab.gameAssets.clearFilter",
-          "when": "false"
+          "when": "edgefab.gameAssetsFiltered"
         },
         {
           "command": "edgefab.gameAssets.refresh",
@@ -1271,6 +1403,10 @@
           "when": "false"
         },
         {
+          "command": "edgefab.openFromEditor",
+          "when": "false"
+        },
+        {
           "command": "edgefab.rename",
           "when": "false"
         },
@@ -1280,7 +1416,7 @@
         },
         {
           "command": "edgefab.desk.clearSearch",
-          "when": "false"
+          "when": "edgefab.deskSearched"
         },
         {
           "command": "edgefab.desk.filter",
@@ -1288,7 +1424,7 @@
         },
         {
           "command": "edgefab.desk.clearFilter",
-          "when": "false"
+          "when": "edgefab.deskFiltered"
         },
         {
           "command": "edgefab.project.filter",
@@ -1296,7 +1432,7 @@
         },
         {
           "command": "edgefab.project.clearFilter",
-          "when": "false"
+          "when": "edgefab.projectFiltered"
         },
         {
           "command": "edgefab.library.filter",
@@ -1304,7 +1440,7 @@
         },
         {
           "command": "edgefab.library.clearFilter",
-          "when": "false"
+          "when": "edgefab.libraryFiltered"
         },
         {
           "command": "edgefab.library.search",
@@ -1312,10 +1448,15 @@
         },
         {
           "command": "edgefab.library.clearSearch",
-          "when": "false"
+          "when": "edgefab.librarySearched"
         }
       ],
       "editor/title": [
+        {
+          "command": "edgefab.openFromEditor",
+          "when": "(activeCustomEditorId == redcode.mesh && resourceExtname =~ /^\\.(glb|gltf)$/i) || (activeCustomEditorId == redcode.cr2w && resourceExtname == .mesh)",
+          "group": "navigation@50"
+        },
         {
           "command": "edgefab.wiki.editor",
           "when": "activeCustomEditorId =~ /^edgefab\\./ || activeWebviewPanelId =~ /edgefab\\./",
@@ -1344,6 +1485,11 @@
     "configuration": {
       "title": "EDGEfab",
       "properties": {
+        "edgefab.replaceAllMaterials": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "**Match Materials** also matches again the parts that have a game material already, those you chose yourself too (the **Replace All** checkbox in the 3D view). Off, they keep it. A locked part always keeps what it has."
+        },
         "edgefab.collision": {
           "type": "string",
           "enum": [
@@ -1380,6 +1526,7 @@
   "scripts": {
     "vscode:prepublish": "node ../../tools/release/notes.mjs --extension && node esbuild.mjs && node ../../tools/release/notices.mjs --extension",
     "build": "node esbuild.mjs",
+    "build:edgemat": "node esbuild.mjs --edgemat ../../../EDGEmat",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "node scripts/smoke.mjs",

@@ -48,6 +48,8 @@ export interface BoxState {
   open: boolean;
   /** Whether the player has the mouse in the game (F10). Without it the game still has it: say F10 turns the object. */
   mouse?: boolean;
+  /** Whether the box took the mouse itself, or will once the game is in front (Shadow Box 0.1.6 on REDnode 0.102.0): no F10 to press. */
+  takes?: boolean;
   by: string;
   title: string;
   objects: { key: string; title: string; by: string; entityId: string }[];
