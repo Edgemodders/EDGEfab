@@ -135,7 +135,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
   /** Filter by a prop's name; Search over the words it was made from, its parts, looks and materials. */
-  readonly query = new ViewQuery("desk", "Desk", () => this.refresh());
+  readonly query = new ViewQuery("desk", "Desk", () => (this.open.queryChanged(), this.refresh()));
   /** A prop's and its parts row's open state, kept across a filter or search. */
   readonly open = new OpenRows<Item>(
     (r) => (r.kind === "desk" ? `desk:${r.entry.folder}` : r.kind === "parts" ? `parts:${r.entry.folder}` : undefined),

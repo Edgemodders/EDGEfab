@@ -252,6 +252,7 @@ export class GameAssetsView implements vscode.TreeDataProvider<GameAssetNode> {
   }
 
   private async redraw(): Promise<void> {
+    this.open.queryChanged();
     const s = this.search;
     const f = this.filtered;
     if (this.tree) {

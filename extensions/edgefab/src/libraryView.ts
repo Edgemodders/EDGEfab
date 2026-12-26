@@ -52,7 +52,7 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
    * Filter by an item's or file's name, kind and folder path; Search over what an item holds (a prop's title, the words
    * it was made from, its parts and looks, a recipe's weathering). Folders stay where something under them shows.
    */
-  readonly query = new ViewQuery("library", "Library", () => this.forget());
+  readonly query = new ViewQuery("library", "Library", () => (this.open.queryChanged(), this.forget()));
   /** A folder's and an item's open state, kept across a filter or search. */
   readonly open = new OpenRows<LibraryNode>(
     (r) => (r.kind === "folder" ? `folder:${r.rel}` : r.kind === "asset" ? `asset:${r.asset.folder}` : undefined),

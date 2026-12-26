@@ -60,7 +60,7 @@ export class ViewQuery {
     this.changed();
   }
 
-  /** What is on now, as one string; "" with neither. For row ids, and for OpenRows to start afresh when it changes. */
+  /** What is on now, as one string; "" with neither. For row ids, and for OpenRows to know when neither is on. */
   get now(): string {
     return `${this.search ? `s:${this.search.text}:` : ""}${this.filter ? `f:${this.filter.pattern}:` : ""}`;
   }
@@ -138,14 +138,16 @@ export class ViewQuery {
  * efccda6). Given back as each row is drawn again. `key` names a row; undefined for rows that don't open.
  *
  * While a filter or search is on, the view opens rows by its own rules, except a row the modder opened or folded
- * since: that stays as they left it (the owner, 2026-12-25: "folded stays folded, in every tool"). Each new filter or
- * search starts afresh. A row folded then stays folded once it is cleared too; one opened then doesn't stay open (it
+ * since: that stays as they left it (the owner, 2026-12-25: "folded stays folded, in every tool"), through other words
+ * and through one of the two cleared. Only a filter or search started with neither on starts afresh (the owner, the
+ * same day: folded "even if you change the filter's words or clear it, until you start a new filter that finds
+ * something inside it"). A row folded then stays folded once it is cleared too; one opened then doesn't stay open (it
  * was opened to look at what passed), as in EDGEdeck.
  */
 export class OpenRows<T> {
   private readonly open = new Map<string, boolean>();
-  /** The same under the filter or search that is on, `during.query`. */
-  private during = { query: "", open: new Map<string, boolean>() };
+  /** The same since a filter or search came on; empty with neither. */
+  private during = new Map<string, boolean>();
 
   /** `query`: what filter and search are on, as one string; "" with neither. */
   constructor(private readonly key: (row: T) => string | undefined, private readonly query: () => string) {}
@@ -163,11 +165,16 @@ export class OpenRows<T> {
     if (now !== this.open && !open) this.open.set(k, false);
   }
 
-  /** The states that count now: the view's own, or those since this filter or search came on. */
+  /** The states that count now: the view's own, or those since a filter or search came on. */
   private now(): Map<string, boolean> {
-    const query = this.query();
-    if (query !== this.during.query) this.during = { query, open: new Map() };
-    return query ? this.during.open : this.open;
+    if (this.query()) return this.during;
+    this.during.clear();
+    return this.open;
+  }
+
+  /** Call when a filter or search changes: one cleared and another set while the view isn't drawn still starts afresh. */
+  queryChanged(): void {
+    this.now();
   }
 
   /** A row's state: as the modder left it, else `fallback` (what the view itself would do). */
