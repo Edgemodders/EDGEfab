@@ -22,6 +22,12 @@ const core = require(path.join(ext, "dist/core.js"));
 const { Document, NodeIO } = require("@gltf-transform/core");
 
 const out = path.resolve(process.argv[2] ?? path.join(here, "../dist"));
+const Mark = ".edge-shadow-box-assets";
+// Only a folder this script made is ever cleared: its own dist, or one carrying its mark.
+if (process.argv[2] && fs.existsSync(out) && !fs.existsSync(path.join(out, Mark))) {
+  console.error(`${out} is there already and this script didn't make it: name a folder that doesn't exist yet.`);
+  process.exit(1);
+}
 const archive = path.join(out, "source", "archive");
 const raw = path.join(out, "source", "raw");
 const Folder = "edge\\shadowbox";
@@ -115,6 +121,7 @@ const call = bridge.call;
 try {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(archive, { recursive: true });
+  fs.writeFileSync(path.join(out, Mark), "Made by EDGE Shadow Box's make-assets.mjs, which clears this folder when it runs again.\n");
   // The room's mesh: imported over EDGEfab's template, its leftovers replaced, flat black.
   const mesh = `${Folder}\\room.mesh`;
   const glb = inRaw(`${Folder}\\room.glb`);

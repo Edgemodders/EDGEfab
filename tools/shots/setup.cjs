@@ -6,9 +6,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = process.argv[2];
+const Mark = ".edgefab-shots";
 const REAL = path.join(process.env.LOCALAPPDATA, "EDGEfab", "desk");
-fs.rmSync(ROOT, { recursive: true, force: true });
+if (!ROOT) throw new Error("Name a scratch folder to make.");
+if (fs.existsSync(ROOT)) {
+  // Only a folder this script made is ever cleared.
+  if (!fs.existsSync(path.join(ROOT, Mark))) {
+    console.error(`${ROOT} is there already and this script didn't make it: name a folder that doesn't exist yet.`);
+    process.exit(1);
+  }
+  fs.rmSync(ROOT, { recursive: true, force: true });
+}
 fs.mkdirSync(ROOT, { recursive: true });
+fs.writeFileSync(path.join(ROOT, Mark), "Made by EDGEfab's tools/shots/setup.cjs, which clears this folder when it runs again.\n");
 process.env.EDGEFAB_DATA = path.join(ROOT, "edgefab");
 process.env.EDGE_LIBRARY_CONFIG = path.join(ROOT, "library.json");
 delete process.env.OPENAI_API_KEY;

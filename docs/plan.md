@@ -754,6 +754,8 @@ MCP twins as for every feature (proposed: `fab_vehicle` to open and list, `fab_v
 
 ### FVa in stages (started 2026-12-11)
 
+**FVa is done, 2026-12-26:** all four stages have passed, the last in the game on 2026-12-15, and the owner answered "Yes" to the three looks left from the VS Code tests ([Tests](testing.html)).
+
 The owner, 2026-12-11, while the game's frameworks catch up with 2.51: "are there more features from the build plan you can work on?" FVa is next in the order and needs the game only at its end, so it started that day. Stages proposed by Claude, built in this order:
 
 | Stage | Builds | Needs the game |
