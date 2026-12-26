@@ -132,6 +132,20 @@ const renamed = await core.renameItem(first.folder, "Red vending machine", { ver
 const after = core.readPictures(path.join(renamed.folder, "source", "raw", path.basename(renamed.folder).replace(/\.prop\.asset$/, "")));
 check(after?.takes.length === 5 && after.takes.every((t) => fs.existsSync(t.sheet) && fs.existsSync(t.views.front)) && after.takes[1].from === 1, "after Rename, all five pictures and their froms are there");
 
+// 9. A clean object (GM8c): asked for in the words sent, kept on the picture, carried through a change, put on and off.
+const Says = /brand new and clean/;
+check(!Says.test(calls[0].json.prompt) && !first.take.clean, "a picture as described says nothing of clean");
+const clean = await core.drawPicture("a rusty oil drum", { version: "test", clean: true, call });
+check(Says.test(calls.at(-1).json.prompt) && /rusty oil drum/.test(calls.at(-1).json.prompt) && clean.take.clean === true && clean.take.words === "a rusty oil drum" && !/clean/.test(clean.name), "a clean one asks for no rust, dirt or graffiti, its words and name the modder's own");
+const kept = await core.drawPicture("make it green", { version: "test", item: clean.folder, from: 1, call });
+check(Says.test(calls.at(-1).fields.prompt) && kept.take.clean === true, "a change of it stays clean");
+const worn = await core.drawPicture("add rust", { version: "test", item: clean.folder, from: 2, clean: false, call });
+check(!Says.test(calls.at(-1).fields.prompt) && !worn.take.clean, "unless told otherwise");
+const asked = tripoCalls.length;
+for (const c of [true, false]) await core.makeModel({ from: "tripo", request: { prompt: "a rusty oil drum", clean: c }, plan: "paid" }, { version: "test", call: { key: "test", fetch: tripoFetch } }).catch(() => undefined);
+const prompts = tripoCalls.slice(asked).filter((c) => c.url.includes("/text-to-model")).map((c) => JSON.parse(c.body).prompt);
+check(prompts.length === 2 && /^a rusty oil drum\. Brand new and clean/.test(prompts[0]) && prompts[1] === "a rusty oil drum", `straight to 3D asks Tripo for it too: ${prompts[0]}`);
+
 console.log(failed ? `${failed} FAILED` : "all passed");
 // --keep leaves the scratch Desk, props with pictures and all, for a look at the Pictures tab (EDGEFAB_DATA=<it>).
 if (process.argv.includes("--keep")) console.log(`kept: ${data}`);

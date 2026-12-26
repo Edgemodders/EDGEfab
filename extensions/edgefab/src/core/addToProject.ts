@@ -25,6 +25,7 @@ import { normalOf } from "./matchBuild";
 import { canDrawOn, decalsOn, drawingPicture, drawingsOn, makeDecal, writeDrawingPatch, writeSwapPatch, type Drawing } from "./drawings";
 import { encodePng } from "./pixels";
 import { onDisk } from "./gamePath";
+import { layersOf, putMasksUnder, putNormalUnder } from "./weatherOver";
 import { readWeather } from "./weather";
 import { applyPartMaterials, type AppliedPart } from "./partMaterials";
 
@@ -698,7 +699,8 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   }
   // 4c. The game materials chosen on the Desk (GM1), over the model's textures; over a material given in the project too.
   const partName = (m: string) => prepared.parts?.find((p) => p.material === m)?.name ?? (m.startsWith(`${itemName}_`) ? m.slice(itemName.length + 1) : m);
-  const game = req.gameMaterials === false ? { applied: {}, notes: [] as string[] } : await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log, normals: Object.fromEntries(result.map((m) => [m.name, normalOf(m.textures)])) });
+  const normals = Object.fromEntries(result.map((m) => [m.name, normalOf(m.textures)]));
+  const game = req.gameMaterials === false ? { applied: {}, notes: [] as string[] } : await applyPartMaterials({ raw: itemRaw, archive: req.project.archive, mesh, materials: prepared.materials, partName, call: req.call, log, normals });
   for (const a of Object.values(game.applied)) for (const f of a.files) written.add(rel(onDisk(req.project.archive, f)));
   for (const m of Object.keys(game.applied)) {
     const at = swapped.findIndex((x) => x.material === m);
@@ -762,6 +764,11 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
         for (const f of fs.readdirSync(path.join(from, `${material}_layers`))) fs.copyFileSync(path.join(from, `${material}_layers`, f), path.join(toRaw, `${material}_layers`, f));
         const list = path.join(toRaw, `${material}.masklist`);
         fs.copyFileSync(path.join(from, `${material}.masklist`), list);
+        // A part that wears a game material from the Desk keeps it under the weathering, unless a base was picked.
+        const worn = part.base ? undefined : game.applied[material];
+        const wears = worn && (await layersOf(req.call, req.project.archive, worn.mi));
+        if (wears && !wears.setup) throw new Error("its game material isn't made of layers, so nothing can go on top of it: pick a base surface for it in Weather a Part");
+        const under = wears && (await putMasksUnder({ call: req.call, archive: req.project.archive, list, material, setup: wears }));
         partFiles.push(list, ...fs.readdirSync(path.join(toRaw, `${material}_layers`)).map((f) => path.join(toRaw, `${material}_layers`, f)));
         for (const f of partFiles) written.add(rel(f));
         await req.call("project.import", { file: list, rawDir: req.project.raw, archiveDir: req.project.archive });
@@ -769,9 +776,15 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
         partFiles.push(onDisk(req.project.archive, mask));
         if (!fs.existsSync(onDisk(req.project.archive, mask))) throw new Error("REDbridge didn't make its .mlmask");
         written.add(rel(onDisk(req.project.archive, mask)));
-        const r = await req.layerPart({ mesh, part: material, appearance, ...(part.base ? { base: { surface: part.base } } : {}), layers: part.layers.map((l) => ({ surface: l.surface })), mask });
+        const r = await req.layerPart({ mesh, part: material, appearance, ...(under ? { keep: true } : part.base ? { base: { surface: part.base } } : {}), layers: part.layers.map((l) => ({ surface: l.surface })), mask });
+        if (under && r.kept !== under.own) throw new Error(r.kept === undefined ? "this EDGEmat can't keep the layers of its game material yet (EDGEmat 0.4 can)" : `EDGEmat kept ${r.kept} layers of its game material, and its masks are ${under.own}`);
         for (const f of r.written ?? []) written.add(rel(path.isAbsolute(f) ? f : onDisk(req.project.archive, f)));
-        for (const n of r.notes ?? []) notes.push(`${appearance}: ${n}`);
+        // Its seams, bolts and vents: the part's own normal map, which the layers alone have none of.
+        const normal = wears?.normal ?? (part.base ? normals[material] : undefined);
+        const mi = (r.written ?? []).find((f) => /\.mi$/i.test(f));
+        if (normal && mi) await putNormalUnder(req.call, req.project.archive, mi, normal);
+        // What EDGEmat says of the masks to pass is for its callers.
+        for (const n of r.notes ?? []) if (!under || !/^Layers 0 to/.test(n)) notes.push(`${appearance}: ${n}`);
         added.parts.push(material);
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);

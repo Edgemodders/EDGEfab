@@ -926,17 +926,23 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
   // A game prop's layered part (FMd) keeps its own game surfaces under the weathering, unless a base is picked.
   const gamePart = readGame(path.join(entry.folder, "source", "raw", entry.name))?.parts.find((x) => x.name === part.part || x.material === part.part);
   const layered = gamePart?.kind === "layered";
+  // A made part that wears a game material (Match Materials, Use a Game Material) keeps it the same way.
+  const wornMaterial = p.materials.includes(part.part) ? part.part : p.parts?.find((x) => x.name === part.part)?.material;
+  const wears = !gamePart && wornMaterial ? readPartMaterials(rawOf(entry)).parts[wornMaterial] : undefined;
+  const keeps = layered || !!wears;
   const bases = [
     ...(layered ? [{ label: "Keep its own game surfaces", description: `${gamePart!.layers ? `its ${gamePart!.layers} layers` : "its layers"} as the game has them, the weathering on top`, surface: undefined as string | undefined }] : []),
+    ...(wears ? [{ label: "Keep its game material", description: `${plainChoice(wears)}, the weathering on top`, surface: undefined as string | undefined }] : []),
     ...WeatherBases.map((b) => ({ label: b.label, description: b.surface === was ? wasWords : "", surface: b.surface as string | undefined })),
     ...(was && !WeatherBases.some((b) => b.surface === was) ? [{ label: was.split("\\").pop()!.replace(/\.mltemplate$/, ""), description: wasWords, surface: was as string | undefined }] : []),
-    ...(gamePart ? [] : [{ label: "The game surface it has in my project", description: "given in EDGEmat (Use a Game Surface)", surface: undefined }]),
+    ...(gamePart || wears ? [] : [{ label: "The game surface it has in my project", description: "given in EDGEmat (Use a Game Surface)", surface: undefined }]),
   ];
-  // The one to keep goes first, so Enter takes it (for a layered game part, its own surfaces).
-  if (!layered) bases.sort((a, b) => Number(b.surface !== undefined && b.surface === was) - Number(a.surface !== undefined && a.surface === was));
+  // The one to keep goes first, so Enter takes it (for a layered part, what it wears).
+  if (!keeps) bases.sort((a, b) => Number(b.surface !== undefined && b.surface === was) - Number(a.surface !== undefined && a.surface === was));
   const base = await vscode.window.showQuickPick(bases, {
     title: layered
       ? `EDGEfab: what is ${part.label} under the weathering? It wears the game's own surfaces; keep them, or put one surface under the weathering instead.`
+      : wears ? `EDGEfab: what is ${part.label} under the weathering? Keep the game material it wears, or put one surface under the weathering instead.`
       : `EDGEfab: what is ${part.label} under the weathering? In this look its painted texture gives way to a game surface; its original look keeps the paint.`,
     ignoreFocusOut: true,
   });
@@ -966,7 +972,7 @@ async function weatherDeskPart(entry: DeskEntry, view: DeskView): Promise<void> 
     log(`Weathered ${entry.title}'s ${r.part.name} in ${r.look.appearance}: ${layers}. Masks: ${r.masklist}`);
     for (const n of r.notes) log(`  Note: ${n}`);
     const warn = r.notes.filter((n) => !n.startsWith("The game material"));
-    const pick = await (warn.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
+    const pick = await (warn.some((n) => !/ keeps (the game material|its own) /.test(n)) ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
       `EDGEfab weathered ${entry.title}'s ${r.part.name}${recipe ? ` with ${recipe.title}` : ""} as the look ${lookName(r.look.appearance)}: ${layers} of it.${warn.length ? ` ${warn.join(" ")}` : ""} The original look stays. Add to Project carries it into the game (with EDGEmat 0.4 or later).`,
       "Open in 3D",
       ...(recipe ? [] : ["Save as a Recipe..."]),
@@ -1705,6 +1711,12 @@ async function removeDeskWeather(entry: DeskEntry, view: DeskView): Promise<void
   }
 }
 
+/** A 3D tab's name: the prop's, and the look's too on a weathered look's own view. */
+function viewTitle(prop: DeskEntry, glb: string): string {
+  const look = /[\\/]weathering[\\/]([^\\/]+)[\\/]view\.glb$/i.exec(glb)?.[1];
+  return look ? `${prop.title}: ${look}` : prop.title;
+}
+
 /** Opens a model in REDcode's 3D view, which shows its textures, its parts to show or hide, and its levels of detail. */
 async function openIn3D(glb: string | undefined, preview?: string): Promise<void> {
   if (!glb || !fs.existsSync(glb)) {
@@ -1731,7 +1743,7 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
       // One view for the prop: its own model, its game materials put on it, so Before and After compare them.
       const live = canMatch() && !!liveApi(api) && !!prop.prepared?.view && fs.existsSync(prop.prepared.view);
       if (live && isInside(glb, path.join(rawOf(prop), "game_materials"))) glb = prop.prepared!.view!;
-      await api.openModel(glb, { title: prop.title, partActions: DeskPartActions });
+      await api.openModel(glb, { title: viewTitle(prop, glb), partActions: DeskPartActions });
       if (live && path.resolve(glb) === path.resolve(prop.prepared!.view!)) await refreshLive(prop);
       return;
     }
@@ -1808,7 +1820,7 @@ async function keepModelTabs(): Promise<void> {
     if (!prop || !fs.existsSync(file)) return;
     listenForParts(api);
     listenForLive();
-    await api.openModel!(file, { title: prop.title, reveal: false, partActions: DeskPartActions });
+    await api.openModel!(file, { title: viewTitle(prop, file), reveal: false, partActions: DeskPartActions });
     if (canMatch() && liveApi(api) && prop.prepared?.view && path.resolve(file) === path.resolve(prop.prepared.view)) await refreshLive(prop);
   };
   const tell = (file: string) => void again(file).catch((e) => log(`A 3D view brought back by the reload: ${message(e)}`));
@@ -2016,8 +2028,20 @@ function showPictures(folder: string, view: DeskView, opts: { select?: number; f
   openPictures(folder, pictureHooks(view), opts);
 }
 
+/** A clean object, or one with the wear its words give it (GM8c). The last choice comes first. */
+async function askClean(words: string): Promise<boolean | undefined> {
+  const both = [
+    { label: "$(paintcan) As described", detail: "Any wear, dirt and graffiti in your words is painted into its textures.", clean: false },
+    { label: "$(sparkle) Clean", detail: "Brand new, in plain even materials, which Match Materials fits best. Add rust, dirt and graffiti after, as the game's own: Weather a Part and Put a Decal On.", clean: true },
+  ];
+  if (readSettings().cleanObject) both.reverse();
+  const picked = await vscode.window.showQuickPick(both, { title: `EDGEfab: how worn is "${words}"?`, ignoreFocusOut: true });
+  if (picked) writeSettings({ cleanObject: picked.clean });
+  return picked?.clean;
+}
+
 /** Picture first, step 1: draws the four views, then opens them in the Pictures tab, where they're changed or made 3D. */
-async function drawAndOffer(words: string, item: string | undefined, view: DeskView): Promise<void> {
+async function drawAndOffer(words: string, clean: boolean, item: string | undefined, view: DeskView): Promise<void> {
   const key = await keyOrAsk("openai");
   if (!key) return;
   let drawn: Awaited<ReturnType<typeof drawPicture>>;
@@ -2026,7 +2050,7 @@ async function drawAndOffer(words: string, item: string | undefined, view: DeskV
       const abort = new AbortController();
       token.onCancellationRequested(() => abort.abort());
       progress.report({ message: "Drawing it from four sides (about 30 seconds)..." });
-      return drawPicture(words, { version: __VERSION__, item, call: { signal: abort.signal, key } });
+      return drawPicture(words, { version: __VERSION__, item, clean, call: { signal: abort.signal, key } });
     });
   } catch (e) {
     log(`Picture: ${message(e)}`);
@@ -2675,6 +2699,8 @@ export function activate(context: vscode.ExtensionContext): void {
         ignoreFocusOut: true,
       }))?.trim();
       if (!words) return;
+      const clean = await askClean(words);
+      if (clean === undefined) return;
       let how: "picture" | "words" = "picture";
       if (!(await getKey("openai").catch(() => undefined))) {
         const picked = await vscode.window.showQuickPick(
@@ -2688,13 +2714,13 @@ export function activate(context: vscode.ExtensionContext): void {
         how = picked.how;
         if (how === "picture" && !(await askForKey("openai"))) return;
       }
-      if (how === "picture") return drawAndOffer(words, undefined, view);
+      if (how === "picture") return drawAndOffer(words, clean, undefined, view);
       const tripo = await readyForTripo();
       if (!tripo) return;
       const settings = await askTripoSettings(`"${words}"`, false, tripo.key);
       if (!settings) return;
       await make(
-        (progress, signal) => makeModel({ from: "tripo", request: { ...settings.request, prompt: words }, plan: tripo.plan }, { version, onProgress: progress, call: { signal, key: tripo.key }, prepare: settings.height ? { height: settings.height } : undefined }),
+        (progress, signal) => makeModel({ from: "tripo", request: { ...settings.request, prompt: words, clean }, plan: tripo.plan }, { version, onProgress: progress, call: { signal, key: tripo.key }, prepare: settings.height ? { height: settings.height } : undefined }),
         view,
       );
     }),

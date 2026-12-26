@@ -44,6 +44,7 @@ interface PageTake {
   take: number;
   words: string;
   from?: number;
+  clean?: boolean;
   date: string;
   seconds: number;
   sheet: string;
@@ -63,8 +64,8 @@ interface PageState {
 
 type FromPage =
   | { type: "ready" }
-  | { type: "change"; take: number; words: string }
-  | { type: "draw"; words: string }
+  | { type: "change"; take: number; words: string; clean: boolean }
+  | { type: "draw"; words: string; clean: boolean }
   | { type: "make3d"; take: number }
   | { type: "cancel" };
 
@@ -177,7 +178,7 @@ class PictureTab {
   private state(): PageState {
     const uri = (f: string) => this.panel.webview.asWebviewUri(vscode.Uri.file(f)).toString();
     const takes = (readPictures(this.raw)?.takes ?? []).map((t: PictureTake) => ({
-      take: t.take, words: t.words, from: t.from, date: t.date, seconds: t.seconds,
+      take: t.take, words: t.words, from: t.from, clean: t.clean, date: t.date, seconds: t.seconds,
       sheet: uri(t.sheet), front: uri(fs.existsSync(t.views.front) ? t.views.front : t.sheet),
     }));
     return { title: this.title(), takes, made: this.madeFrom(), busy: this.busy?.what, error: this.error };
@@ -214,7 +215,7 @@ class PictureTab {
     this.error = undefined;
     this.post();
     try {
-      const drawn = await drawPicture(words, { version: __VERSION__, item: this.folder, from: m.type === "change" ? m.take : undefined, call: { signal: abort.signal, key } });
+      const drawn = await drawPicture(words, { version: __VERSION__, item: this.folder, from: m.type === "change" ? m.take : undefined, clean: !!m.clean, call: { signal: abort.signal, key } });
       this.hooks.log(`${drawn.take.from !== undefined ? `Changed picture ${drawn.take.from} of ${drawn.name} into picture ${drawn.take.take}` : `Drew ${drawn.name}, picture ${drawn.take.take}`} in ${drawn.take.seconds} s: ${drawn.take.sheet}`);
       this.busy = undefined;
       this.hooks.changed();
@@ -265,6 +266,8 @@ class PictureTab {
   label { display: block; font-weight: 600; margin-bottom: 6px; }
   textarea { width: 100%; min-height: 74px; resize: vertical; padding: 8px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 2px; }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .tick { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
+  .tick input { accent-color: var(--accent); margin: 0; }
   .hint { color: var(--muted); font-size: .92em; margin-top: 6px; }
   .status { display: flex; align-items: center; gap: 10px; margin-top: 12px; min-height: 1.6em; }
   .error { color: var(--vscode-errorForeground); white-space: pre-wrap; }
@@ -304,6 +307,7 @@ class PictureTab {
     <div class="actions">
       <button id="change" class="main" title="Sends this picture to GPT Image with your words: it changes what they say and keeps the rest. (Ctrl+Enter)">Edit Picture</button>
       <button id="draw" class="secondary" title="Draws a new picture from these words alone, as a full description of the object, not from this picture.">Draw Picture</button>
+      <label class="tick" title="The new picture shows the object brand new, in plain even materials: no rust, dirt or graffiti. Add them after, as the game's own, with Weather a Part and Put a Decal On."><input type="checkbox" id="clean"> Clean</label>
     </div>
     <div class="hint">Each new picture costs a few cents of your OpenAI credit and takes about 30 seconds to a minute. Every picture is kept here.</div>
     <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -328,6 +332,7 @@ class PictureTab {
   }, true); // in the capture phase, so a button that stops its click still flashes
   let state = { takes: [] };
   let viewed;
+  let ticked; // the picture whose own Clean the box last took
   // A card's click redraws the list at once, so its 0.1 s flash (buttons.css's .hit) goes on the card in its place.
   let hit = { take: undefined, until: 0 };
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
@@ -352,6 +357,7 @@ class PictureTab {
       meta.append(el("b", "", "Picture " + t.take));
       if (t.from !== undefined) meta.append(el("span", "", "changed from picture " + t.from));
       meta.append(el("span", "", when(t.date)));
+      if (t.clean) meta.append(el("span", "badge", "Clean"));
       if (state.made === t.take) meta.append(el("span", "badge", "The 3D model on the Desk is made from this"));
     } else meta.append(el("span", "empty", "No pictures yet."));
     $("words").textContent = "";
@@ -360,6 +366,8 @@ class PictureTab {
     $("draw").disabled = busy;
     $("make3d").disabled = busy || !t;
     $("prompt").disabled = busy;
+    $("clean").disabled = busy;
+    if (ticked !== viewed) { $("clean").checked = !!(t && t.clean); ticked = viewed; }
     const status = $("status");
     status.textContent = "";
     if (busy) {
@@ -405,9 +413,12 @@ class PictureTab {
   }
 
   const submit = (type) => {
-    const words = $("prompt").value.trim();
+    const clean = $("clean").checked;
+    const t = state.takes.find((x) => x.take === viewed);
+    // Ticked on a picture that isn't clean, Edit Picture needs no words of its own.
+    const words = $("prompt").value.trim() || (type === "change" && clean && t && !t.clean ? "make it clean and new" : "");
     if (!words) { $("prompt").focus(); return; }
-    vscode.postMessage(type === "change" ? { type, take: viewed, words } : { type, words });
+    vscode.postMessage(type === "change" ? { type, take: viewed, words, clean } : { type, words, clean });
   };
   $("change").onclick = () => submit("change");
   $("draw").onclick = () => submit("draw");

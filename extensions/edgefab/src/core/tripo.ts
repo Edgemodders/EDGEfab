@@ -78,6 +78,8 @@ export interface TextToModel {
   /** Real size from Tripo (it puts the scale on the node, which prepare bakes in). Default on. */
   autoSize?: boolean;
   negativePrompt?: string;
+  /** From words: a clean object, wear and graffiti left out (GM8c; a picture's own take says it for a model from pictures). */
+  clean?: boolean;
   /** "detailed": a sharper texture (Tripo's SDK, docs/API.md); costs more. Default standard. */
   textureQuality?: "standard" | "detailed";
   /** "detailed": finer shapes; costs more. Default standard. */
@@ -111,6 +113,8 @@ export async function uploadPicture(file: string, call: TripoCall = {}): Promise
   return file_token;
 }
 
+const CleanWords = "Brand new and clean: plain, even materials, no rust, dirt, scratches, chipped paint, graffiti or stickers";
+
 export async function startTextToModel(req: TextToModel, call: TripoCall = {}): Promise<string> {
   if (!req.prompt.trim() && !req.views) throw new TripoError("Describe the model first.");
   const texture = !req.parts;
@@ -132,7 +136,7 @@ export async function startTextToModel(req: TextToModel, call: TripoCall = {}): 
     for (const side of ViewNames) inputs.push({ [side]: await uploadPicture(req.views[side], call) });
     return (await api<{ task_id: string }>(call, "POST", "/v3/generation/multiview-to-model", { ...body, inputs })).task_id;
   }
-  return (await api<{ task_id: string }>(call, "POST", "/v3/generation/text-to-model", { ...body, prompt: req.prompt.trim() })).task_id;
+  return (await api<{ task_id: string }>(call, "POST", "/v3/generation/text-to-model", { ...body, prompt: `${req.prompt.trim()}${req.clean ? `. ${CleanWords}` : ""}` })).task_id;
 }
 
 /** Textures a finished untextured model (its parts keep their own textures): the task id. */

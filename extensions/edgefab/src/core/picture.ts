@@ -39,6 +39,8 @@ export interface PictureTake {
   from?: number;
   /** The object as first described, carried through changes (Tripo's record and the item's name use it). */
   what?: string;
+  /** Asked for as a clean object (GM8c), carried through changes. */
+  clean?: boolean;
   model: string;
   /** The 2 by 2 picture. */
   sheet: string;
@@ -54,17 +56,25 @@ export interface PictureRecord {
   takes: PictureTake[];
 }
 
+/**
+ * A clean object (GM8c, docs/plan.md "GM8 What's painted on a part"): wear and graffiti painted into a flat texture have
+ * to be told from the paint again before it can wear the game's materials, so they are better left out and put on after,
+ * as the game's own (Weather a Part, Put a Decal On).
+ */
+const Clean = "The object is brand new and clean, whatever its description says: each surface is one plain material in one even color, with no rust, dirt, stains, dust, scratches, dents, chipped or faded paint, graffiti, stickers or posters. Its screens, buttons and the lettering that belongs to its design stay.";
+
 /** The words sent: the object, then the views and a brief for a game prop (flat panels, crisp details). */
-export function viewsPrompt(words: string): string {
+export function viewsPrompt(words: string, clean = false): string {
   return [
     `One ${words.trim().replace(/\.$/, "")}, shown from four sides as a 2 by 2 grid of orthographic views: top left from the front, top right from its left side, bottom left from the back, bottom right from its right side.`,
     "The same object at the same scale, height and place in every view, with a straight-on camera, so the four views show one object; what shows only from the front stays only in the front view.",
     "Clean hard-surface design: flat, straight panels and crisp edges, sharp fine details (buttons, labels, vents, screws), realistic materials. Soft, even studio light, plain white background, no ground shadow, no text, labels, borders or other objects.",
+    ...(clean ? [Clean] : []),
   ].join(" ");
 }
 
 /** The words sent to change a take: the same sheet back, changed only as the words say (EDGEmat's Reshape's change). */
-export function changePrompt(what: string, words: string): string {
+export function changePrompt(what: string, words: string, clean = false): string {
   const it = what.trim().replace(/\.$/, "") || "object";
   return [
     `The picture shows one ${it} from four sides, on a plain white background, as a 2 by 2 grid of orthographic views: top left from the front, top right from its left side, bottom left from the back, bottom right from its right side.`,
@@ -72,6 +82,7 @@ export function changePrompt(what: string, words: string): string {
     "A changed part replaces the old one: the old part is gone, not kept inside, under or beside the new one.",
     "Show the changed object in the same four views and the same grid, with the same straight-on camera at the same distance and scale: what the words do not change keeps its shape, size, place, colors and materials.",
     "Change it the same way in every view, so the four views show one object; what shows only from the front stays only in the front view. Clean hard-surface design, crisp details, soft even light, plain white background, no ground shadow, no text, labels or borders.",
+    ...(clean ? [Clean] : []),
   ].join(" ");
 }
 
@@ -106,9 +117,10 @@ async function openaiKey(call: PictureCall): Promise<string> {
 
 /**
  * Draws the four views into `<raw>\picture\<take>\`, and adds the take to picture.json. With `from`, a change:
- * that take's picture goes to GPT Image with the words, and comes back changed only as they say.
+ * that take's picture goes to GPT Image with the words, and comes back changed only as they say. `clean`: a clean
+ * object; left out, a change keeps what the picture it changes was.
  */
-export async function drawViews(words: string, raw: string, call: PictureCall = {}, opts: { from?: number } = {}): Promise<PictureTake> {
+export async function drawViews(words: string, raw: string, call: PictureCall = {}, opts: { from?: number; clean?: boolean } = {}): Promise<PictureTake> {
   if (!words.trim()) throw new PictureError(opts.from ? "Say what to change first." : "Describe the object first.");
   const record = readPictures(raw) ?? { takes: [] };
   const base = opts.from !== undefined ? record.takes.find((t) => t.take === opts.from) : undefined;
@@ -116,7 +128,8 @@ export async function drawViews(words: string, raw: string, call: PictureCall = 
   if (base && !fs.existsSync(base.sheet)) throw new PictureError(`Picture ${base.take}'s file is missing: ${base.sheet}`);
   const key = await openaiKey(call);
   const model = call.model ?? PictureModel;
-  const prompt = base ? changePrompt(takeWhat(base), words) : viewsPrompt(words);
+  const clean = opts.clean ?? base?.clean ?? false;
+  const prompt = base ? changePrompt(takeWhat(base), words, clean) : viewsPrompt(words, clean);
   const started = Date.now();
   let body: { data?: { b64_json?: string }[]; usage?: { output_tokens?: number }; error?: { message?: string } } = {};
   for (const size of ["2048x2048", "1024x1024"]) {
@@ -163,7 +176,7 @@ export async function drawViews(words: string, raw: string, call: PictureCall = 
     views[side] = path.join(dir, `${side}.png`);
     fs.writeFileSync(views[side], encodePng(crop(img, at[side][0], at[side][1], w, h)));
   }
-  const done: PictureTake = { take, words: words.trim(), ...(base ? { from: base.take, what: takeWhat(base) } : {}), model, sheet, views, seconds: Math.round((Date.now() - started) / 1000), date: new Date().toISOString(), ...(body.usage?.output_tokens ? { tokens: body.usage.output_tokens } : {}) };
+  const done: PictureTake = { take, words: words.trim(), ...(base ? { from: base.take, what: takeWhat(base) } : {}), ...(clean ? { clean } : {}), model, sheet, views, seconds: Math.round((Date.now() - started) / 1000), date: new Date().toISOString(), ...(body.usage?.output_tokens ? { tokens: body.usage.output_tokens } : {}) };
   record.takes.push(done);
   fs.writeFileSync(path.join(raw, "picture", "picture.json"), JSON.stringify(record, null, 2));
   return done;

@@ -16,6 +16,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { slug } from "./config";
 import { readGame } from "./gameRecord";
+import { putNormalUnder } from "./weatherOver";
 import { readWeather } from "./weather";
 import type { AssetRecord } from "./make";
 import { boxOf, entityJson, onDisk, toGame, AddError, DefaultCollision, type AddRequest, type AddResult, type AddedLook } from "./addToProject";
@@ -110,6 +111,8 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
         if (keep && r.kept !== undefined && r.kept !== part.own) throw new Error(`EDGEmat kept ${r.kept} of its own layers, and its mask has ${part.own}: weather it again`);
         if (keep && r.kept === undefined) throw new Error("this EDGEmat can't keep a part's own layers yet (EDGEmat #25, in EDGEmat 0.4)");
         for (const f of r.written ?? []) written.add(rel(path.isAbsolute(f) ? f : onDisk(req.project.archive, f)));
+        const mi = (r.written ?? []).find((f) => /\.mi$/i.test(f));
+        if (keep && gamePart?.normal && mi) await putNormalUnder(req.call, req.project.archive, mi, gamePart.normal);
         for (const n of r.notes ?? []) notes.push(`${appearance}: ${n}`);
         added.parts.push(material);
       } catch (e) {

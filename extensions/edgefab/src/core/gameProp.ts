@@ -211,6 +211,7 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
       if (layered) {
         part.setup = typeof values.MultilayerSetup === "string" ? values.MultilayerSetup : undefined;
         part.mask = typeof values.MultilayerMask === "string" ? values.MultilayerMask : undefined;
+        part.normal = typeof values.GlobalNormal === "string" ? values.GlobalNormal : undefined;
       }
       parts.push(part);
     }

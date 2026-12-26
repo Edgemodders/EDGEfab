@@ -19,6 +19,8 @@ export interface GamePart {
    *  order, exported as PNGs (relative to the item's raw folder). */
   setup?: string;
   mask?: string;
+  /** Its own normal map under the layers (GlobalNormal), kept under a weathered look too. */
+  normal?: string;
   layers?: number;
   masks?: string[];
 }

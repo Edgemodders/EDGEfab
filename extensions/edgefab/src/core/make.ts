@@ -97,7 +97,7 @@ const itemName = (folder: string) => path.basename(folder).replace(/\.prop\.asse
  */
 export async function drawPicture(
   words: string,
-  opts: { version: string; item?: string; from?: number; name?: string; base?: string; call?: PictureCall },
+  opts: { version: string; item?: string; from?: number; clean?: boolean; name?: string; base?: string; call?: PictureCall },
 ): Promise<{ folder: string; name: string; take: PictureTake }> {
   let folder: string, name: string;
   if (opts.from !== undefined && !opts.item) throw new Error("A change needs the Desk item its picture is in.");
@@ -111,7 +111,7 @@ export async function drawPicture(
   const raw = path.join(folder, "source", "raw", name);
   fs.mkdirSync(raw, { recursive: true });
   try {
-    const take = await drawViews(words, raw, opts.call, { from: opts.from });
+    const take = await drawViews(words, raw, opts.call, { from: opts.from, clean: opts.clean });
     const assetFile = path.join(folder, "asset.json");
     const old: AssetRecord | undefined = fs.existsSync(assetFile) ? JSON.parse(fs.readFileSync(assetFile, "utf8")) : undefined;
     const picture = { words: take.words, model: take.model, take: take.take };

@@ -21,6 +21,7 @@ import { decode, encodePng, resize, type Pixels } from "./pixels";
 import { readPrepared, type PrepareResult } from "./prepare";
 import type { AssetRecord } from "./make";
 import { readGame } from "./gameRecord";
+import { partMaterialsView, readPartMaterials } from "./partMaterials";
 
 export class WeatherError extends Error {}
 
@@ -936,7 +937,8 @@ export interface WeatherRequest {
   amount?: number;
   seed?: number;
   /** The game surface the part wears under its weathering in this look (WeatherBases' id or label, a game path or
-   *  words). Without it the part must already wear a game surface in the project (EDGEmat's Use a Game Surface). */
+   *  words). Without it the weathering goes on top of the game material the part wears on the Desk (weatherOver.ts), or
+   *  of the game surface it was given in the project (EDGEmat's Use a Game Surface). */
   base?: string;
   size?: number;
   version?: string;
@@ -1040,6 +1042,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     if (baked.coverage < 0.01) notes.push(`${recipe.label} found almost nowhere to go on ${part.name}: it has few ${describeWhere(recipe.where)}. Try more weathering, or another kind.`);
     return { recipe: recipe.id, label: recipe.label, surface: recipe.surface, amount, seed, mask: layerFile(first + i), coverage: Math.round(baked.coverage * 1000) / 1000 };
   });
+  if (!req.base && readPartMaterials(raw).parts[part.material]) notes.push(`${part.name} keeps the game material it wears; the weathering goes on top of it.`);
   if (own) notes.push(`${part.name} keeps its own ${own.length} game layers; the weathering goes on top of them.`);
   const masklist = path.join(folder, `${part.material}.masklist`);
   fs.writeFileSync(masklist, Array.from({ length: first + layers.length }, (_, i) => layerFile(i)).join("\n") + "\n");
@@ -1097,7 +1100,9 @@ function describeWhere(w: WeatherWhere): string {
 /** view.glb with each weathered part's color texture tinted where its layers go: a preview, not the game's look. */
 async function drawPreview(prepared: PrepareResult, folder: string, look: WeatherLook, out: string): Promise<void> {
   const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
-  const doc = await io.read(prepared.view!);
+  // As the prop looks now: a part that wears a game material shows it under the weathering.
+  const worn = partMaterialsView(path.dirname(path.dirname(folder)));
+  const doc = await io.read(fs.existsSync(worn) ? worn : prepared.view!);
   for (const mat of doc.getRoot().listMaterials()) {
     const entry = look.parts[mat.getName()];
     if (!entry) continue;

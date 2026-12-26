@@ -142,24 +142,27 @@ server.registerTool(
       "To change a picture (the extension's Pictures tab, Edit Picture): pass prop and from (a take number) with words saying only what to change, such as 'make the cabinet red and the glow blue': " +
       "that picture goes to GPT Image with the words and comes back changed only as they say. To draw afresh into the same item, pass prop without from, with words describing the whole object. Every take is kept (fab_desk lists them). " +
       "When they like one, fab_make with from 'picture' (and take, default the last) makes the 3D model from its four views with Tripo, which follows each side closely. " +
+      "clean: a brand-new object in plain even materials, whatever the words say. Suggest it when the prop will wear the game's materials (fab_material 'match'): rust, dirt and graffiti are then added as the game's own with fab_weather and fab_decal, instead of being painted into its textures. " +
       "Returns the Desk item, the picture files, and what Generate 3D Model would cost.",
     inputSchema: {
       words: z.string().describe("One object, such as 'a cyberpunk vending machine with a glowing screen on the front'. A brief for game props (flat panels, crisp details, plain background) is added. With from: only what to change."),
       prop: z.string().optional().describe("A Desk item (its name or folder) to draw another take into. Default: a new item."),
       from: z.number().int().positive().optional().describe("With prop: the take to change (its picture is sent with the words). Without it, the words are drawn afresh."),
+      clean: z.boolean().optional().describe("A clean object, with no rust, dirt, scratches, graffiti or stickers. Default: false for a new picture; for a change, as the picture it changes."),
       name: z.string().optional().describe("For a new item: its name; default from the words."),
     },
   },
-  async ({ words, prop, from, name }) => {
+  async ({ words, prop, from, clean, name }) => {
     try {
       if (from !== undefined && !prop) throw new Error("Pass prop with from: the Desk item whose picture to change.");
       const key = await apiKey("openai");
-      const drawn = await drawPicture(words, { version: __VERSION__, item: prop ? deskItem(prop) : undefined, from, name, call: { key } });
+      const drawn = await drawPicture(words, { version: __VERSION__, item: prop ? deskItem(prop) : undefined, from, clean, name, call: { key } });
       return text({
         prop: drawn.name,
         folder: drawn.folder,
         take: drawn.take.take,
         ...(drawn.take.from !== undefined ? { changedFrom: drawn.take.from } : {}),
+        ...(drawn.take.clean ? { clean: true } : {}),
         sheet: drawn.take.sheet,
         views: drawn.take.views,
         seconds: drawn.take.seconds,
@@ -190,6 +193,7 @@ server.registerTool(
       prop: z.string().optional().describe("For from 'picture': the Desk item fab_picture made (its name or folder)."),
       take: z.number().int().positive().optional().describe("For from 'picture': which of its pictures (fab_desk lists them). Default: the last."),
       prompt: z.string().optional().describe("For from 'tripo': one object, such as 'a rusty oil drum'."),
+      clean: z.boolean().default(false).describe("For from 'tripo': a clean object, wear and graffiti left out, to add after as the game's own (fab_weather, fab_decal). From 'picture', the picture says it (fab_picture's clean)."),
       name: z.string().optional().describe("For 'file' and 'tripo': a name for it; default from the file name or the words."),
       detail: z.enum(["standard", "high"]).default("standard").describe("For Tripo: 'standard' is the detailed 4096² texture; 'high' adds Tripo's detailed shape and about 3 times the triangles (+20 credits)."),
       parts: z.boolean().default(true).describe("For Tripo: in parts, each with its own material (+20 to 30 credits, no real size from Tripo)."),
@@ -197,7 +201,7 @@ server.registerTool(
       plan: z.enum(["paid", "free"]).optional().describe("For Tripo: the modder's plan, if not set with fab_tripo."),
     },
   },
-  async ({ from, file, prop, take, prompt, name, detail, parts, height, plan }) => {
+  async ({ from, file, prop, take, prompt, clean, name, detail, parts, height, plan }) => {
     try {
       const version = __VERSION__;
       const progress = (step: string) => log(step);
@@ -217,7 +221,7 @@ server.registerTool(
         return text(describe(await makeModel({ from: "picture", item: deskItem(prop), take, request: settings, plan: p }, { version, onProgress: progress, prepare, call: { key: await apiKey("tripo") } })));
       }
       if (!prompt?.trim()) throw new Error("Pass prompt: the object for Tripo to make.");
-      return text(describe(await makeModel({ from: "tripo", request: { ...settings, prompt }, name, plan: p }, { version, onProgress: progress, prepare, call: { key: await apiKey("tripo") } })));
+      return text(describe(await makeModel({ from: "tripo", request: { ...settings, prompt, clean }, name, plan: p }, { version, onProgress: progress, prepare, call: { key: await apiKey("tripo") } })));
     } catch (e) {
       return failure(e);
     }
@@ -483,7 +487,7 @@ server.registerTool(
       "Several kinds on one part are layers in that order; weathering a part again in the same look replaces its layers; other parts can join the same look. " +
       "action 'list' shows the prop's looks; 'remove' takes a look off, or one part of it. Offline and free, seconds for a small prop, up to a minute for a big one. " +
       "Into the game: fab_add carries each look into the project as a new appearance of the mesh, with its own entity <name>_<look>.ent to place, through EDGEmat's layerPart (EDGEmat #22, edgemat-core 0.4.0 or later; without it the look stays on the Desk and fab_add says so). " +
-      `base: the game surface the part wears under its weathering in this look (${WeatherBases.map((b) => `'${b.id}'`).join(", ")}, a game .mltemplate path, or words); a part on its own painted texture (Tripo's, a GLB's) needs one, and its original look keeps the paint. Leave it out only for a part already given a game surface in the project with EDGEmat. ` +
+      `base: the game surface the part wears under its weathering in this look (${WeatherBases.map((b) => `'${b.id}'`).join(", ")}, a game .mltemplate path, or words); a part on its own painted texture (Tripo's, a GLB's) needs one, and its original look keeps the paint. Leave it out for a part that wears a game material on the Desk (fab_material: matched, chosen or edited): the weathering then goes on top of that material, all its layers and its seams and bolts kept. Also for a part given a game surface in the project with EDGEmat. ` +
       "Recipes: a part's weathering (its kinds, amount, seed, base) kept to use again on any part of any prop; the masks are always made from that part's own shape. " +
       `recipe: a recipe's name for 'weather', in place of kinds (amount, seed and base given here win over the recipe's). Starters: ${StarterRecipes.map((r) => `'${r.title}' (${describeWeathering(r)})`).join("; ")}. ` +
       "action 'recipes' lists the starters and the modder's own in the EDGE Library (<name>.weathering.asset items); 'save_recipe' keeps a weathered part (prop, look, part) in the Library as `name`, in Library `folder` (default the top); a recipe of the same name is updated, one version up.",
