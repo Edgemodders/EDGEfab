@@ -337,15 +337,15 @@ The owner, 2026-12-25: rust, mold and graffiti are baked into a model's flat tex
 | 1 | 2026-12-25 | main with GM8, EDGEmat's core from its checkout (`3136f52`, its #32) | **Pass, 20 of 20**; `match-check`, `partmaterials-check`, `partedit-check`, `matchlive-check`, `decal-check`, `wiki-check` and `annotations-check` pass on it |
 | Real textures | 2026-12-25 | the same, scratch copies | **The vending machine's body with rust and pink lettering painted in by script:** before GM8 one brownish steel (new `#3a3638`) with both lost; now the clean body's own match (`enameled_hq_01_30`, flat, new `#31363a`), `rust_thick_rough_01_300` where the rust was, and the lettering over it. In a project: the decal's submesh at all 3 levels of detail. **A building made in Tripo (27 parts, its walls 76% of it):** plaster in one painted concrete, grime and rust as layers where they were, its signs, screens and leaflets kept sharp as a decal, 30 s. Limits seen: of a small no smoking sign only the red is kept, not its white card; the walls' pale streaks are lost |
 
-**Part B, in VS Code and the game (the owner):** open the folder `extensions/edgefab` in VS Code and run **Run EDGEfab with EDGEmat's and REDcode's builds** (F5). Use a prop with rust, dirt, lettering or signs painted on it.
+**Part B, in VS Code and the game (the owner):** open the folder `extensions/edgefab` in VS Code and run **Run EDGEfab with EDGEmat's and REDcode's builds** (F5). Use a prop with rust, dirt, lettering or signs painted on it, such as the Kowloon building already on the owner's Desk.
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | Import such a model (or generate one: "a rusty oil drum with a hazard label"), open it in 3D, press **Match Materials** | Each matched part's row says what was painted on it, such as "Painted on it: Rust 19%, Drawing 3%". On the model the plain surface is one even material, the rust and grime are where they were, and the lettering is still there |
-| 2 | **Look:** the matched prop beside its own picture (Own Picture on a row, then Match) | Does the surface under the rust and lettering look like the clean part would? |
-| 3 | Press **Painted On** on such a row, pick one thing, call it something else (a drawing "Part of the main surface"), then **Match It Again** | Only that part is matched again, and that thing is gone from it |
+| 1 | On the Desk, click the building to open it in 3D and press **Match** on the row of its largest part, **body** (about half a minute; **Match Materials** does every part, a few minutes) | The row ends with what was painted on it, such as "Painted on it: Drawing 9%, Grime 8%, Rust 3%". On the model the walls are one even material, the rust and grime are where they were, and the television and leaflets are still sharp |
+| 2 | Press **Before** and **After** | **Look:** do the walls look like the same walls, made of a real material? |
+| 3 | Press **Painted On** on such a row, pick one thing, call it something else (**Drawing** to **Part of the main surface**), then **Match It Again** | Only that part is matched again, and that thing is gone from it |
 | 4 | **Painted On** again, put it back as it was found, **Match It Again** | It is back |
-| 5 | With the game running, **View in Shadow Box**, and turn the prop round | Rust and lettering in the game too. **Look:** does the lettering lie flat on the surface, without flicker or a pale edge, near and far? |
+| 5 | With the game running, **View in Shadow Box**, and turn the prop round | The first time can take several minutes. **Look:** do the drawings lie flat on the walls, without flicker or a pale edge, near and far? |
 
 ## GM1 and GM4: Game materials on a Desk prop
 

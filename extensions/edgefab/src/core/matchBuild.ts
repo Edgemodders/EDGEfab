@@ -89,7 +89,7 @@ const Kinds: [RegExp, string][] = [
   [/\b(wood\w*|oak|pine|ebony|plywood|planks?|timber|log)\b/i, "wood"],
   [/\b(plastic\w*|rubber\w*|vinyl|polymer|foam|tyres?|tires?)\b/i, "plastic"],
   [/\b(fabric|cloth|leather\w*|canvas|denim|cotton|wool\w*|silk|velvet|cushions?|upholster\w*)\b/i, "fabric"],
-  [/\b(concrete|cement)\b/i, "concrete"],
+  [/\b(concrete|cement|plaster|stucco|buildings?|houses?|walls?|walled|facade|apartments?|storefront|tower block)\b/i, "concrete"],
   [/\b(stone|marble)\b/i, "stone"],
   [/\b(bricks?)\b/i, "brick"],
   [/\b(tiles?|tiled|ceramic|porcelain)\b/i, "tile"],

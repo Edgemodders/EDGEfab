@@ -35,10 +35,10 @@ export const LitShare = 0.01;
 
 /**
  * How varied a part's main surface may be by itself for a part over PictureVariation to be matched all the same: rust or
- * lettering makes a plain panel varied, and goes back on it. Measured 2026-12-25: panels 0.23, a building's walls 0.30,
- * cans behind glass 0.33, a keypad 0.43.
+ * lettering makes a plain panel varied, and goes back on it. Measured 2026-12-25: panels 0.23, a building's plaster walls
+ * 0.34, a keypad 0.43 (cans behind glass 0.33, which light up and are kept for that).
  */
-export const SurfaceVariation = 0.32;
+export const SurfaceVariation = 0.36;
 
 export type MatchState = "waiting" | "working" | "done" | "kept" | "failed" | "stopped";
 
