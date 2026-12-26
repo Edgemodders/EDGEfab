@@ -24,6 +24,7 @@ import { isGameItem } from "./gameRecord";
 import type { DrawnDecal } from "./drawnDecals";
 import { withDrawing } from "./drawings";
 import type { PaintKind } from "./paintSort";
+import { dropOldLive, keepLive, liveOf, readLive, withLive } from "./liveMaterial";
 import { crop, decode, encodePng, resize, type Pixels } from "./pixels";
 import { quiet } from "./quiet";
 import { ensureLibrary } from "./vehicle";
@@ -615,7 +616,7 @@ export async function paintParts(req: { raw: string; view: string; made: Record<
   const byName = new Map(Object.entries(req.made).map(([k, r]) => [k.toLowerCase(), r]));
   const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(req.view);
-  const drawn: string[] = [], plain: string[] = [];
+  const drawn: string[] = [], plain: string[] = [], keys: string[] = [];
   const texture = (name: string, png: Uint8Array) => doc.createTexture(name).setImage(new Uint8Array(png)).setMimeType("image/png");
   for (const mat of doc.getRoot().listMaterials()) {
     const name = mat.getName();
@@ -632,19 +633,24 @@ export async function paintParts(req: { raw: string; view: string; made: Record<
     if (shine) mat.setMetallicRoughnessTexture(texture(`${name}_game_shine`, shine)).setRoughnessFactor(1).setMetallicFactor(1);
     else mat.setMetallicRoughnessTexture(null).setRoughnessFactor(0.6).setMetallicFactor(0);
     mat.setOcclusionTexture(null);
+    const live = liveOf(r);
+    const key = live && keepLive(req.raw, live);
+    if (key) keys.push(key);
+    mat.setExtras({ ...mat.getExtras(), edgefabLive: key ?? "" });
     drawn.push(name);
   }
   for (const t of doc.getRoot().listTextures()) if (!t.listParents().some((p) => p.propertyType === "Material")) t.dispose();
   const out = partMaterialsView(req.raw);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   await io.write(out, doc);
+  dropOldLive(req.raw, keys);
   if (plain.length) notes.push(plain.length === 1 ? "One part's game material couldn't be drawn, so the 3D view shows its own texture there; in the game it wears the game material." : `${plain.length} parts' game materials couldn't be drawn, so the 3D view shows their own textures there; in the game they wear the game materials.`);
   return { view: out, drawn, plain, notes };
 }
 
 /**
  * The game materials the prop's parts wear, as last drawn (game_materials\view.glb), by material: EDGEmat's maps
- * again, to put on the model in an open 3D view without drawing them anew.
+ * again, and its live material where it made one, to put on the model in an open 3D view without drawing them anew.
  */
 export async function wornMaterials(raw: string): Promise<Record<string, RenderedMaterial>> {
   const file = partMaterialsView(raw);
@@ -668,13 +674,33 @@ export async function wornMaterials(raw: string): Promise<Record<string, Rendere
     const shine = mat.getMetallicRoughnessTexture()?.getImage();
     const p = shine ? decode(shine, "image/png") : undefined;
     const normal = mat.getNormalTexture()?.getImage();
-    out[name] = {
+    out[name] = withLive({
       baseColor: color.getImage()!, ...(normal ? { normal } : {}),
       ...(p ? { roughness: grey(p, 1), metalness: grey(p, 2) } : {}),
       fidelity: "approximate",
-    } as RenderedMaterial;
+    } as RenderedMaterial, readLive(raw, mat.getExtras().edgefabLive));
   }
   return out;
+}
+
+/** Whether the prop's game materials were last drawn before their live materials were kept with them: drawn again, they show sharp. */
+export function drawnBeforeLive(raw: string): boolean {
+  let fd: number | undefined;
+  try {
+    // A GLB starts with its JSON: 12 bytes of header, then that part's length and type.
+    fd = fs.openSync(partMaterialsView(raw), "r");
+    const head = Buffer.alloc(20);
+    fs.readSync(fd, head, 0, 20, 0);
+    const json = Buffer.alloc(head.readUInt32LE(12));
+    fs.readSync(fd, json, 0, json.length, 20);
+    const g = JSON.parse(json.toString("utf8")) as { materials?: { name?: string; extras?: Record<string, unknown> }[]; images?: { name?: string }[]; textures?: { name?: string }[] };
+    const drawn = new Set([...(g.images ?? []), ...(g.textures ?? [])].map((x) => x.name));
+    return (g.materials ?? []).some((m) => drawn.has(`${m.name}_game_color`) && m.extras?.edgefabLive === undefined);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
 }
 
 export const lockedWords = (part: string) => `${part} is locked, so its material stays as it is. Unlock it to change it.`;

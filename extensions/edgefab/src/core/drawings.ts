@@ -14,6 +14,7 @@ import { layIn, patchIn, placesOf } from "./drawnSpots";
 import { maskFile, type DrawnNow } from "./paintedOn";
 import { maskId } from "./paintSort";
 import { partMaterialsDir, readPartMaterials, type SwappedDecal } from "./partMaterials";
+import { bareLive, liveOf, overLive, withLive } from "./liveMaterial";
 import { blank, decode, encodePng, resize, type Pixels } from "./pixels";
 import { quiet } from "./quiet";
 import { itemOf, readModel, type Model } from "./weather";
@@ -74,16 +75,19 @@ export const bareColor = (raw: string, material: string) => path.join(partMateri
 /** A rendered game material with its part's drawings laid into its color, for a 3D view. `keep`: its color without them too. */
 export function withDrawing(raw: string, material: string, r: RenderedMaterial, keep = true): RenderedMaterial {
   if (!r.baseColor) return r;
+  const live = liveOf(r);
+  // One worn before may still have a drawing over it that is gone now.
+  const bare = () => withLive(r, live && bareLive(live));
   const c = readPartMaterials(raw).parts[material];
   const d = drawingsOn(raw).find((x) => x.material === material);
   const decals = decalsOn(raw).filter((x) => x.material === material && fs.existsSync(choiceMask(raw, x.swap.overlay)));
-  if (!d && !((c?.kind === "match" || c?.kind === "edited") && c.decals)) return r;
+  if (!d && !((c?.kind === "match" || c?.kind === "edited") && c.decals)) return bare();
   if (keep) {
     fs.mkdirSync(path.dirname(bareColor(raw, material)), { recursive: true });
     fs.writeFileSync(bareColor(raw, material), r.baseColor);
   }
   const overlays = decals.map((x) => decode(fs.readFileSync(choiceMask(raw, x.swap.overlay)), "image/png"));
-  if (!d && !overlays.length) return r;
+  if (!d && !overlays.length) return bare();
   const at = decode(r.baseColor, "image/png");
   // A flat material may be drawn small; the drawing needs its lines.
   const side = Math.max(1024, at.width, at.height, ...overlays.map((o) => o.width));
@@ -96,7 +100,9 @@ export function withDrawing(raw: string, material: string, r: RenderedMaterial, 
       if (a) for (let k = 0; k < 3; k++) data[i + k] = Math.round(data[i + k] * (1 - a) + top.data[i + k] * a);
     }
   }
-  return { ...r, baseColor: encodePng({ width: side, height: side, data }) };
+  // The live material is drawn in place of the color, so the drawings go into it too, in all the detail they have.
+  const over = live && overLive(live, [...(d ? [drawingPicture(raw, d)] : []), ...overlays], base);
+  return withLive({ ...r, baseColor: encodePng({ width: side, height: side, data }) }, over);
 }
 
 /** The same for a Desk item, by its folder, of a material still being edited. */

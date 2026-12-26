@@ -45,9 +45,10 @@ export {
 export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
 export { keptPartPictures, partPictures } from "./partPictures";
 export {
-  choosePartMaterial, describeParts, drawModel, isLocked, keepOwnPicture, lockPart, wornMaterials, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,
+  choosePartMaterial, describeParts, drawModel, drawnBeforeLive, isLocked, keepOwnPicture, lockPart, wornMaterials, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,
   type ChooseResult, type MaterialFound, type PartChoice, type PartLook, type SurfaceFound,
 } from "./partMaterials";
+export { bareLive, liveOf, type LiveMaterial } from "./liveMaterial";
 export {
   bakeMask, loadWeatherModel, partOf, readWeather, removeWeather, weatherBase, weatherPart, weatherRecipe, DefaultMaskSize, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherError, WeatherPresets,
   type BakedMask, type LookDecal, type MaskOptions, type WeatherLayer, type WeatherLook, type WeatherModel, type WeatherRecipe, type WeatherRecord, type WeatherRequest, type WeatherResult, type WeatherWhere,

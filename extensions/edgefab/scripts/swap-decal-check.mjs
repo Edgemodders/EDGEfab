@@ -66,7 +66,16 @@ const seen = async () => {
     if (p.data[i] > 180 && p.data[i + 1] < 110 && p.data[i + 2] > 90) pink++;
     if (Math.min(p.data[i], p.data[i + 1], p.data[i + 2]) > 170) white++;
   }
-  return { pink: pink / (p.data.length / 4), white: white / (p.data.length / 4) };
+  // The live material, which REDcode draws in place of that picture: what is laid over it.
+  const over = core.liveOf((await core.wornMaterials(raw()))[material()]);
+  const lay = over?.textures?.edgefabOver && PNG.sync.read(Buffer.from(over.textures.edgefabOver.png));
+  let livePink = 0, liveOn = 0;
+  for (let i = 0; lay && i < lay.data.length; i += 4) {
+    if (lay.data[i + 3] < 128) continue;
+    liveOn++;
+    if (lay.data[i] > 180 && lay.data[i + 1] < 110 && lay.data[i + 2] > 90) livePink++;
+  }
+  return { live: !!over, livePink, liveOn, pink: pink / (p.data.length / 4), white: white / (p.data.length / 4) };
 };
 try {
   // ---- the game's drawings ---------------------------------------------------------------------------------------------
@@ -101,6 +110,7 @@ try {
   const one = await swap(world.mi);
   const s1 = await seen();
   check("a white Tyger Claws sign in its place, the pink gone", !one.waiting && !!one.drawn && before.pink > 0.005 && s1.pink < 0.0005 && s1.white > 0.001, `pink ${before.pink.toFixed(4)} to ${s1.pink.toFixed(4)}, white ${s1.white.toFixed(4)}, ${Date.now() - t} ms`);
+  check("in the live material too", before.livePink > 100 && s1.live && s1.liveOn > 100 && s1.livePink === 0, `pink ${before.livePink} to ${s1.livePink}, ${s1.liveOn} on`);
   check("as large as fits the drawing", one.size.width <= d.width + 0.002 && one.size.height <= d.height + 0.002 && (Math.abs(one.size.width - d.width) < 0.003 || Math.abs(one.size.height - d.height) < 0.003), JSON.stringify(one.size));
 
   // ---- into a project --------------------------------------------------------------------------------------------------
@@ -148,6 +158,7 @@ try {
   const none = await swap("nothing");
   const s3 = await seen();
   check("left out, nothing is there", none.now === "nothing" && s3.pink < 0.0005 && s3.white < 0.0005 && core.decalsOn(raw()).length === 0 && core.drawingsOn(raw()).length === 0, `pink ${s3.pink.toFixed(4)}, white ${s3.white.toFixed(4)}`);
+  check("nor over the live material", s3.live && s3.liveOn === 0);
   await swap("own");
   const s4 = await seen();
   check("its own picture comes back as it was", Math.abs(s4.pink - before.pink) < 0.001 && core.drawingsOn(raw()).length === 1 && !core.readPaintedOn(raw(), material()).swaps, `pink ${s4.pink.toFixed(4)}`);

@@ -110,6 +110,11 @@ try {
   };
   const pink = await at(0.45, 0.5);
   check("the lettering over it in the 3D view", pink[0] > 200 && pink[1] < 90 && pink[2] > 110, pink.join(","));
+  // REDcode draws EDGEmat's live material in place of that picture, so it is kept with the lettering in it.
+  const live = async () => core.liveOf((await core.wornMaterials(raw()))[material()]);
+  const over = (l, u, v) => { const t = l?.textures?.edgefabOver; if (!t) return undefined; const p = PNG.sync.read(Buffer.from(t.png)); const k = (Math.floor(v * p.height) * p.width + Math.floor(u * p.width)) * 4; return [...p.data.slice(k, k + 4)]; };
+  const kept = await live(), on = over(kept, 0.45, 0.5), off = over(kept, 0.05, 0.05);
+  check("and in the live material kept with the prop", !!kept?.arrays.edgematMasks && on?.[0] > 200 && on[1] < 90 && on[3] > 200 && off?.[3] === 0 && (kept.glsl.match(/void edgematSurface\(/g) ?? []).length === 1 && /void edgefabUnder\(/.test(kept.glsl), `${on}; clear ${off}`);
 
   // ---- into a project ------------------------------------------------------------------------------------------------
   const project = async (name) => {
@@ -141,6 +146,8 @@ try {
   const again = await core.matchMaterials({ item: made.folder, call: bridge.call, parts: [part.name], partWords: { [part.name]: "metal painted" } });
   const plain = await at(0.45, 0.5);
   check("the lettering said to be nothing is gone", again.rows[0].state === "done" && !chosen().drawing && plain[0] < 130 && core.readPaintedOn(raw(), material()).things[n].found === "drawing", plain.join(","));
+  const now = await live();
+  check("and gone from the live material", !!now && !over(now, 0.45, 0.5) && !/edgefab/.test(now.glsl) && now.glsl === core.bareLive(now).glsl);
   check("Undo brings it back", !!(await core.undoMatch(made.folder)) && !!chosen().drawing);
   core.sayPainted(made.folder, part.name, n, "drawing");
   const refused = (() => { try { core.sayPainted(made.folder, part.name, 9, "rust"); return ""; } catch (e) { return e.message; } })();

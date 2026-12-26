@@ -16,7 +16,7 @@ import {
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
-  choosePartMaterial, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
+  choosePartMaterial, drawnBeforeLive, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
   drawnDecals, partDrawings, swapDrawing, lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
   canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials, keptPartPictures, partPictures,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
@@ -1466,9 +1466,29 @@ async function refreshLive(entry: DeskEntry, materials = true): Promise<void> {
     const worn = await wornMaterials(rawOf(entry));
     await api.setModelMaterials(file, Object.fromEntries(state.parts.map((p) => [p.material, worn[p.material] ?? null])));
     await refreshPictures(entry, api, file, worn);
+    if (drawnBeforeLive(rawOf(entry))) void drawSharper(entry);
   } catch (e) {
     log(`The 3D view couldn't show ${entry.title}'s game materials: ${message(e)}`);
   }
+}
+
+/** A prop matched before EDGEfab kept EDGEmat's live materials, drawn once more so its open 3D view shows them sharp. Tried once a window. */
+const sharpened = new Set<string>();
+async function drawSharper(entry: DeskEntry): Promise<void> {
+  if (sharpened.has(entry.folder) || matching.has(entry.folder)) return;
+  sharpened.add(entry.folder);
+  matching.set(entry.folder, new AbortController()); // nothing else changes what its parts wear meanwhile
+  try {
+    await withBridge(`EDGEfab: drawing ${entry.title}'s game materials sharper`, async (call, step) => {
+      await releaseFolder(path.join(rawOf(entry), "game_materials"));
+      await showPartMaterials({ item: entry.folder, call, log: step });
+    });
+  } catch (e) {
+    log(`${entry.title}'s game materials stay as they were drawn: ${message(e)}`);
+  } finally {
+    matching.delete(entry.folder);
+  }
+  await refreshLive(entry);
 }
 
 /** The rows' small pictures brought to what the parts wear now, one change after another. */
