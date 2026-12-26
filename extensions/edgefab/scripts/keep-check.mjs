@@ -48,6 +48,8 @@ try {
     return { r, took: seconds(t) };
   };
   const looks = async (mesh) => core.entryLooks(JSON.parse((await bridge.call("cr2w.fileToJson", { file: archive(mesh) })).json));
+  // A part with a game material chosen on the Desk wears that one, any other its own.
+  const wears = (r, now, m) => now.get(m.name)?.base?.toLowerCase() === (r.gameMaterials?.[m.name]?.mi ?? m.mi).toLowerCase();
   const stamps = (r) => Object.fromEntries(r.materials.map((m) => [m.name, [m.mi, ...m.textures].map((f) => stamp(archive(f))).join("|")]));
 
   // 1. The first add makes everything.
@@ -65,7 +67,7 @@ try {
   check(`every material is kept (${r.kept.length} of ${all.length})`, r.kept.length === all.length, r.notes.join(" | "));
   check("no material file was written again", JSON.stringify(stamps(r)) === JSON.stringify(first));
   let now = await looks(r.mesh);
-  check("each mesh entry wears its own .mi", r.materials.every((m) => now.get(m.name)?.base?.toLowerCase() === m.mi.toLowerCase() && !now.get(m.name).instance.values.length));
+  check("each mesh entry wears its own .mi", r.materials.every((m) => wears(r, now, m) && (r.gameMaterials?.[m.name] || !now.get(m.name).instance.values.length)));
   check("the record still lists every file", record().files.length >= all.length * 2 && record().files.every((f) => fs.existsSync(path.join(proj, f))));
 
   // 3. Only the shape changes (Set Size): still everything kept.
@@ -101,10 +103,10 @@ try {
   const after5 = stamps(r);
   check("the kept materials' files are untouched", all.filter((m) => !remade.includes(m)).every((m) => after5[m] === before5[m]));
   now = await looks(r.mesh);
-  check("each mesh entry still wears its own .mi", r.materials.every((m) => now.get(m.name)?.base?.toLowerCase() === m.mi.toLowerCase()));
+  check("each mesh entry still wears its own .mi", r.materials.every((m) => wears(r, now, m)));
 
   // 6. A part given another material (as EDGEmat's applyMaterial does): it keeps it over an add.
-  const swap = all[0], other = "base\\environment\\decoration\\test\\another_look.mi";
+  const swap = all.find((m) => !r.gameMaterials?.[m]), other = "base\\environment\\decoration\\test\\another_look.mi";
   const file = archive(r.mesh);
   const json = JSON.parse((await bridge.call("cr2w.fileToJson", { file })).json);
   const root = json.Data.RootChunk;
@@ -115,7 +117,7 @@ try {
   console.log(`sixth add, ${swap} given another material: ${took}`);
   now = await looks(r.mesh);
   check(`${swap} keeps the material it was given`, r.swapped.length === 1 && r.swapped[0].material === swap && now.get(swap)?.base === other, JSON.stringify(r.swapped));
-  check("the other parts wear their own", r.materials.filter((m) => m.name !== swap).every((m) => now.get(m.name)?.base?.toLowerCase() === m.mi.toLowerCase()));
+  check("the other parts wear their own", r.materials.filter((m) => m.name !== swap).every((m) => wears(r, now, m)));
   check("its own material is still in the project, to go back to", fs.existsSync(archive(r.materials.find((m) => m.name === swap).mi)));
   check("the record names the part", record().swapped?.[0]?.material === swap);
   ({ r } = await add());
