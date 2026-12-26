@@ -77,7 +77,7 @@ A folder that describes itself, laid out like a small project:
 - **The same layout as a REDcode project's**, and as EDGEmat's Desk entries (`desk\items\<id>\source\archive`), though the Desk is scratch and the Library is the long-term store. So each tool's project code works on an asset as it is.
 - **REDbridge works on it as it is.** Its `project.import` takes any `rawDir` and `archiveDir`. That was read from REDbridge's code, not yet tried.
 - **The name carries the kind** (owner, 2026-10-31): `<name>.<kind>.asset`. A search or filter for `mesh` finds every mesh asset, in any folder, as `.glb` finds the model files. The `.asset` ending marks an item, as `.bake` does for EDGEbuilder's bakes, since the modder's folders are free.
-- **Kinds:** a game asset takes its main file's type (`mesh`, `ent`, `app`, `mi`, `mlsetup`, `xbm`). EDGEfab's own kinds are `prop`, later `garment`, `character`. Lowercase, one word.
+- **Kinds:** a game asset takes its main file's type (`mesh`, `ent`, `app`, `mi`, `mlsetup`, `xbm`). EDGEfab's own kinds are `prop`, later `garment`; `character` is EDGEnpc's. Lowercase, one word.
 - **When the kind changes** (a game mesh made into a prop), the tool renames the folder (`comfy_rocker.mesh.asset` to `comfy_rocker.prop.asset`) and sets `kind` to match. Projects find it again by its `id`, not its folder.
 
 ### `asset.json`
