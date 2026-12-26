@@ -10,17 +10,20 @@ import { Document, NodeIO } from "@gltf-transform/core";
 import * as edgemat from "@edgemodders/edgemat-core";
 import type { bridgeOver, RenderedMaterial } from "@edgemodders/edgemat-core";
 import { choiceMask, partPicture } from "./matchBuild";
-import { readPartMaterials } from "./partMaterials";
-import { decode, encodePng, resize, type Pixels } from "./pixels";
+import { layIn, patchIn, placesOf } from "./drawnSpots";
+import { maskFile, type DrawnNow } from "./paintedOn";
+import { maskId } from "./paintSort";
+import { partMaterialsDir, readPartMaterials, type SwappedDecal } from "./partMaterials";
+import { blank, decode, encodePng, resize, type Pixels } from "./pixels";
 import { quiet } from "./quiet";
-import { itemOf } from "./weather";
+import { itemOf, readModel, type Model } from "./weather";
 
 /** The largest a drawing's texture is made, in pixels a side. */
 const DrawingSize = 2048;
 /** How far off the surface it lies, in metres: the game's own decals' 1.5 to 1.8 mm (decal.ts). */
 const Lift = 0.002;
 
-type MakeDecal = (bridge: ReturnType<typeof bridgeOver>, archive: string, req: { from: { picture: string }; folder: string; name: string }) => Promise<{ written: string[]; notes: string[] }>;
+type MakeDecal = (bridge: ReturnType<typeof bridgeOver>, archive: string, req: { from: { picture: string } | { mi: string }; folder: string; name: string }) => Promise<{ written: string[]; notes: string[] }>;
 /** EDGEmat's meshDecal (its #23), found by name as matchBuild.ts finds its match: an older edgemat-core has none. */
 const decalMaker = () => (edgemat as unknown as { meshDecal?: MakeDecal }).meshDecal;
 export const canDrawOn = () => typeof decalMaker() === "function";
@@ -32,6 +35,20 @@ export interface Drawing { material: string; /** Its mask's id in game_materials
 export function drawingsOn(raw: string): Drawing[] {
   return Object.entries(readPartMaterials(raw).parts).flatMap(([material, c]) =>
     (c.kind === "match" || c.kind === "edited") && c.drawing && fs.existsSync(choiceMask(raw, c.drawing)) && partPicture(raw, material) ? [{ material, mask: c.drawing }] : []);
+}
+
+/** The drawings swapped for one of the game's own decals, by part. */
+export function decalsOn(raw: string): { material: string; swap: SwappedDecal }[] {
+  return Object.entries(readPartMaterials(raw).parts).flatMap(([material, c]) => (c.kind === "match" || c.kind === "edited" ? (c.decals ?? []) : []).map((swap) => ({ material, swap })));
+}
+
+/** Keeps the masks a part's drawings need with its game material, so Undo finds the ones from before; answers what the choice says of them. */
+export function keepDrawn(raw: string, d: DrawnNow): { drawing?: string; decals?: SwappedDecal[] } {
+  const ids = (d.decals ?? []).flatMap((s) => [s.spot, s.overlay]);
+  if (d.drawing || ids.length) fs.mkdirSync(path.dirname(choiceMask(raw, "x")), { recursive: true });
+  for (const id of ids) fs.copyFileSync(maskFile(raw, id), choiceMask(raw, id));
+  if (d.drawing) fs.writeFileSync(choiceMask(raw, maskId(d.drawing)), d.drawing);
+  return { ...(d.drawing ? { drawing: maskId(d.drawing) } : {}), ...(d.decals ? { decals: d.decals } : {}) };
 }
 
 const readMask = (raw: string, d: Drawing) => decode(fs.readFileSync(choiceMask(raw, d.mask)), "image/png");
@@ -51,25 +68,39 @@ export function drawingPicture(raw: string, d: Drawing, size = DrawingSize): Pix
   return { width: w, height: h, data };
 }
 
-/** A rendered game material with its part's drawing laid into its color, for a 3D view. */
-export function withDrawing(raw: string, material: string, r: RenderedMaterial): RenderedMaterial {
-  const d = r.baseColor && drawingsOn(raw).find((x) => x.material === material);
-  if (!d) return r;
-  const at = decode(r.baseColor!, "image/png");
+/** A matched part's color without its drawings, as last drawn: what another drawing is laid over without drawing it anew. */
+export const bareColor = (raw: string, material: string) => path.join(partMaterialsDir(raw), "bare", `${material}.png`);
+
+/** A rendered game material with its part's drawings laid into its color, for a 3D view. `keep`: its color without them too. */
+export function withDrawing(raw: string, material: string, r: RenderedMaterial, keep = true): RenderedMaterial {
+  if (!r.baseColor) return r;
+  const c = readPartMaterials(raw).parts[material];
+  const d = drawingsOn(raw).find((x) => x.material === material);
+  const decals = decalsOn(raw).filter((x) => x.material === material && fs.existsSync(choiceMask(raw, x.swap.overlay)));
+  if (!d && !((c?.kind === "match" || c?.kind === "edited") && c.decals)) return r;
+  if (keep) {
+    fs.mkdirSync(path.dirname(bareColor(raw, material)), { recursive: true });
+    fs.writeFileSync(bareColor(raw, material), r.baseColor);
+  }
+  const overlays = decals.map((x) => decode(fs.readFileSync(choiceMask(raw, x.swap.overlay)), "image/png"));
+  if (!d && !overlays.length) return r;
+  const at = decode(r.baseColor, "image/png");
   // A flat material may be drawn small; the drawing needs its lines.
-  const side = Math.max(1024, at.width, at.height);
+  const side = Math.max(1024, at.width, at.height, ...overlays.map((o) => o.width));
   const base = at.width === side && at.height === side ? at : resize(at, side, side);
-  const top = resize(drawingPicture(raw, d, side), side, side);
   const data = Uint8Array.from(base.data);
-  for (let i = 0; i < data.length; i += 4) {
-    const a = top.data[i + 3] / 255;
-    if (a) for (let k = 0; k < 3; k++) data[i + k] = Math.round(data[i + k] * (1 - a) + top.data[i + k] * a);
+  for (const over of [...(d ? [drawingPicture(raw, d, side)] : []), ...overlays]) {
+    const top = resize(over, side, side);
+    for (let i = 0; i < data.length; i += 4) {
+      const a = top.data[i + 3] / 255;
+      if (a) for (let k = 0; k < 3; k++) data[i + k] = Math.round(data[i + k] * (1 - a) + top.data[i + k] * a);
+    }
   }
   return { ...r, baseColor: encodePng({ width: side, height: side, data }) };
 }
 
-/** The same for a Desk item, by its folder. */
-export const withItemDrawing = (item: string, material: string, r: RenderedMaterial) => withDrawing(itemOf(item).raw, material, r);
+/** The same for a Desk item, by its folder, of a material still being edited. */
+export const withItemDrawing = (item: string, material: string, r: RenderedMaterial) => withDrawing(itemOf(item).raw, material, r, false);
 
 /** Whether a triangle (UVs) touches the mask: its box in the mask's pixels, its own area only. */
 function touches(m: Pixels, a: number[], b: number[], c: number[]): boolean {
@@ -137,6 +168,55 @@ export async function writeDrawingPatch(raw: string, glb: string, d: Drawing, fi
     }
   }
   if (!any) return false;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  await io.write(file, doc);
+  return true;
+}
+
+/** A decal's picture laid into the part's texture where the drawing `spot` is, for a 3D view: a see-through PNG. */
+export function overlayOf(model: Model, spot: Pixels, decal: SwappedDecal["decal"], picture: Pixels, scale: number, size: number): Buffer {
+  const onto = blank(size, size, [0, 0, 0, 0]);
+  for (const place of placesOf(model, spot)) layIn(onto, model, place, decal, picture, scale);
+  return encodePng(onto);
+}
+
+/**
+ * The patch of a game decal in a drawing's place, as a GLB: in each level of detail, the part's surface there cut to
+ * the decal, lifted 2 mm. Each mesh is named by its level (LOD_1, ...). False when the part has no surface there.
+ */
+export async function writeSwapPatch(raw: string, glb: string, material: string, s: SwappedDecal, file: string): Promise<boolean> {
+  const io = new NodeIO().setLogger(quiet);
+  const src = await io.read(glb);
+  const spot = decode(fs.readFileSync(choiceMask(raw, s.spot)), "image/png");
+  const lods = [...new Set(src.getRoot().listMeshes().map((m) => /_LOD_(\d+)$/i.exec(m.getName())?.[1] ?? "1"))].sort((a, b) => +a - +b);
+  const doc = new Document();
+  const buffer = doc.createBuffer(), scene = doc.createScene(), mat = doc.createMaterial("decal");
+  // Its place comes from the full model: a simpler level has the same texture in slightly other places.
+  let places: ReturnType<typeof placesOf> | undefined;
+  for (const lod of lods) {
+    let model: Model;
+    try {
+      model = readModel(src, material, true, material, lod);
+    } catch {
+      continue; // the part isn't in this level
+    }
+    places ??= placesOf(model, spot);
+    const parts = places.flatMap((p) => patchIn(model, p, s.decal, s.scale) ?? []);
+    if (!parts.length) continue;
+    const join = (pick: (p: (typeof parts)[number]) => Float32Array) => { const a = parts.map(pick), out = new Float32Array(a.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of a) { out.set(x, at); at += x.length; } return out; };
+    const indices: number[] = [];
+    let base = 0;
+    for (const p of parts) {
+      for (const i of p.indices) indices.push(i + base);
+      base += p.positions.length / 3;
+    }
+    const acc = (type: "VEC2" | "VEC3" | "VEC4" | "SCALAR", array: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+    scene.addChild(doc.createNode(`LOD_${lod}`).setMesh(doc.createMesh(`LOD_${lod}`).addPrimitive(doc.createPrimitive()
+      .setAttribute("POSITION", acc("VEC3", join((p) => p.positions))).setAttribute("NORMAL", acc("VEC3", join((p) => p.normals)))
+      .setAttribute("TANGENT", acc("VEC4", join((p) => p.tangents))).setAttribute("TEXCOORD_0", acc("VEC2", join((p) => p.uvs)))
+      .setIndices(acc("SCALAR", Uint32Array.from(indices))).setMaterial(mat))));
+  }
+  if (!scene.listChildren().length) return false;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await io.write(file, doc);
   return true;

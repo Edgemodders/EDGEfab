@@ -101,6 +101,8 @@ try {
   const same = await core.takePartEdit({ dir, call });
   check("a save that changes nothing isn't an edit", !same.changed && wears("crate_label").kind === "match");
   const before = await shows("crate_label");
+  const drawn = await core.partPictures(raw(), await core.wornMaterials(raw()));
+  check("each matched part has its small picture, painted beside now", ["crate_body", "crate_label"].every((m) => fs.existsSync(drawn[m] ?? "")) && PNG.sync.read(fs.readFileSync(drawn.crate_label)).width === 520);
   const setup = await json(file);
   const count = layersIn(setup).length;
   for (const l of layersIn(setup)) l.opacity = 0;
@@ -111,6 +113,9 @@ try {
   const after = await shows("crate_label");
   check("a save is what the part wears now", taken.changed && wears("crate_label").kind === "edited" && wears("crate_label").layers.length === 1 && /\(edited\)$/.test(taken.plain), `${taken.plain}; ${((Date.now() - t) / 1000).toFixed(1)} s`);
   check("and shows on the Desk, the body as it was", far(before, after) > 5 && far(matched, await shows()) < 1, `${before} to ${after}`);
+  const redrawn = await core.partPictures(raw(), await core.wornMaterials(raw()));
+  const half = (f, x0) => { const p = PNG.sync.read(fs.readFileSync(f)), s = [0, 0, 0]; for (let y = 0; y < 256; y++) for (let x = x0; x < x0 + 256; x++) for (let k = 0; k < 3; k++) s[k] += p.data[(y * p.width + x) * 4 + k] / 65536; return s.map(Math.round); };
+  check("the edited part's small picture shows the edit, the body's is left as it was", redrawn.crate_label !== drawn.crate_label && far(half(redrawn.crate_label, 264), after) < 6 && redrawn.crate_body === drawn.crate_body && Object.keys(core.keptPartPictures(raw())).length === 2 && !fs.existsSync(drawn.crate_label), `${half(redrawn.crate_label, 0)} painted, ${half(redrawn.crate_label, 264)} now`);
   check("saved again with no change: nothing new", !(await core.takePartEdit({ dir, call })).changed && fs.readdirSync(path.join(raw(), "edited_materials")).length === 1);
 
   // ---- by words --------------------------------------------------------------------------------------------------------

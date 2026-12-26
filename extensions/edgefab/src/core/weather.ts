@@ -14,7 +14,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { NodeIO, type Document, type Material, type Primitive } from "@gltf-transform/core";
+import { NodeIO, type Document, type Material } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { quiet } from "./quiet";
 import { decode, encodePng, resize, type Pixels } from "./pixels";
@@ -162,10 +162,10 @@ export interface Model {
   max: [number, number, number];
 }
 
-function full(prim: Primitive, meshName: string): boolean {
+function full(meshName: string, lod: string): boolean {
   // A prepared model names each level's mesh submesh_NN_LOD_n; any other model counts as full detail.
   const m = /_LOD_(\d+)$/i.exec(meshName);
-  return !m || m[1] === "1";
+  return (m?.[1] ?? "1") === lod;
 }
 
 /** Which triangles are the part's: its material's name, or a test on the node and material together (a car's
@@ -178,7 +178,8 @@ export async function readShape(glb: string, material: PartPick, needUv = true):
   return readModel(await io.read(glb), material, needUv);
 }
 
-function readModel(doc: Document, material: PartPick, needUv = true, label = typeof material === "string" ? material : "part"): Model {
+/** The same from a model already read; `lod` a prepared model's level of detail, "1" the full one. */
+export function readModel(doc: Document, material: PartPick, needUv = true, label = typeof material === "string" ? material : "part", lod = "1"): Model {
   const points: number[] = [];
   const ids = new Map<string, number>();
   const id = (x: number, y: number, z: number) => {
@@ -204,7 +205,7 @@ function readModel(doc: Document, material: PartPick, needUv = true, label = typ
     const nodeIndex = nodeNames.push(node.getName()) - 1;
     const world = node.getWorldMatrix();
     for (const prim of mesh.listPrimitives()) {
-      if (!full(prim, mesh.getName()) || prim.getMode() !== 4) continue;
+      if (!full(mesh.getName(), lod) || prim.getMode() !== 4) continue;
       const pos = prim.getAttribute("POSITION");
       if (!pos) continue;
       const mat: Material | null = prim.getMaterial();

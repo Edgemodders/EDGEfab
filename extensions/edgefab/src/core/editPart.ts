@@ -170,10 +170,10 @@ export async function takePartEdit(req: { dir: string; call: BridgeCall; by?: st
   if (isLocked(before, e.material)) throw new PartMaterialError(lockedWords(e.part));
   const layers = layersOf(opened);
   const was = before.parts[e.material];
-  const drawing = was && (was.kind === "match" || was.kind === "edited") ? was.drawing : undefined;
+  const drawings = was && (was.kind === "match" || was.kind === "edited") ? { ...(was.drawing ? { drawing: was.drawing } : {}), ...(was.decals ? { decals: was.decals } : {}) } : {};
   const json = setupToJson(opened.setup);
   const files = keepEdited({ raw, archive: archiveOf(req.dir), setup: json, mi, surfaces: opened.setup.layers.map((l) => l.material) });
-  const choice: EditedChoice = { kind: "edited", title: layers[0]?.title ?? "edited", layers, files, ...(drawing ? { drawing } : {}) };
+  const choice: EditedChoice = { kind: "edited", title: layers[0]?.title ?? "edited", layers, files, ...drawings };
   const chosen: PartChoice = { ...choice, set: new Date().toISOString(), by: req.by ?? "You", ...(req.why ? { why: req.why } : {}) };
 
   log(`Drawing ${e.part}`);

@@ -77,6 +77,8 @@ check("the material goes on before its row says done", !!materials.box_body?.bas
 check("the bar only moves forward and reaches the end", bars.every((b, i) => !i || b >= bars[i - 1]) && bars.at(-1) === 1, bars.map((b) => b.toFixed(2)).join(" "));
 const row = (id) => section.rows.find((r) => r.id === id);
 check("at rest: the matched part's surfaces, colors and picture, its Edit and its way back", row("box_body").state === "done" && row("box_body").swatches.join() === "#334455,#0a0b0c" && row("box_body").pictures?.length === 1 && row("box_body").buttons.map((b) => b.id).join() === [LiveButtons.edit, LiveButtons.own, LiveButtons.lock].map((b) => b.id).join());
+const edited = restingSection({ ...state, chosen: { box_body: { kind: "edited", title: "steel", layers: [] } }, pictures: { box_body: picture } }).rows.find((r) => r.id === "box_body");
+check("an edited part keeps its small picture, with no pass to say of it", redcode.checkRow(edited).pictures?.[0].file === picture);
 check("one of the game's materials taken as it is has no Edit", !restingSection({ ...state, chosen: { box_body: { kind: "game", mi: "x.mi", title: "x" } } }).rows.find((r) => r.id === "box_body").buttons.some((b) => b.id === LiveButtons.edit.id));
 check("a part kept says why, one that failed too, each with Match", /^Its own picture: a very/.test(row("box_front").detail) && row("box_lid").state === "failed" && [row("box_front"), row("box_lid")].every((r) => r.buttons[0].id === LiveButtons.part.id));
 check("a material chosen by hand shows as worn", row("box_bolts").state === "done" && row("box_bolts").detail === "Chrome");

@@ -30,7 +30,7 @@ import {
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
   lookPainted, plainThing, sayPainted, thingsOn,
-  editPartLayers, choosePartMaterial, describeParts, drawModel, CoverageWords, DefaultMicroblends, WearPatterns, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials, lockPart, matchMaterials, undoMatch,
+  decalSheet, drawnDecals, drawnPicture, partMaterialsView, likeDrawing, partDrawings, swapDrawing, editPartLayers, choosePartMaterial, describeParts, drawModel, CoverageWords, DefaultMicroblends, WearPatterns, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials, lockPart, matchMaterials, undoMatch,
 } from "../../../extensions/edgefab/src/core";
 import { addToShadowBox, callShadowBox, closeShadowBox, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
@@ -590,6 +590,10 @@ server.registerTool(
       "Answers a row per part (what it was given, how far from the picture: under 0.02 looks the same, over 0.1 clearly differs) and a picture of the prop. 'undo_match' puts back what the parts wore before the last match. " +
       "Before matching, a part's picture is sorted: the paint under everything is matched by itself, rust, grime, mold and chipped paint become layers of the game's own surfaces where they are painted, and drawings (graffiti, labels, signs) become a decal cut from the picture. " +
       "action 'painted': what was found on `part`, numbered; with `thing` and `kind` it is called something else ('base': part of the main surface, a shadow or a light, so nothing). It is guessed from color and shape, so look at the part ('parts') and put wrong ones right, then 'match' with parts: [part] to build it so. " +
+      "action 'drawings': each drawing on `part` by itself (numbered, its size on the part, a picture of it, what is in its place now) and, for `drawing` (1 when left out), the game's own graffiti, signs, logos and lettering most like it, " +
+      "or those with `words` in their names ('tyger claws', 'danger', 'arasaka'), with a sheet of their pictures in that order. The first use reads the game's drawings (about 20 seconds). " +
+      "action 'swap': puts one of them where `drawing` is painted: `to` its .mi from 'drawings', 'nothing' to leave it out, 'own' for the painted picture again; `scale` against what just fits (1). Matching the part again keeps it. " +
+      "Look at the sheet and pick by what the object is and where it stands (a gang's tag on a street prop, a warning on a machine), and ask the user when it is a matter of taste. " +
       "action 'layers' (the extension's Edit in EDGEmat): the layers of `part`'s game material, the one covering the most first: each one's number, surface, color, share of the part, roughness, metal, bumps, tile. " +
       "action 'edit': changes some of them, `layers: [{ layer, color, surface, roughness, metal, bumps, tile, opacity, ... }]`, by words ('darker red', 'matte') or names; what isn't given stays, and a color the surface has nothing close to is made on a copy of it. " +
       "Use it for a part that is nearly right ('make the front's orange deeper', 'less shiny'). The part wears the result at once; matching it again replaces it. " +
@@ -598,7 +602,7 @@ server.registerTool(
       "pick the surface whose look fits and, from its colors, the one closest to the part's own color; (4) 'set' with `why`; (5) 'draw' and look; (6) fab_shadowbox to see it in the game's light, and tell the user what you chose and why, part by part.",
     inputSchema: {
       prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
-      action: z.enum(["parts", "find", "set", "clear", "draw", "match", "undo_match", "lock", "unlock", "layers", "edit", "painted"]).default("parts"),
+      action: z.enum(["parts", "find", "set", "clear", "draw", "match", "undo_match", "lock", "unlock", "layers", "edit", "painted", "drawings", "swap"]).default("parts"),
       part: z.string().optional().describe("For 'set', 'clear', 'layers', 'edit', 'lock' and 'unlock': the part, by its name (action 'parts' lists them) or its material."),
       words: z.string().optional().describe("For 'find': the material in words, such as 'painted metal', 'brushed aluminium', 'rubber', 'concrete'. For 'match': words every surface must fit, for the parts not in part_words."),
       parts: z.array(z.string()).optional().describe("For 'match': only these parts, pictures too."),
@@ -625,6 +629,9 @@ server.registerTool(
         .optional()
         .describe("For 'set': a worn material, in place of surface or mi."),
       thing: z.number().int().min(1).optional().describe("For 'painted': which one, by its number."),
+      drawing: z.number().int().min(1).optional().describe("For 'drawings' and 'swap': which drawing, by its number."),
+      to: z.string().optional().describe("For 'swap': a game decal's .mi from 'drawings', 'nothing', or 'own'."),
+      scale: z.number().min(0.25).max(4).optional().describe("For 'swap': how large, against what just fits the drawing's place."),
       kind: z.enum(["base", "paint", "rust", "grime", "mold", "chips", "drawing"]).optional().describe("For 'painted': what it is."),
       layers: z
         .array(z.object({
@@ -639,7 +646,7 @@ server.registerTool(
         .describe("For 'edit': the layers to change, and to what."),
     },
   },
-  async ({ prop, action, part, parts: only, part_words: partWords, replace_all: replaceAll, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why, exact, compose, layers, thing, kind }) => {
+  async ({ prop, action, part, parts: only, part_words: partWords, replace_all: replaceAll, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why, exact, compose, layers, thing, kind, drawing, to, scale }) => {
     try {
       const item = deskItem(prop);
       const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
@@ -687,6 +694,41 @@ server.registerTool(
           }),
           ...(thing !== undefined ? { next: "action 'match' with parts: [part] builds it so" } : {}),
         });
+      }
+      if (action === "drawings") {
+        if (!part) throw new Error("Pass part (action 'parts' lists them).");
+        const { call } = await getBridge();
+        const seen = await partDrawings(item, part);
+        if (!seen.drawings.length) return text({ part: seen.part, drawings: [], note: "No drawings were found on it. If something on it is one, say so with action 'painted'." });
+        const one = seen.drawings.find((d) => d.n === (drawing ?? 1));
+        if (!one) throw new Error(`${seen.part} has ${seen.drawings.length} drawings, numbered from 1.`);
+        const like = likeDrawing(await drawnDecals(call, { log }), one, words);
+        const top = like.slice(0, 24);
+        return {
+          content: [
+            text({
+              part: seen.part,
+              drawings: seen.drawings.map((d) => ({ drawing: d.n, sizeMetres: { width: d.width, height: d.height }, ...(d.places > 1 ? { places: d.places } : {}), colors: d.colors, now: d.now === undefined ? "its own picture" : d.now === null ? "nothing" : d.now })),
+              forDrawing: one.n, found: like.length, decals: top.map((d, i) => ({ n: i + 1, to: d.mi, title: d.title, group: d.group })),
+              note: `First below: the drawings on ${seen.part}, in order, four to a row. Then the decals, in order, six to a row.`,
+              next: "action 'swap' with drawing and to",
+            }).content[0],
+            png(decalSheet(seen.drawings.map((d) => d.picture), 4, 260)),
+            ...(top.length ? [png(decalSheet(top.map((d) => fs.readFileSync(drawnPicture(d))), 6))] : []),
+          ],
+        };
+      }
+      if (action === "swap") {
+        if (!part || !drawing || !to) throw new Error("Pass part, drawing (its number) and to (a decal's .mi from action 'drawings', 'nothing' or 'own').");
+        const { call } = await getBridge();
+        const r = await swapDrawing({ item, part, drawing, to, scale, call, log });
+        const view = r.waiting ? undefined : r.drawn ? partMaterialsView(raw) : (await showPartMaterials({ item, call, log }))?.view;
+        return {
+          content: [
+            text({ part: r.part, drawing, now: r.now, ...(r.size ? { sizeMetres: r.size } : {}), ...(view ? { view } : {}), ...(r.waiting ? { next: "action 'match' with parts: [part]: it shows once the part has a matched material" } : { next: "fab_shadowbox to see it in the game" }) }).content[0],
+            ...(view && fs.existsSync(view) ? [png(await drawModel(view))] : []),
+          ],
+        };
       }
       if (action === "undo_match") {
         const undone = await undoMatch(item);

@@ -12,13 +12,13 @@ import { bridgeOver, renderMaterials, type BridgeCall, type RenderedMaterial } f
 import { onDisk } from "./addToProject";
 import { buildBench } from "./boxPreview";
 import { benchNormal, buildMatch, canMatch, choiceMask, choiceOf, kindsFor, NeedsMatch, partPicture } from "./matchBuild";
-import { withDrawing } from "./drawings";
+import { keepDrawn, withDrawing } from "./drawings";
 import { readPictures } from "./picture";
 import {
   applyPartMaterials, describeParts, isLocked, wornMaterials, paintParts, partMaterialsDir, partMaterialsView, plainChoice, readPartMaterials, writePartMaterials,
   PartMaterialError, type MatchChoice, type PartLook, type PartMaterials,
 } from "./partMaterials";
-import { drawingOf, paintedOn, regionsOf, thingsOn, type PaintedOn } from "./paintedOn";
+import { drawnNow, paintedOn, regionsOf, thingsOn, type PaintedOn } from "./paintedOn";
 import { maskId } from "./paintSort";
 import { decode, resize } from "./pixels";
 import { ensureLibrary } from "./vehicle";
@@ -207,7 +207,7 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
         // The step is seen before the picture is read.
         await new Promise((r) => setImmediate(r));
         const painted = paintedOn(raw, row.material, look.used);
-        const regions = regionsOf(raw, painted, words), drawing = drawingOf(raw, painted);
+        const regions = regionsOf(raw, painted, words), drawn = drawnNow(raw, painted);
         tell(row, { step: "Looking at its colors", painted });
         const built = await buildMatch({
           raw, archive: bench.project.archive, mesh: bench.mesh, material: row.material, bridge, lib, normal, regions,
@@ -215,7 +215,6 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
           progress: (step) => step !== "Done" && tell(row, { step }),
         });
         const choice = choiceOf(built, words, regions);
-        if (drawing) choice.drawing = maskId(drawing);
         tell(row, { step: "Drawing it" });
         await draw([row.material]);
         // Kept as soon as it is made, with the picture of what the part uses, so it builds the same again.
@@ -223,6 +222,7 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
           fs.writeFileSync(beforeFile(raw), JSON.stringify(before, null, 2));
           changed = true;
         }
+        Object.assign(choice, keepDrawn(raw, drawn));
         const now = readPartMaterials(raw);
         now.parts[row.material] = { ...choice, set: new Date().toISOString(), by: req.by ?? "You" };
         writePartMaterials(raw, now);
@@ -230,7 +230,7 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
           fs.mkdirSync(path.join(partMaterialsDir(raw), "used"), { recursive: true });
           fs.writeFileSync(path.join(partMaterialsDir(raw), "used", `${row.material}.png`), look.used);
         }
-        const masks = [...(regions ?? []).map((r) => r.mask), ...(drawing ? [drawing] : [])];
+        const masks = (regions ?? []).map((r) => r.mask);
         if (masks.length) fs.mkdirSync(path.dirname(choiceMask(raw, "x")), { recursive: true });
         for (const m of masks) fs.writeFileSync(choiceMask(raw, maskId(m)), m);
         if (made[row.material]) made[row.material] = withDrawing(raw, row.material, made[row.material]);

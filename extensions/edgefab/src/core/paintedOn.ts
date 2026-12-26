@@ -9,7 +9,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { partPicture } from "./matchBuild";
-import { describeParts } from "./partMaterials";
+import { describeParts, type SwappedDecal } from "./partMaterials";
 import { isWear, maskId, PaintWords, sortPaint, SortSize, type PaintKind } from "./paintSort";
 import { decode, encodePng, resize } from "./pixels";
 import { itemOf, partOf } from "./weather";
@@ -35,7 +35,10 @@ export interface PaintedOn {
   baseVariation: number;
   /** The main surface first. */
   things: PaintedThing[];
+  /** The drawings swapped for one of the game's decals, or left out (no `decal`): masks by id, beside the things' own. */
+  swaps?: PaintedSwap[];
 }
+export type PaintedSwap = Pick<SwappedDecal, "spot" | "scale"> & Partial<Pick<SwappedDecal, "overlay" | "decal">>;
 
 /** A region to match, as EDGEmat takes it (its GivenRegion, EDGEmat #32), with what it is. */
 export interface PaintedRegion { mask: Buffer; painted: PaintKind; words?: string; kind: "paint" | "wear" }
@@ -54,7 +57,7 @@ export function readPaintedOn(raw: string, material: string): PaintedOn | undefi
   }
 }
 
-function write(raw: string, material: string, r: PaintedOn): void {
+export function writePaintedOn(raw: string, material: string, r: PaintedOn): void {
   fs.mkdirSync(paintedDir(raw), { recursive: true });
   fs.writeFileSync(recordFile(raw, material), JSON.stringify(r, null, 2));
 }
@@ -75,7 +78,7 @@ export function paintedOn(raw: string, material: string, used?: Buffer): Painted
     return { id, kind: l.kind, color: l.color, share: l.share };
   });
   const r: PaintedOn = { format: 1, picture, busy: s.busy, baseVariation: s.baseVariation, things };
-  write(raw, material, r);
+  writePaintedOn(raw, material, r);
   return r;
 }
 
@@ -106,7 +109,7 @@ export function sayPainted(item: string, part: string, thing: number, kind: Pain
   t.kind = kind;
   if (found === kind) delete t.found;
   else t.found = found;
-  write(raw, material, p);
+  writePaintedOn(raw, material, p);
   return { part: name, material, painted: p };
 }
 
@@ -160,4 +163,30 @@ export function regionsOf(raw: string, p: PaintedOn | undefined, words?: string)
 export function drawingOf(raw: string, p: PaintedOn | undefined): Buffer | undefined {
   const drawn = thingsOn(p).filter((t) => t.kind === "drawing");
   return drawn.length ? union(drawn.map((t) => fs.readFileSync(maskFile(raw, t.id)))) : undefined;
+}
+
+/** What a match carries of a part's drawings: those kept as they are, as one mask, and those swapped for a game decal. */
+export interface DrawnNow { drawing?: Buffer; decals?: SwappedDecal[] }
+
+/** The drawings as they go on now, the swaps in place (decalSwap.ts). A swap counts while its drawing is still one. */
+export function drawnNow(raw: string, p: PaintedOn | undefined): DrawnNow {
+  const all = drawingOf(raw, p);
+  if (!all || !p?.swaps?.length) return all ? { drawing: all } : {};
+  const left = decode(all, "image/png");
+  const decals: SwappedDecal[] = [];
+  let swapped = false;
+  for (const s of p.swaps) {
+    if (![s.spot, ...(s.overlay ? [s.overlay] : [])].every((id) => fs.existsSync(maskFile(raw, id)))) continue;
+    const spot = decode(fs.readFileSync(maskFile(raw, s.spot)), "image/png");
+    if (spot.width !== left.width || spot.height !== left.height) continue;
+    let of = 0, on = 0;
+    for (let i = 0; i < spot.data.length; i += 4) if (spot.data[i] > 40) { of++; if (left.data[i] > 40) on++; }
+    if (!of || on < of / 2) continue;
+    for (let i = 0; i < spot.data.length; i += 4) if (spot.data[i]) left.data.fill(0, i, i + 3);
+    swapped = true;
+    if (s.decal && s.overlay) decals.push({ spot: s.spot, overlay: s.overlay, scale: s.scale, decal: s.decal });
+  }
+  let any = false;
+  for (let i = 0; i < left.data.length && !any; i += 4) any = left.data[i] > 40;
+  return { ...(any ? { drawing: swapped ? encodePng(left) : all } : {}), ...(swapped ? { decals } : {}) };
 }

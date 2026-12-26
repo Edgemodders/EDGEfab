@@ -21,6 +21,7 @@ import {
   useGameMaterial, useSurface, type BridgeCall, type Library, type RenderedMaterial, type Template,
 } from "@edgemodders/edgemat-core";
 import { isGameItem } from "./gameRecord";
+import type { DrawnDecal } from "./drawnDecals";
 import { withDrawing } from "./drawings";
 import type { PaintKind } from "./paintSort";
 import { crop, decode, encodePng, resize, type Pixels } from "./pixels";
@@ -122,6 +123,18 @@ export interface MatchChoice {
   difference?: number;
   /** The drawings on the part (graffiti, labels), as one mask in game_materials\\masks: what goes over it as a decal. */
   drawing?: string;
+  /** Those swapped for one of the game's own decals (decalSwap.ts); empty when each swapped one was left out. */
+  decals?: SwappedDecal[];
+}
+
+/** A drawing on a part, swapped for one of the game's own decals: which drawing, and what goes in its place. */
+export interface SwappedDecal {
+  /** The drawing's mask and the decal's picture laid into the part's texture (for a 3D view), in game_materials\\masks. */
+  spot: string;
+  overlay: string;
+  /** How large, against what just fits the drawing's place. */
+  scale: number;
+  decal: Pick<DrawnDecal, "mi" | "title" | "world" | "box" | "width" | "height">;
 }
 
 /** One layer of an edited material: its number in the setup, its surface and color as they show. */
@@ -142,6 +155,7 @@ export interface EditedChoice {
   layers: EditedLayer[];
   /** The drawings on the part, carried from the match it was edited from (MatchChoice.drawing). */
   drawing?: string;
+  decals?: SwappedDecal[];
   /** Its folder under edited_materials. */
   files: string;
 }
@@ -226,11 +240,10 @@ export function renamePartMaterials(raw: string, renamed: (s: string) => string)
   const r = readPartMaterials(raw);
   if (!Object.keys(r.parts).length && !r.locked) return;
   writePartMaterials(raw, { format: 1, parts: Object.fromEntries(Object.entries(r.parts).map(([m, c]) => [renamed(m), c])), ...(r.locked ? { locked: r.locked.map(renamed) } : {}) });
-  // A match's masks of what each part uses (GM6) are named by the parts too.
-  const used = path.join(partMaterialsDir(raw), "used");
-  if (fs.existsSync(used)) for (const f of fs.readdirSync(used)) {
+  // A match's masks of what each part uses (GM6), and its colors under its drawings (GM8), are named by the parts too.
+  for (const dir of ["used", "bare"].map((d) => path.join(partMaterialsDir(raw), d))) if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     const to = `${renamed(path.basename(f, ".png"))}.png`;
-    if (to !== f) fs.renameSync(path.join(used, f), path.join(used, to));
+    if (to !== f) fs.renameSync(path.join(dir, f), path.join(dir, to));
   }
   // The view names its materials by the parts: drawn again by the next change.
   tryRemove(partMaterialsView(raw));

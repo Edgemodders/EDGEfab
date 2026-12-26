@@ -43,6 +43,7 @@ export {
   type LayerNow, type PartEdit, type TakenEdit,
 } from "./editPart";
 export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
+export { keptPartPictures, partPictures } from "./partPictures";
 export {
   choosePartMaterial, describeParts, drawModel, isLocked, keepOwnPicture, lockPart, wornMaterials, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,
   type ChooseResult, type MaterialFound, type PartChoice, type PartLook, type SurfaceFound,
@@ -79,5 +80,10 @@ export {
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
 export { motionWords, readMotion, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
 export { isWear, maskId, PaintWords, sortPaint, SortSize, WearKinds, type PaintKind, type PaintLayer, type PaintSort } from "./paintSort";
-export { drawingOf, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, thingsOn, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";
+export { drawingOf, drawnNow, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, thingsOn, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";
+export { drawnDecals, drawnLarge, drawnPicture, lookOver, type DrawnDecal } from "./drawnDecals";
+export { fitTo, layIn, patchIn, placesOf, spotsOn, straight, type Place as DrawnPlace, type Spot as DrawnSpot } from "./drawnSpots";
+export { readShape } from "./weather";
+export { decalSheet, likeDrawing, partDrawings, swapDrawing, type PartDrawing, type SwapRequest, type SwapResult } from "./decalSwap";
+export { decalsOn, writeSwapPatch } from "./drawings";
 export { drawingPicture, drawingsOn, withDrawing, withItemDrawing, writeDrawingPatch, type Drawing } from "./drawings";

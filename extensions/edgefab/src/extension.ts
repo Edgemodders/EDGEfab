@@ -17,8 +17,8 @@ import {
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
   choosePartMaterial, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
-  lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
-  canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials,
+  drawnDecals, partDrawings, swapDrawing, lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
+  canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials, keptPartPictures, partPictures,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import { CloseColor, type BridgeCall } from "@edgemodders/edgemat-core";
@@ -28,12 +28,13 @@ import { projectFileOf, projectMeshOf, projectPropOf, ProjectView } from "./proj
 import { gameMeshOf, GameAssetsView } from "./gameAssetsView";
 import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryView";
 import { askForKey, clearKey, getKey, hasKeyStore, initKeys, keyOrAsk, keysPlace, knowsWhy, noKeyWhy, setKey, showNoKeyWhy } from "./keys";
+import { closeDecalsUnder, openDecals } from "./decalTab";
 import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks } from "./pictureTab";
 import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
 import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
 import { PartEdits, tidyEditing } from "./partEdits";
-import { liveApi, LiveButtons, LivePass, replaceAllButton, restingSection, type LiveEvent, type PropState, type Told } from "./matchLive";
+import { liveApi, LiveButtons, LivePass, replaceAllButton, restingSection, type LiveApi, type LiveEvent, type PropState, type Told } from "./matchLive";
 
 declare const __VERSION__: string;
 
@@ -1284,8 +1285,12 @@ async function matchDeskMaterials(entry: DeskEntry, view: DeskView, parts?: stri
       failed.length ? `${failed.join(", ")} couldn't be matched: the log says why.` : "",
     ].filter(Boolean).join(" ");
     matching.delete(entry.folder);
-    const seen = await live?.end(restingSection(propState(entry), toldOf(entry.folder), r.stopped ? `Stopped: ${did.length} part${did.length === 1 ? "" : "s"} matched` : undefined));
+    // The matched parts' small pictures are EDGEmat's until the Desk's own are made again, just after.
+    const state = propState(entry), matched = new Set(r.rows.filter((x) => x.state === "done").map((x) => x.material));
+    state.pictures = Object.fromEntries(Object.entries(state.pictures ?? {}).filter(([m]) => !matched.has(m)));
+    const seen = await live?.end(restingSection(state, toldOf(entry.folder), r.stopped ? `Stopped: ${did.length} part${did.length === 1 ? "" : "s"} matched` : undefined));
     live = undefined;
+    if (seen) void refreshLive(entry);
     const pick = await (failed.length ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(
       `EDGEfab: ${words}`,
       ...(did.length ? [...(seen ? [] : ["Open in 3D"]), "Compare in Shadow Box", "Undo"] : []),
@@ -1351,11 +1356,16 @@ async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string)
       const thing = await vscode.window.showQuickPick(
         [
           ...things.map((t, i) => ({ label: t.kind === "base" ? "Part of the main surface" : PaintWords[t.kind], description: `${Math.max(1, Math.round(t.share * 100))}% of the part, ${t.color}`, detail: t.found ? `Found as ${PaintWords[t.found].toLowerCase()}` : undefined, i })),
+          ...(things.some((t) => t.kind === "drawing") ? [{ label: "$(replace-all) Swap for Game Decals...", description: undefined, detail: "Pick the game's own graffiti, signs and logos in place of what is drawn on it", i: -2 }] : []),
           ...(changed ? [{ label: "$(check) Match It Again", description: undefined, detail: undefined, i: -1 }] : []),
         ],
         { title: `EDGEfab: what's painted on ${part}? Pick one to change it`, ignoreFocusOut: changed },
       );
       if (!thing) break;
+      if (thing.i === -2) {
+        if (changed) await matchDeskMaterials(entry, view, [part]);
+        return openDrawings(entry, view, part);
+      }
       if (thing.i < 0) break;
       const kind = await vscode.window.showQuickPick(
         PaintKindPicks.map(([k, detail]) => ({ label: k === "base" ? "Part of the main surface" : PaintWords[k], detail, picked: k === things[thing.i].kind, k })),
@@ -1371,6 +1381,35 @@ async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string)
     void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
   }
 }
+
+/** The Drawings tab: what is drawn on the part, and the game's own decals to put in its place, seen in the 3D view. */
+function openDrawings(entry: DeskEntry, view: DeskView, part: string): void {
+  const raw = rawOf(entry);
+  const beforeView = async () => void (await releaseFolder(path.join(raw, "game_materials")));
+  openDecals(entry.folder, entry.title, part, {
+    icon: extensionUri ? vscode.Uri.joinPath(extensionUri, "images", "icon.png") : undefined,
+    drawings: async () => (await partDrawings(entry.folder, part)).drawings,
+    decals: (step) => withBridge("EDGEfab: the game's drawings", (call, tell) => drawnDecals(call, { log: (line) => { tell(line); step(line); } }), undefined, true),
+    swap: async (drawing, to, scale) => {
+      if (matching.has(entry.folder)) throw new Error(`${entry.title}'s materials are being matched. Change this once that is done.`);
+      const r = await withBridge(`EDGEfab: ${part}'s drawings`, async (call, step) => {
+        const done = await swapDrawing({ item: entry.folder, part, drawing, to, scale, call, beforeView, log: step });
+        // Matched before EDGEfab kept its colors apart, or renamed since: drawn again, the decal in it.
+        if (!done.drawn && !done.waiting) {
+          await beforeView();
+          await showPartMaterials({ item: entry.folder, call, log: step });
+        }
+        return done;
+      }, undefined, true);
+      log(`${entry.title}: ${r.now} in place of drawing ${drawing} on ${r.part}`);
+      view.refresh();
+      await refreshLive(entry);
+      return { waiting: r.waiting };
+    },
+    match: () => matchDeskMaterials(entry, view, [part]),
+  });
+}
+
 const PaintKindPicks: [PaintKind, string][] = [
   ["rust", "A layer of the game's rust, where it is painted"],
   ["grime", "A layer of the game's grime"],
@@ -1389,7 +1428,7 @@ function propState(entry: DeskEntry): PropState {
   const raw = rawOf(entry);
   const record = readPartMaterials(raw);
   const name = (m: string) => p.parts?.find((x) => x.material === m)?.name ?? (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
-  return { parts: p.materials.map((m) => ({ name: name(m), material: m })), chosen: record.parts, locked: record.locked, plain: plainChoice, canUndo: canUndoMatch(raw), replaceAll: replaceAllSetting(), painted: Object.fromEntries(p.materials.flatMap((m) => { const on = plainPainted(readPaintedOn(raw, m)); return on ? [[m, on]] : []; })) };
+  return { parts: p.materials.map((m) => ({ name: name(m), material: m })), chosen: record.parts, locked: record.locked, plain: plainChoice, canUndo: canUndoMatch(raw), replaceAll: replaceAllSetting(), pictures: keptPartPictures(raw), painted: Object.fromEntries(p.materials.flatMap((m) => { const on = plainPainted(readPaintedOn(raw, m)); return on ? [[m, on]] : []; })) };
 }
 
 /** The prop's own model in REDcode's 3D view with EDGEfab's section, for a pass to show itself in; undefined when this REDcode can't. */
@@ -1426,9 +1465,25 @@ async function refreshLive(entry: DeskEntry, materials = true): Promise<void> {
   try {
     const worn = await wornMaterials(rawOf(entry));
     await api.setModelMaterials(file, Object.fromEntries(state.parts.map((p) => [p.material, worn[p.material] ?? null])));
+    await refreshPictures(entry, api, file, worn);
   } catch (e) {
     log(`The 3D view couldn't show ${entry.title}'s game materials: ${message(e)}`);
   }
+}
+
+/** The rows' small pictures brought to what the parts wear now, one change after another. */
+let picturing: Promise<unknown> = Promise.resolve();
+function refreshPictures(entry: DeskEntry, api: LiveApi, file: string, worn: Awaited<ReturnType<typeof wornMaterials>>): Promise<void> {
+  const next = picturing.then(() => makePictures(entry, api, file, worn));
+  picturing = next.catch(() => undefined);
+  return next;
+}
+async function makePictures(entry: DeskEntry, api: LiveApi, file: string, worn: Awaited<ReturnType<typeof wornMaterials>>): Promise<void> {
+  const raw = rawOf(entry);
+  await partPictures(raw, worn);
+  if (matching.has(entry.folder)) return; // a pass shows its own rows
+  const section = restingSection(propState(entry), toldOf(entry.folder));
+  for (const row of section.rows ?? []) if (row.state === "done") await api.updateModelRow(file, row);
 }
 
 /** The section's buttons, heard once per window. */
@@ -1777,6 +1832,7 @@ const showEntry = (entry: DeskEntry): Promise<void> => {
  */
 async function releaseFolder(folder: string): Promise<boolean> {
   const pictures = closePicturesUnder(folder);
+  closeDecalsUnder(folder);
   // REDcode's openModel tabs are panels with no file to find them by: REDcode closes them.
   const api = redcode();
   const models = typeof api?.closeModel === "function" ? await Promise.resolve(api.closeModel(folder)).catch(() => 0) : 0;

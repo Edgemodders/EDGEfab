@@ -72,6 +72,8 @@ export interface PropState {
   canUndo: boolean;
   /** What is painted on each part that was looked at, in plain words ("Rust 19%, Drawing 3%"), by material (GM8). */
   painted?: Record<string, string>;
+  /** Each part's own picture beside what it wears now, by material (core partPictures.ts). */
+  pictures?: Record<string, string>;
   /** Locked parts, by material. */
   locked?: string[];
   /** Whether Match Materials matches parts again that have a game material. */
@@ -85,10 +87,10 @@ export function restingSection(p: PropState, told?: Told, text?: string): LiveSe
     const last = told?.get(part.material);
     const on = p.painted?.[part.material];
     const base = { id: part.material, material: part.material, label: short(part.name, 120) };
-    if (p.locked?.includes(part.material)) return { ...base, state: c ? "done" : "kept", detail: short(`Locked: ${c ? p.plain(c) : "its own picture"}`, 300), swatches: swatchesOf(c), buttons: [LiveButtons.unlock] };
+    if (p.locked?.includes(part.material)) return { ...base, state: c ? "done" : "kept", detail: short(`Locked: ${c ? p.plain(c) : "its own picture"}`, 300), swatches: swatchesOf(c), ...(c ? comparePicture(p.pictures?.[part.material]) : {}), buttons: [LiveButtons.unlock] };
     if (c) {
       const said = last?.state === "done" ? last : undefined;
-      return { ...base, state: "done", detail: short(`${p.plain(c)}${said?.seconds ? `, ${said.seconds} s` : ""}${on ? `. Painted on it: ${on}` : ""}`, 300), swatches: swatchesOf(c), ...comparePicture(said), buttons: [...(c.kind === "game" ? [] : [LiveButtons.edit]), ...(on && c.kind === "match" ? [LiveButtons.painted] : []), LiveButtons.own, LiveButtons.lock] };
+      return { ...base, state: "done", detail: short(`${p.plain(c)}${said?.seconds ? `, ${said.seconds} s` : ""}${on ? `. Painted on it: ${on}` : ""}`, 300), swatches: swatchesOf(c), ...comparePicture(p.pictures?.[part.material] ?? said?.compare), buttons: [...(c.kind === "game" ? [] : [LiveButtons.edit]), ...(on && c.kind === "match" ? [LiveButtons.painted] : []), LiveButtons.own, LiveButtons.lock] };
     }
     if (last?.state === "failed") return { ...base, state: "failed", detail: short(`Left as it was: ${last.why ?? "the log says why"}`, 300), buttons: [LiveButtons.part, LiveButtons.lock] };
     const why = last?.state === "kept" && last.why && last.why !== "not asked for" && !last.keeps ? `Its own picture: ${last.why}` : "Its own picture";
@@ -103,12 +105,12 @@ export function restingSection(p: PropState, told?: Told, text?: string): LiveSe
   };
 }
 
-/** The picture beside what was built, when REDcode would take it. */
-function comparePicture(row?: MatchRow): Pick<LiveRow, "pictures"> {
+/** The painted picture beside what the part wears, when REDcode would take it. */
+function comparePicture(file?: string): Pick<LiveRow, "pictures"> {
   try {
-    if (row?.compare && fs.statSync(row.compare).size <= MaxPicture) return { pictures: [{ file: row.compare, label: "painted, built" }] };
+    if (file && fs.statSync(file).size <= MaxPicture) return { pictures: [{ file, label: "painted, now" }] };
   } catch {
-    // EDGEmat's cache was cleaned
+    // cleaned away, or made again under another name
   }
   return {};
 }
@@ -121,7 +123,7 @@ export function runningRow(row: MatchRow): LiveRow {
     state: row.state === "stopped" ? "kept" : row.state,
     ...(detail ? { detail: short(detail, 300) } : {}),
     swatches: row.state === "done" ? swatchesOf(row.choice as PartChoice | undefined) : [row.color].filter((h) => /^#[0-9a-f]{6}$/i.test(h)),
-    ...(row.state === "done" ? comparePicture(row) : {}),
+    ...(row.state === "done" ? comparePicture(row.compare) : {}),
   };
 }
 

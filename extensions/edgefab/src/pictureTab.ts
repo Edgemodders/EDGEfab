@@ -14,7 +14,7 @@ import { drawPicture, isInside, readPictures, type PictureTake } from "./core";
  * yellow when pointed at, a 0.1 s flash on each click. Read once; a missing file leaves the buttons as they were.
  */
 let buttonsCss: string | undefined;
-function buttons(): string {
+export function buttons(): string {
   if (buttonsCss === undefined) {
     try {
       buttonsCss = fs.readFileSync(path.join(__dirname, "..", "media", "buttons.css"), "utf8");

@@ -22,7 +22,7 @@ import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
 import { normalOf } from "./matchBuild";
-import { canDrawOn, drawingPicture, drawingsOn, makeDecal, writeDrawingPatch, type Drawing } from "./drawings";
+import { canDrawOn, decalsOn, drawingPicture, drawingsOn, makeDecal, writeDrawingPatch, writeSwapPatch, type Drawing } from "./drawings";
 import { encodePng } from "./pixels";
 import { onDisk } from "./gamePath";
 import { readWeather } from "./weather";
@@ -571,6 +571,8 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   // every look. Its material comes with the game materials below.
   const drawingDir = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-drawings-"));
   const drawings: { entry: string; mi: string; of: Drawing }[] = [];
+  // Those swapped for one of the game's own (decalSwap.ts): a mesh decal worn as it is, a world decal made into one.
+  const swaps: { entry: string; material: string; title: string; world?: string }[] = [];
   if (req.gameMaterials !== false && canDrawOn()) {
     for (const of of drawingsOn(itemRaw)) {
       const part = of.material.startsWith(`${itemName}_`) ? of.material.slice(itemName.length + 1) : of.material;
@@ -578,6 +580,17 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
       if (!(await writeDrawingPatch(itemRaw, prepared.glb, of, file))) continue;
       drawings.push({ entry, mi: toGame(folder, `${entry}.mi`), of });
       decalEntries.set(entry, toGame(folder, `${entry}.mi`));
+      patches.push({ file, material: entry });
+    }
+    for (const [i, { material, swap }] of decalsOn(itemRaw).entries()) {
+      const part = material.startsWith(`${itemName}_`) ? material.slice(itemName.length + 1) : material;
+      const entry = `${name}_${part}_decal_${i + 1}`, file = path.join(drawingDir, `${entry}.glb`);
+      if (!(await writeSwapPatch(itemRaw, prepared.glb, material, swap, file))) {
+        notes.push(`${swap.decal.title} found no surface in its drawing's place, so it's left out.`);
+        continue;
+      }
+      swaps.push({ entry, material, title: swap.decal.title, ...(swap.decal.world ? { world: swap.decal.mi } : {}) });
+      decalEntries.set(entry, swap.decal.world ? toGame(folder, `${entry}.mi`) : swap.decal.mi);
       patches.push({ file, material: entry });
     }
   }
@@ -617,7 +630,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const submeshes = glbMaterials?.length === submeshMaterials.length ? glbMaterials : submeshMaterials;
   const entries = decalEntries.size ? [...prepared.materials, ...decalEntries.keys(), OffEntry] : prepared.materials;
   const fitted = fitMesh(json, entries, submeshes, collision);
-  if (decalEntries.size) fitDecals(json, decalEntries, drawings.map((d) => d.entry));
+  if (decalEntries.size) fitDecals(json, decalEntries, [...drawings, ...swaps].map((d) => d.entry));
   notes.push(...fitted.notes);
   await req.call("cr2w.fromJson", { outFile: meshFile, json: JSON.stringify(json) });
 
@@ -707,6 +720,13 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     }
   }
   if (drawings.length) notes.push(`What was drawn on ${drawings.map((d) => partName(d.of.material)).join(", ")} goes on as ${drawings.length > 1 ? "decals" : "a decal"}.`);
+  for (const s of swaps) {
+    if (!s.world) continue;
+    log(`Making the decal ${s.title} for ${partName(s.material)}`);
+    const r = await makeDecal(bridgeOver(req.call), req.project.archive, { from: { mi: s.world }, folder, name: s.entry });
+    for (const f of r.written) written.add(rel(onDisk(req.project.archive, f)));
+  }
+  if (swaps.length) notes.push(`${swaps.map((s) => `${s.title} (on ${partName(s.material)})`).join(", ")}: the game's own decal${swaps.length > 1 ? "s" : ""} in place of what was drawn there.`);
   const gameParts = Object.keys(game.applied).map(partName);
   if (gameParts.length) notes.push(`${gameParts.join(", ")} ${gameParts.length > 1 ? "wear the game materials" : "wears the game material"} chosen on the Desk.`);
 
