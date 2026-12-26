@@ -78,3 +78,6 @@ export {
 } from "./recipe";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
 export { motionWords, readMotion, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
+export { isWear, maskId, PaintWords, sortPaint, SortSize, WearKinds, type PaintKind, type PaintLayer, type PaintSort } from "./paintSort";
+export { drawingOf, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, thingsOn, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";
+export { drawingPicture, drawingsOn, withDrawing, withItemDrawing, writeDrawingPatch, type Drawing } from "./drawings";

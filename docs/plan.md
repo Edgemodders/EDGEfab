@@ -620,6 +620,16 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 
 **GM7 Edit a part's material (the owner, 2026-12-24), built the same day:** **Edit** on a matched part opens its material in EDGEmat's setup editor beside the 3D view; edits show on the model before a save, and a save comes back to the Desk ([Tests](testing.html#gm7-edit-a-parts-material)). With it, one selection shared by the Match Materials tab, Submeshes and the model, and Select All and De-select All, asked of REDcode as [REDcode #64](https://github.com/Edgemodders/REDcode/issues/64).
 
+**GM8 What's painted on a part (the owner, 2026-12-25).** Tripo's textures are flat pictures, so rust, mold, grime, graffiti and labels are painted into them, and a match that takes the whole picture for one material loses them and tints the paint under them. The owner asked to look at each part's picture and tell what is on it, match the plain material by itself, then put each other thing back as the game would: a material with a mask, or a decal.
+
+| Step | What | State |
+|---|---|---|
+| **GM8a Sorted, and the wear put back** | Each part's picture is sorted into its main surface, other paints, wear (rust, grime, mold, chipped paint) and drawings, each with a mask. The main surface is matched from its own pixels; each wear is a layer of one of the game's surfaces where it was painted (EDGEmat #32, `given`). Shadows and light painted in count as the paint. **Painted On** on a part says what was found, and each can be called something else; `fab_material` `painted` does the same for an assistant | **Built 2026-12-25** ([Tests](testing.html#gm8-whats-painted-on-a-part)) |
+| **GM8b Drawings kept as decals** | Graffiti, labels and signs come back as the game does it: the part's own triangles under the drawing, lifted 2 mm, with the part's own picture cut out by the mask (EDGEmat's `meshDecal`, #23), in every level of detail | **Built 2026-12-25**. Next: swapping one for a game decal |
+| **GM8c A clean object to begin with** | For a prop made from a prompt, a choice at Generate: ask for a clean object, and add wear and graffiti after with Weather a Part and Put a Decal On | Not started |
+
+It guesses from color and shape, so it can be wrong: a brown sticker may be taken for rust. The owner's rule for a match stands: the surface's texture first, then the color.
+
 **EDGEfab in REDcode's 3D view (the owner's idea, 2026-12-22):** EDGEfab gets its own section there. REDcode #62 asks for it in the described form agreed for the sector view (REDcode's `sector-plugins.md`): EDGEfab hands over data, the view draws it, events come back. Read the same day: when a model's file changes, the view is mounted again and the camera goes back to the start, so watching materials change needs them set in place.
 
 **The main risk was the wait before the first part changes:** the vending machine's game files took 648 s the first time (its 4096² textures). **Settled by GM6a, built 2026-12-22:** a bench with only the mesh, the first part at 21 s, all three at 37 s ([Tests](testing.html#gm6-match-materials)).

@@ -21,6 +21,7 @@ import {
   applyPartMaterials, isLocked, lockedWords, paintParts, plainChoice, readPartMaterials, wornMaterials, writePartMaterials,
   PartMaterialError, type EditedChoice, type EditedLayer, type PartChoice, type PartMaterials,
 } from "./partMaterials";
+import { withDrawing } from "./drawings";
 import { ensureLibrary } from "./vehicle";
 import { itemOf, partOf } from "./weather";
 
@@ -168,9 +169,11 @@ export async function takePartEdit(req: { dir: string; call: BridgeCall; by?: st
   const before = readPartMaterials(raw);
   if (isLocked(before, e.material)) throw new PartMaterialError(lockedWords(e.part));
   const layers = layersOf(opened);
+  const was = before.parts[e.material];
+  const drawing = was && (was.kind === "match" || was.kind === "edited") ? was.drawing : undefined;
   const json = setupToJson(opened.setup);
   const files = keepEdited({ raw, archive: archiveOf(req.dir), setup: json, mi, surfaces: opened.setup.layers.map((l) => l.material) });
-  const choice: EditedChoice = { kind: "edited", title: layers[0]?.title ?? "edited", layers, files };
+  const choice: EditedChoice = { kind: "edited", title: layers[0]?.title ?? "edited", layers, files, ...(drawing ? { drawing } : {}) };
   const chosen: PartChoice = { ...choice, set: new Date().toISOString(), by: req.by ?? "You", ...(req.why ? { why: req.why } : {}) };
 
   log(`Drawing ${e.part}`);
@@ -190,6 +193,7 @@ export async function takePartEdit(req: { dir: string; call: BridgeCall; by?: st
   now.parts[e.material] = chosen;
   writePartMaterials(raw, now);
   dropUnusedEdits(raw, [now, beforeMatch(raw)]);
+  if (drawn) drawn = withDrawing(raw, e.material, drawn);
   fs.writeFileSync(lastFile, JSON.stringify(json));
   fs.writeFileSync(path.join(req.dir, "edit.json"), JSON.stringify({ ...e, set: chosen.set }, null, 2));
   let view: string | undefined;

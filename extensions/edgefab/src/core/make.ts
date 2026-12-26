@@ -16,6 +16,7 @@ import { packGltf } from "./packGltf";
 import { blenderToGlb, ModelExtensions, needsBlender, type BlenderReport } from "./blender";
 import { readWeather, renameWeather, weatherFile } from "./weather";
 import { renamePartMaterials } from "./partMaterials";
+import { renamePaintedOn } from "./paintedOn";
 import { isGameItem, notForGameProps } from "./gameRecord";
 
 /** Tripo's settings for a model from an item's pictures (the words and views come from the item). */
@@ -361,6 +362,7 @@ export async function renameInside(raw: string, name: string): Promise<void> {
   // Weathered looks name their appearance and parts by the prop too, and so do the parts' game materials.
   await renameWeather(raw, was, name);
   renamePartMaterials(raw, renamed);
+  renamePaintedOn(raw, renamed);
 }
 
 /**

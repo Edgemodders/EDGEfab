@@ -6,7 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { editDirOf, editingDir, editMeshFile, editSetupFile, openedPartEdit, openPartEdit, readPartEdit, takePartEdit, type TakenEdit } from "./core";
+import { editDirOf, editingDir, editMeshFile, editSetupFile, openedPartEdit, openPartEdit, readPartEdit, takePartEdit, withItemDrawing, type TakenEdit } from "./core";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import type { LiveApi } from "./matchLive";
 
@@ -178,7 +178,7 @@ export class PartEdits implements vscode.Disposable {
           if (!drawn || !this.tabs().some((t) => t.dir === dir)) continue;
           if (tab.isDirty) this.shown.add(dir);
           else this.shown.delete(dir);
-          await live.setModelMaterials(view, { [edit.material]: drawn }).catch(() => undefined); // not open in 3D
+          await live.setModelMaterials(view, { [edit.material]: withItemDrawing(edit.item, edit.material, drawn as Parameters<typeof withItemDrawing>[2]) }).catch(() => undefined); // not open in 3D
         }
       } while (this.drawAgain);
     } catch (e) {

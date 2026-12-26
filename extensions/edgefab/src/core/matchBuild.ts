@@ -9,6 +9,8 @@ import * as path from "node:path";
 import * as edgemat from "@edgemodders/edgemat-core";
 import type { bridgeOver, Library } from "@edgemodders/edgemat-core";
 import type { MatchChoice } from "./partMaterials";
+import type { PaintedRegion } from "./paintedOn";
+import { isWear, maskId } from "./paintSort";
 import { decode, encodePng, resize } from "./pixels";
 import { readPrepared } from "./prepare";
 
@@ -60,6 +62,8 @@ export interface BuildMatchRequest {
   /** A kept match, built again as it was; left out, the best is found. */
   choice?: MatchChoice;
   words?: string;
+  /** What is painted on it, sorted (paintedOn.ts): the main surface first. Left out, EDGEmat splits the picture itself. */
+  regions?: PaintedRegion[];
   roughness?: number;
   metal?: number;
   /** Where the part uses its texture, a PNG; left out, the whole picture counts. */
@@ -168,12 +172,21 @@ export async function buildMatch(req: BuildMatchRequest): Promise<BuiltMatch> {
     if (req.used) fs.writeFileSync(usedFile, req.used);
     else if (fs.existsSync(kept)) fs.copyFileSync(kept, usedFile);
     const c = req.choice;
+    // The things on it as they were sorted: EDGEmat matches each from its own mask (EDGEmat #32).
+    const given = c
+      ? c.regions.every((r) => r.mask) ? c.regions.map((r) => ({ mask: choiceMask(req.raw, r.mask!), kind: isWear(r.painted ?? "base") ? "wear" : "paint" })) : undefined
+      : req.regions?.map((r, i) => {
+        const mask = path.join(work, `region${i}.png`);
+        fs.writeFileSync(mask, r.mask);
+        return { mask, kind: r.kind, ...(r.words ? { words: r.words } : {}) };
+      });
     const built = await build(
       req.bridge, req.lib, edgemat.defaultCacheDir(), req.archive,
       {
         file, mesh: req.mesh, part: req.material, onPart: true,
         ...(fs.existsSync(usedFile) ? { used: usedFile } : {}),
         ...(normal ? { normal } : {}),
+        ...(given ? { given } : {}),
         ...((c?.words ?? req.words) ? { words: c?.words ?? req.words } : {}),
         ...(req.roughness !== undefined ? { roughness: req.roughness } : {}),
         ...(req.metal !== undefined ? { metal: req.metal } : {}),
@@ -191,8 +204,11 @@ export async function buildMatch(req: BuildMatchRequest): Promise<BuiltMatch> {
   }
 }
 
-/** What a build chose, to keep on the Desk. */
-export function choiceOf(b: BuiltMatch, words?: string): MatchChoice {
+/** A kept match's masks. */
+export const choiceMask = (raw: string, id: string) => path.join(raw, "game_materials", "masks", `${id}.png`);
+
+/** What a build chose, to keep on the Desk; `given` what it was built from, when the things on the part were sorted. */
+export function choiceOf(b: BuiltMatch, words?: string, given?: PaintedRegion[]): MatchChoice {
   const regions = b.layerList.map((l) => {
     const r = b.match.regions.find((x) => x.index + 1 === l.region);
     const surface = gameSurface(l.surface);
@@ -207,6 +223,7 @@ export function choiceOf(b: BuiltMatch, words?: string): MatchChoice {
       ...(from?.roughness ? { roughness: from.roughness.name } : {}),
       ...(from?.metal ? { metal: from.metal.name } : {}),
       ...(from?.bumps ? { bumps: from.bumps.name } : {}),
+      ...(given?.[l.region - 1] ? { painted: given[l.region - 1].painted, mask: maskId(given[l.region - 1].mask) } : {}),
     };
   });
   return { kind: "match", title: regions[0]?.title ?? "matched", regions, ...(words ? { words } : {}), ...(b.difference ? { difference: b.difference.overall } : {}) };

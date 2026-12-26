@@ -17,6 +17,7 @@ import {
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
   choosePartMaterial, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
+  lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
   canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
@@ -1326,6 +1327,56 @@ async function setPartLock(entry: DeskEntry, view: DeskView, part: string, locke
   await refreshLive(entry, false);
 }
 
+const plainPainted = (p: PaintedOn | undefined) => thingsOn(p).map(plainThing).join(", ");
+
+/**
+ * What's Painted On It (GM8): what was found on a part's picture, each to be called something else. The part is matched
+ * again as told: wear becomes a layer of the game's own, a drawing a decal, part of the main surface nothing at all.
+ */
+async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string): Promise<void> {
+  if (matching.has(entry.folder)) return void vscode.window.showInformationMessage(`EDGEfab: ${entry.title}'s materials are being matched. Change this once that is done.`);
+  try {
+    const { painted } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `EDGEfab: looking at what's painted on ${part}` }, () => lookPainted(entry.folder, part));
+    const things = painted ? painted.things.slice(1) : [];
+    if (!things.length) {
+      const why = painted ? "is one surface: nothing was found on it" : "is a plain color, with no picture";
+      return void vscode.window.showInformationMessage(`EDGEfab: ${part} ${why}.`);
+    }
+    let changed = false;
+    for (;;) {
+      const thing = await vscode.window.showQuickPick(
+        [
+          ...things.map((t, i) => ({ label: t.kind === "base" ? "Part of the main surface" : PaintWords[t.kind], description: `${Math.max(1, Math.round(t.share * 100))}% of the part, ${t.color}`, detail: t.found ? `Found as ${PaintWords[t.found].toLowerCase()}` : undefined, i })),
+          ...(changed ? [{ label: "$(check) Match It Again", description: undefined, detail: undefined, i: -1 }] : []),
+        ],
+        { title: `EDGEfab: what's painted on ${part}? Pick one to change it`, ignoreFocusOut: changed },
+      );
+      if (!thing) break;
+      if (thing.i < 0) break;
+      const kind = await vscode.window.showQuickPick(
+        PaintKindPicks.map(([k, detail]) => ({ label: k === "base" ? "Part of the main surface" : PaintWords[k], detail, picked: k === things[thing.i].kind, k })),
+        { title: `EDGEfab: what is it?` },
+      );
+      if (!kind || kind.k === things[thing.i].kind) continue;
+      const now = sayPainted(entry.folder, part, thing.i + 1, kind.k).painted;
+      things.splice(0, things.length, ...now.things.slice(1));
+      changed = true;
+    }
+    if (changed) await matchDeskMaterials(entry, view, [part]);
+  } catch (e) {
+    void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+const PaintKindPicks: [PaintKind, string][] = [
+  ["rust", "A layer of the game's rust, where it is painted"],
+  ["grime", "A layer of the game's grime"],
+  ["mold", "A layer of the game's grime in its color: the game has no mold"],
+  ["chips", "The paint worn off there: a layer of a surface in its color"],
+  ["paint", "Another paint: matched to a surface of its own"],
+  ["drawing", "Graffiti, a label or a sign: kept as it is, as a decal"],
+  ["base", "A shadow, a light or nothing: left out"],
+];
+
 const rawOf = (entry: DeskEntry) => path.join(entry.folder, "source", "raw", entry.name);
 
 /** The prop's parts and what they wear, read now. */
@@ -1334,7 +1385,7 @@ function propState(entry: DeskEntry): PropState {
   const raw = rawOf(entry);
   const record = readPartMaterials(raw);
   const name = (m: string) => p.parts?.find((x) => x.material === m)?.name ?? (m.startsWith(`${entry.name}_`) ? m.slice(entry.name.length + 1) : m);
-  return { parts: p.materials.map((m) => ({ name: name(m), material: m })), chosen: record.parts, locked: record.locked, plain: plainChoice, canUndo: canUndoMatch(raw), replaceAll: replaceAllSetting() };
+  return { parts: p.materials.map((m) => ({ name: name(m), material: m })), chosen: record.parts, locked: record.locked, plain: plainChoice, canUndo: canUndoMatch(raw), replaceAll: replaceAllSetting(), painted: Object.fromEntries(p.materials.flatMap((m) => { const on = plainPainted(readPaintedOn(raw, m)); return on ? [[m, on]] : []; })) };
 }
 
 /** The prop's own model in REDcode's 3D view with EDGEfab's section, for a pass to show itself in; undefined when this REDcode can't. */
@@ -1399,6 +1450,7 @@ async function onLiveButton(e: LiveEvent): Promise<void> {
   }
   if ((e.button === LiveButtons.lock.id || e.button === LiveButtons.unlock.id) && part) return setPartLock(prop, view, part, e.button === LiveButtons.lock.id);
   if (e.button === LiveButtons.edit.id && part) return editDeskPart(prop, part);
+  if (e.button === LiveButtons.painted.id && part) return paintedOnDeskPart(prop, view, part);
   if (e.button === LiveButtons.undo.id) return undoDeskMatch(prop, view);
   if (e.button === LiveButtons.box.id) return void (await vscode.commands.executeCommand("edgefab.shadowBox", { kind: "desk", entry: prop }));
   if (e.button === LiveButtons.own.id && part) {
@@ -2587,6 +2639,10 @@ export function activate(context: vscode.ExtensionContext): void {
         if (entry?.prepared && part) await setPartLock(entry, view, part, lock);
       }),
     ),
+    vscode.commands.registerCommand("edgefab.paintedOn", async (item: unknown) => {
+      const entry = entryOf(item), part = partRowOf(item);
+      if (entry?.prepared && part) await paintedOnDeskPart(entry, view, part);
+    }),
     vscode.commands.registerCommand("edgefab.editPart", async (item: unknown) => {
       const entry = entryOf(item), part = partRowOf(item);
       if (entry?.prepared && part) await editDeskPart(entry, part);

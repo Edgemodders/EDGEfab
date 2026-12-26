@@ -43,6 +43,7 @@ export const LiveButtons = {
   part: { id: "edgefab.matchPart", label: "Match" },
   edit: { id: "edgefab.editPart", label: "Edit" },
   own: { id: "edgefab.ownPicture", label: "Own Picture" },
+  painted: { id: "edgefab.paintedOn", label: "Painted On" },
   lock: { id: "edgefab.lockPart", label: "Lock" },
   unlock: { id: "edgefab.unlockPart", label: "Unlock" },
 } as const;
@@ -69,6 +70,8 @@ export interface PropState {
   chosen: Record<string, PartChoice>;
   plain: (c: PartChoice) => string;
   canUndo: boolean;
+  /** What is painted on each part that was looked at, in plain words ("Rust 19%, Drawing 3%"), by material (GM8). */
+  painted?: Record<string, string>;
   /** Locked parts, by material. */
   locked?: string[];
   /** Whether Match Materials matches parts again that have a game material. */
@@ -80,11 +83,12 @@ export function restingSection(p: PropState, told?: Told, text?: string): LiveSe
   const rows = p.parts.slice(0, 64).map((part): LiveRow => {
     const c = p.chosen[part.material];
     const last = told?.get(part.material);
+    const on = p.painted?.[part.material];
     const base = { id: part.material, material: part.material, label: short(part.name, 120) };
     if (p.locked?.includes(part.material)) return { ...base, state: c ? "done" : "kept", detail: short(`Locked: ${c ? p.plain(c) : "its own picture"}`, 300), swatches: swatchesOf(c), buttons: [LiveButtons.unlock] };
     if (c) {
       const said = last?.state === "done" ? last : undefined;
-      return { ...base, state: "done", detail: short(`${p.plain(c)}${said?.seconds ? `, ${said.seconds} s` : ""}`, 300), swatches: swatchesOf(c), ...comparePicture(said), buttons: [...(c.kind === "game" ? [] : [LiveButtons.edit]), LiveButtons.own, LiveButtons.lock] };
+      return { ...base, state: "done", detail: short(`${p.plain(c)}${said?.seconds ? `, ${said.seconds} s` : ""}${on ? `. Painted on it: ${on}` : ""}`, 300), swatches: swatchesOf(c), ...comparePicture(said), buttons: [...(c.kind === "game" ? [] : [LiveButtons.edit]), ...(on && c.kind === "match" ? [LiveButtons.painted] : []), LiveButtons.own, LiveButtons.lock] };
     }
     if (last?.state === "failed") return { ...base, state: "failed", detail: short(`Left as it was: ${last.why ?? "the log says why"}`, 300), buttons: [LiveButtons.part, LiveButtons.lock] };
     const why = last?.state === "kept" && last.why && last.why !== "not asked for" && !last.keeps ? `Its own picture: ${last.why}` : "Its own picture";

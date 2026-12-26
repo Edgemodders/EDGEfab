@@ -25,6 +25,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 | [MOa: Simple motion](#moa-simple-motion) | Offline by Claude (REDbridge, shapes made here); in the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_Motion` | MO | 2026-12-23 | Offline **pass** (9 checks). In the game **not run** (7 steps) |
 | [GM6: Match Materials](#gm6-match-materials) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core from its checkout); VS Code steps by the owner or by script | FM (game materials) | 2026-12-23 | Part A **pass** (26 checks, and a copy of the owner's vending machine: the first part at 21 s, done in 37). GM6b in REDcode's 3D view (REDcode main `1a7af75`): offline **pass** (13 checks), and driven by Claude in a test window, as expected, Replace All and Lock too. Part B **not run** by the owner (13 steps: 11 to 13 are GM7's) |
 | [GM7: Edit a part's material](#gm7-edit-a-parts-material) | Offline by Claude (REDbridge, a scratch Desk); VS Code by Claude, then the owner | FM (game materials) | 2026-12-24 | Part A **pass** (28 checks), and driven by Claude in a test window, as expected. Part B **not run** by the owner (GM6's steps 11 to 13) |
+| [GM8: What's painted on a part](#gm8-whats-painted-on-a-part) | Offline by Claude (REDbridge, a scratch Desk and projects, EDGEmat's core from its checkout); VS Code and the game by the owner | GM (game materials) | 2026-12-25 | Part A **pass** (20 checks), and looked at on two real Tripo models. Part B **not run** |
 | [GM1 and GM4: Game materials on a Desk prop](#gm1-and-gm4-game-materials-on-a-desk-prop) | Offline by Claude (REDbridge, a scratch Desk and project, EDGEmat's core 0.4.0 from npm, the MCP server); VS Code steps by script or the owner; the game by the owner | FM (game materials) | 2026-12-18 | Part A **pass** (46 checks, with GM2's side by side and GM3's part rows since run 2, exact colors and worn materials since run 3), and an assistant's pass on a copy of the owner's vending machine. Part B **partly run** (EDGEweb by script, 2026-12-19: steps 1 to 5 and 7 as expected; step 6 failed with its 3D tab open, fixed; step 8 to the warning; step 3's Look the owner's; steps 9 and 10, exact colors and worn materials, added 2026-12-20; run 2 on 2026-12-21 as expected; step 11, a right-click on a part in 3D with REDcode #57, added 2026-12-21, not run). Part C (the game, 4 steps) not run |
 | [Wiki buttons (EDGEfab #13)](#wiki-buttons-edgefab-13) | Offline by Claude (package.json, the live wiki); VS Code steps by script or the owner | Tools' convention | 2026-12-11 | Part A passes; part B passed on `689132d`, **to run again** since the books open in the integrated browser (2026-12-22) |
 | [FVa4: A car look in the game](#fva4-a-car-look-in-the-game) | In the game by the owner, Claude driving REDnode; the test project `Projects\EDGEfab_CarLook` | FVa | 2026-12-15 | **Pass** (the owner, 2026-12-15, 3 runs: the patches, the look, the record, driving, the decal on its door and the call from the phone; blurry rust, white dust and the roof flag found, fixed and seen right in the first sitting, swapped in live) |
@@ -315,6 +316,36 @@ The rest of the owner's ask (one selection shared by Match Materials, Submeshes 
 | The selection again (REDcode `948abb8`), by Claude | 2026-12-24 | main with the fix below | **As expected:** the selected part outlined along its own edges, fainter where other parts hide it; Submeshes names the parts `front`, `body`, `back`; Edit selects its row. Found and fixed in EDGEfab: with the material's tab in the 3D view's own pane (a tab restored with the window), Edit brought it over the model; it goes beside it now |
 
 **Part B, in VS Code (the owner):** steps 11 to 13 of [GM6](#gm6-match-materials).
+
+## GM8: What's painted on a part
+
+The owner, 2026-12-25: rust, mold and graffiti are baked into a model's flat textures; tell them from the material under them, match that by itself, and put each back as the game would. Core `paintSort.ts` (the sorting), `paintedOn.ts` (what is kept with the item), `drawings.ts` (the decals); Match Materials uses them; **Painted On** on a part; MCP `fab_material` `painted`.
+
+| What | How it is |
+|---|---|
+| What is told apart | The main surface, other paints, rust, grime, mold, chipped paint, drawings. A shadow or light painted in counts as the paint under it |
+| How | By color as light falls on it (hue and strength whatever the light), by how sharp and how ragged its edge is, and by its share. No AI service |
+| Where it is kept | `source\raw\<name>\painted_on\`: a record per part and its masks. A match keeps the masks it was built from in `game_materials\masks\` |
+| The match | The main surface from its own pixels; wear as layers cut by their masks; drawings left out, then laid over as a decal |
+| A part that varies like a picture | Matched when one plain surface is under wear or drawings; kept when it is many colors all over (a screen, a sign, goods behind glass) |
+| In a project | The drawing is a submesh of its own per level of detail, on `mesh_decal.mt`, 2 mm off the surface, in every look |
+
+**Part A, offline (Claude):** `npm run build:edgemat` then `node scripts/painted-check.mjs` in `extensions/edgefab` (20 checks, under a minute; needs REDbridge and the game's files, not the game running; `--sort` for the first 6, without them).
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1 | 2026-12-25 | main with GM8, EDGEmat's core from its checkout (`3136f52`, its #32) | **Pass, 20 of 20**; `match-check`, `partmaterials-check`, `partedit-check`, `matchlive-check`, `decal-check`, `wiki-check` and `annotations-check` pass on it |
+| Real textures | 2026-12-25 | the same, scratch copies | **The vending machine's body with rust and pink lettering painted in by script:** before GM8 one brownish steel (new `#3a3638`) with both lost; now the clean body's own match (`enameled_hq_01_30`, flat, new `#31363a`), `rust_thick_rough_01_300` where the rust was, and the lettering over it. In a project: the decal's submesh at all 3 levels of detail. **A building made in Tripo (27 parts, its walls 76% of it):** plaster in one painted concrete, grime and rust as layers where they were, its signs, screens and leaflets kept sharp as a decal, 30 s. Limits seen: of a small no smoking sign only the red is kept, not its white card; the walls' pale streaks are lost |
+
+**Part B, in VS Code and the game (the owner):** open the folder `extensions/edgefab` in VS Code and run **Run EDGEfab with EDGEmat's and REDcode's builds** (F5). Use a prop with rust, dirt, lettering or signs painted on it.
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | Import such a model (or generate one: "a rusty oil drum with a hazard label"), open it in 3D, press **Match Materials** | Each matched part's row says what was painted on it, such as "Painted on it: Rust 19%, Drawing 3%". On the model the plain surface is one even material, the rust and grime are where they were, and the lettering is still there |
+| 2 | **Look:** the matched prop beside its own picture (Own Picture on a row, then Match) | Does the surface under the rust and lettering look like the clean part would? |
+| 3 | Press **Painted On** on such a row, pick one thing, call it something else (a drawing "Part of the main surface"), then **Match It Again** | Only that part is matched again, and that thing is gone from it |
+| 4 | **Painted On** again, put it back as it was found, **Match It Again** | It is back |
+| 5 | With the game running, **View in Shadow Box**, and turn the prop round | Rust and lettering in the game too. **Look:** does the lettering lie flat on the surface, without flicker or a pale edge, near and far? |
 
 ## GM1 and GM4: Game materials on a Desk prop
 

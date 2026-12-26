@@ -320,6 +320,12 @@
         "icon": "$(edit)"
       },
       {
+        "command": "edgefab.paintedOn",
+        "title": "Painted On...",
+        "category": "EDGEfab",
+        "icon": "$(paintcan)"
+      },
+      {
         "command": "edgefab.lockPart",
         "title": "Lock",
         "category": "EDGEfab",
@@ -1060,6 +1066,11 @@
           "group": "1@2"
         },
         {
+          "command": "edgefab.paintedOn",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
+          "group": "1@2"
+        },
+        {
           "command": "edgefab.lockPart",
           "when": "view == edgefab.desk && viewItem =~ /^propPart(\\.edit)?$/",
           "group": "1@3"
@@ -1237,6 +1248,10 @@
         },
         {
           "command": "edgefab.editPart",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.paintedOn",
           "when": "false"
         },
         {

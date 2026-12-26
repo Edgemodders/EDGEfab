@@ -21,6 +21,8 @@ import {
   useGameMaterial, useSurface, type BridgeCall, type Library, type RenderedMaterial, type Template,
 } from "@edgemodders/edgemat-core";
 import { isGameItem } from "./gameRecord";
+import { withDrawing } from "./drawings";
+import type { PaintKind } from "./paintSort";
 import { crop, decode, encodePng, resize, type Pixels } from "./pixels";
 import { quiet } from "./quiet";
 import { ensureLibrary } from "./vehicle";
@@ -99,6 +101,10 @@ export interface MatchedRegion extends ComposeSurface {
   bumps?: string;
   /** Its color as it shows, #rrggbb, when `color` is a preset's name: for a swatch only. */
   hex?: string;
+  /** What it was taken for on the part, when the part's things were sorted first (GM8, paintedOn.ts). */
+  painted?: PaintKind;
+  /** Its mask then, a PNG in game_materials\\masks named by its content, so the match builds again as it was. */
+  mask?: string;
 }
 
 /**
@@ -114,6 +120,8 @@ export interface MatchChoice {
   words?: string;
   /** How far it is from the picture, as EDGEmat measures it (mean OKLab distance: under 0.02 looks the same, over 0.1 clearly differs). */
   difference?: number;
+  /** The drawings on the part (graffiti, labels), as one mask in game_materials\\masks: what goes over it as a decal. */
+  drawing?: string;
 }
 
 /** One layer of an edited material: its number in the setup, its surface and color as they show. */
@@ -132,6 +140,8 @@ export interface EditedChoice {
   kind: "edited";
   title: string;
   layers: EditedLayer[];
+  /** The drawings on the part, carried from the match it was edited from (MatchChoice.drawing). */
+  drawing?: string;
   /** Its folder under edited_materials. */
   files: string;
 }
@@ -575,6 +585,7 @@ export async function drawPartMaterials(req: { raw: string; view: string; mesh: 
       const { lib } = await ensureLibrary(bridge, log);
       log("Drawing the game materials");
       made = await renderMaterials(bridge, lib, req.work, { mesh: req.mesh, materials: names }, (l) => log(`  ${l}`));
+      for (const [m, r] of Object.entries(made)) made[m] = withDrawing(req.raw, names.find((n) => n.toLowerCase() === m.toLowerCase()) ?? m, r);
     } catch (e) {
       notes.push(`The game materials couldn't be drawn: ${e instanceof Error ? e.message : String(e)}`);
     } finally {

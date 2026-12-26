@@ -1,0 +1,159 @@
+// GM8, what's painted on a part (docs/testing.md, "GM8: What's painted on a part"): pictures made here, clean and with
+// rust, a shadow, lettering and a camouflage, sorted; then a crate whose painted body has rust and lettering, matched:
+// the paint by itself, the rust as a game layer, the lettering as a decal over it in the view and in a project; a thing
+// called something else; Rename. The second half needs REDbridge and the game's files, not the game running, and a build
+// with EDGEmat's `given` (its #32): npm run build:edgemat until edgemat-core 0.6 is on npm.
+// Usage: node scripts/painted-check.mjs [--sort]   (--sort: only the first half, without the game's files)
+import { createRequire } from "node:module";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
+const require = createRequire(import.meta.url);
+const data = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-painted-check-"));
+process.env.EDGEFAB_DATA = data; // never the modder's Desk
+const core = require("../dist/core.js");
+const { Document, NodeIO } = require("@gltf-transform/core");
+const { PNG } = require("pngjs");
+
+let failed = 0;
+const check = (what, ok, detail = "") => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? `: ${detail}` : ""}`);
+  if (!ok) failed++;
+};
+
+// ---- the pictures ----------------------------------------------------------------------------------------------------
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const smooth = (x, y) => {
+  const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+};
+const cloud = (x, y) => smooth(x * 5, y * 5) * 0.55 + smooth(x * 13 + 7, y * 13) * 0.3 + smooth(x * 40, y * 40 + 3) * 0.15;
+const Size = 512;
+const picture = (at) => {
+  const p = new PNG({ width: Size, height: Size });
+  for (let y = 0; y < Size; y++) for (let x = 0; x < Size; x++) p.data.set([...at(x / Size, y / Size).map((v) => Math.max(0, Math.min(255, Math.round(v)))), 255], (y * Size + x) * 4);
+  return p;
+};
+const paint = (x, y, c = [49, 56, 62]) => { const v = (hash(x * 999, y * 777) - 0.5) * 6; return c.map((q) => q + v); };
+const rusty = (x, y) => cloud(x, y) > 0.62;
+const rust = (x, y) => { const v = hash(x * 555, y * 333) * 0.5 + 0.75; return [102 * v, 52 * v, 24 * v]; };
+// Three upright strokes and a bar, as letters are: a few pixels wide, sharp.
+const lettered = (x, y) => y > 0.42 && y < 0.58 && ((x > 0.3 && x < 0.7 && y < 0.445) || [0.32, 0.45, 0.6].some((q) => Math.abs(x - q) < 0.018));
+const share = (s, k) => s.layers.filter((l) => l.kind === k).reduce((n, l) => n + l.share, 0);
+const say = (s) => s.layers.map((l) => `${l.kind} ${Math.round(l.share * 100)}% ${l.color}`).join(", ") + (s.busy ? ", busy" : "");
+const far = (a, b) => Math.max(...[1, 3, 5].map((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16))));
+const count = (at) => { let n = 0; for (let y = 0; y < Size; y++) for (let x = 0; x < Size; x++) if (at(x / Size, y / Size)) n++; return n / Size / Size; };
+
+const clean = core.sortPaint(picture(paint));
+check("clean paint is one thing", clean.layers.length === 1 && !clean.busy, say(clean));
+const shaded = core.sortPaint(picture((x, y) => paint(x, y).map((v) => v * (0.6 + 0.6 * smooth(x * 3, y * 3)))));
+check("a shadow painted in is part of its paint", shaded.layers.length === 1, say(shaded));
+const dirty = picture((x, y) => (lettered(x, y) ? [235, 50, 150] : rusty(x, y) ? rust(x, y) : paint(x, y)));
+const sorted = core.sortPaint(dirty);
+const rustShare = count((x, y) => rusty(x, y) && !lettered(x, y)), drawnShare = count(lettered);
+check("rust and lettering are found, and nothing else", sorted.layers.map((l) => l.kind).sort().join() === "base,drawing,rust", say(sorted));
+check("each about as much as was painted", Math.abs(share(sorted, "rust") - rustShare) < 0.03 && Math.abs(share(sorted, "drawing") - drawnShare) < 0.01, `painted rust ${rustShare.toFixed(3)}, lettering ${drawnShare.toFixed(3)}`);
+check("the paint under them keeps the clean one's color", far(sorted.layers[0].color, clean.layers[0].color) <= 3, `${sorted.layers[0].color}, clean ${clean.layers[0].color}`);
+const camo = core.sortPaint(picture((x, y) => { const v = cloud(x, y); return paint(x, y, v < 0.44 ? [64, 64, 58] : v < 0.53 ? [124, 128, 116] : v < 0.6 ? [103, 116, 80] : [170, 160, 130]); }));
+check("a camouflage has no wear and no drawings on it", !camo.layers.some((l) => core.isWear(l.kind) || l.kind === "drawing"), say(camo));
+
+if (process.argv.includes("--sort") || !core.canMatch()) {
+  if (!process.argv.includes("--sort")) console.log("This build has no Match a picture: the rest needs npm run build:edgemat.");
+  fs.rmSync(data, { recursive: true, force: true });
+  console.log(failed ? `${failed} failed` : "all passed");
+  process.exit(failed ? 1 : 0);
+}
+
+// ---- a crate ----------------------------------------------------------------------------------------------------------
+const doc = new Document();
+const buf = doc.createBuffer(), scene = doc.createScene();
+const acc = (type, a) => doc.createAccessor().setType(type).setArray(a).setBuffer(buf);
+{
+  // Six sides, each the whole picture, in a grid, so the lettering lies on some triangles and not on others.
+  const p = [], n = [], uv = [], idx = [], N = 8;
+  for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = (axis + 1) % 3, w = (axis + 2) % 3, at = p.length / 3;
+    for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]) {
+      const c = [0, 0, 0], nn = [0, 0, 0];
+      c[axis] = side * 0.5; c[u] = a / N - 0.5; c[w] = b / N - 0.5; nn[axis] = side;
+      p.push(...c); n.push(...nn); uv.push(a / N, b / N);
+    }
+    idx.push(...(side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => at + k));
+  }
+  const mat = doc.createMaterial("body").setBaseColorTexture(doc.createTexture("body_color").setImage(new Uint8Array(PNG.sync.write(dirty))).setMimeType("image/png")).setRoughnessFactor(0.5).setMetallicFactor(0.4);
+  scene.addChild(doc.createNode("body").setMesh(doc.createMesh("body").addPrimitive(doc.createPrimitive()
+    .setAttribute("POSITION", acc("VEC3", new Float32Array(p))).setAttribute("NORMAL", acc("VEC3", new Float32Array(n))).setAttribute("TEXCOORD_0", acc("VEC2", new Float32Array(uv)))
+    .setIndices(acc("SCALAR", new Uint16Array(idx))).setMaterial(mat))));
+}
+const glb = path.join(data, "crate.glb");
+await new NodeIO().write(glb, doc);
+let made = await core.makeModel({ from: "file", file: glb }, { version: "check" });
+const raw = () => path.join(made.folder, "source", "raw", made.name);
+const material = () => core.readPrepared(raw()).materials[0];
+const chosen = () => core.readPartMaterials(raw()).parts[material()];
+const bridge = await core.startBridge();
+try {
+  const part = (await core.describeParts(made.folder))[0];
+  check("the crate's body varies as a picture does", part.variation > core.PictureVariation, String(part.variation));
+  const r = await core.matchMaterials({ item: made.folder, call: bridge.call, partWords: { [part.name]: "metal painted" } });
+  const row = r.rows[0], regions = row.choice?.regions ?? [];
+  check("and is matched all the same, since a plain paint is under it", row.state === "done", row.made ?? row.why);
+  check("the paint and the rust each a surface of the game's", regions.map((g) => g.painted).join() === "base,rust" && /rust/i.test(regions[1].surface) && !/rust/i.test(regions[0].surface), regions.map((g) => `${g.painted}: ${g.surface} ${g.hex ?? g.color ?? ""}`).join(" | "));
+  const base = regions[0]?.hex ?? regions[0]?.color ?? "#000000";
+  check("the paint in the clean one's color", far(base, clean.layers[0].color) <= 8, `${base}, clean ${clean.layers[0].color}`);
+  const at = async (u, v) => {
+    const view = await new NodeIO().read(core.partMaterialsView(raw()));
+    const img = PNG.sync.read(Buffer.from(view.getRoot().listMaterials()[0].getBaseColorTexture().getImage()));
+    const k = (Math.floor(v * img.height) * img.width + Math.floor(u * img.width)) * 4;
+    return [...img.data.slice(k, k + 3)];
+  };
+  const pink = await at(0.45, 0.5);
+  check("the lettering over it in the 3D view", pink[0] > 200 && pink[1] < 90 && pink[2] > 110, pink.join(","));
+
+  // ---- into a project ------------------------------------------------------------------------------------------------
+  const project = async (name) => {
+    const dir = path.join(data, name);
+    for (const d of ["archive", "raw"]) fs.mkdirSync(path.join(dir, "source", d), { recursive: true });
+    const added = await core.addToProject({ item: made.folder, project: core.projectFolders(dir), call: bridge.call });
+    const disk = (g) => path.join(dir, "source", "archive", ...g.split("\\"));
+    const read = async (g) => JSON.parse((await bridge.call("cr2w.fileToJson", { file: disk(g) })).json).Data.RootChunk;
+    const root = await read(added.mesh);
+    return { added, disk, read, root, chunks: root.appearances[0].Data.chunkMaterials.map((c) => c.$value) };
+  };
+  const one = await project("one");
+  const entry = one.chunks.find((c) => /_drawing$/.test(c));
+  const mi = one.added.files.find((f) => /_drawing\.mi$/.test(f));
+  check("Add to Project gives the lettering a decal, shown", !!entry && !!mi, one.chunks.join(" "));
+  const miRoot = mi ? await one.read(path.relative("source/archive", mi).replace(/\//g, "\\")) : undefined;
+  check("on the game's mesh decal shader, with a picture of its own", /mesh_decal\.mt$/.test(miRoot?.baseMaterial.DepotPath.$value) && one.added.files.some((f) => /_drawing_d\.xbm$/.test(f)));
+  const setup = await one.read(one.added.gameMaterials[material()].mi);
+  check("over the matched material", setup.values.some((v) => v.MultilayerSetup));
+  const glbOut = await new NodeIO().read(one.added.raw);
+  const tris = (test) => glbOut.getRoot().listMeshes().filter((m) => /_LOD_1$/.test(m.getName()) && test(m.listPrimitives()[0].getMaterial().getName())).reduce((q, m) => q + m.listPrimitives()[0].getIndices().getCount() / 3, 0);
+  const drawn = tris((m) => /_drawing$/.test(m)), all = tris((m) => !/_drawing$/.test(m));
+  check("only on the triangles it lies on", drawn > 0 && drawn < all * 0.6, `${drawn} of ${all}`);
+
+  // ---- called something else -----------------------------------------------------------------------------------------
+  const seen = core.readPaintedOn(raw(), material());
+  const n = seen.things.findIndex((t) => t.kind === "drawing");
+  core.sayPainted(made.folder, part.name, n, "base");
+  const again = await core.matchMaterials({ item: made.folder, call: bridge.call, parts: [part.name], partWords: { [part.name]: "metal painted" } });
+  const plain = await at(0.45, 0.5);
+  check("the lettering said to be nothing is gone", again.rows[0].state === "done" && !chosen().drawing && plain[0] < 130 && core.readPaintedOn(raw(), material()).things[n].found === "drawing", plain.join(","));
+  check("Undo brings it back", !!(await core.undoMatch(made.folder)) && !!chosen().drawing);
+  core.sayPainted(made.folder, part.name, n, "drawing");
+  const refused = (() => { try { core.sayPainted(made.folder, part.name, 9, "rust"); return ""; } catch (e) { return e.message; } })();
+  check("a number that isn't there is refused", /nothing numbered 9/.test(refused));
+  const renamed = await core.renameItem(made.folder, "Steel box", { version: "check" });
+  made = { ...made, folder: renamed.folder, name: renamed.name };
+  check("Rename carries what was found and the match's masks", core.thingsOn(core.readPaintedOn(raw(), material())).length === 2 && core.drawingsOn(raw()).length === 1);
+  const two = await project("two");
+  check("and it builds the same in another project", two.chunks.some((c) => /_drawing$/.test(c)) && (await two.read(two.added.gameMaterials[material()].mi)).values.some((v) => v.MultilayerMask), two.added.notes.filter((q) => /couldn't/.test(q)).join(" | "));
+} finally {
+  bridge.client.stop();
+  if (process.argv.includes("--keep")) console.log(`Kept: ${data}`);
+  else fs.rmSync(data, { recursive: true, force: true });
+}
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

@@ -11,12 +11,15 @@ import * as path from "node:path";
 import { bridgeOver, renderMaterials, type BridgeCall, type RenderedMaterial } from "@edgemodders/edgemat-core";
 import { onDisk } from "./addToProject";
 import { buildBench } from "./boxPreview";
-import { benchNormal, buildMatch, canMatch, choiceOf, kindsFor, NeedsMatch, partPicture } from "./matchBuild";
+import { benchNormal, buildMatch, canMatch, choiceMask, choiceOf, kindsFor, NeedsMatch, partPicture } from "./matchBuild";
+import { withDrawing } from "./drawings";
 import { readPictures } from "./picture";
 import {
   applyPartMaterials, describeParts, isLocked, wornMaterials, paintParts, partMaterialsDir, partMaterialsView, plainChoice, readPartMaterials, writePartMaterials,
   PartMaterialError, type MatchChoice, type PartLook, type PartMaterials,
 } from "./partMaterials";
+import { drawingOf, paintedOn, regionsOf, thingsOn, type PaintedOn } from "./paintedOn";
+import { maskId } from "./paintSort";
 import { decode, resize } from "./pixels";
 import { ensureLibrary } from "./vehicle";
 import { itemOf, partOf } from "./weather";
@@ -29,6 +32,13 @@ import { itemOf, partOf } from "./weather";
 export const PictureVariation = 0.35;
 /** The share of a part that glows before it keeps its texture: EDGEmat's layered materials don't glow. */
 export const LitShare = 0.01;
+
+/**
+ * How varied a part's main surface may be by itself for a part over PictureVariation to be matched all the same: rust or
+ * lettering makes a plain panel varied, and goes back on it. Measured 2026-12-25: panels 0.23, a building's walls 0.30,
+ * cans behind glass 0.33, a keypad 0.43.
+ */
+export const SurfaceVariation = 0.32;
 
 export type MatchState = "waiting" | "working" | "done" | "kept" | "failed" | "stopped";
 
@@ -52,6 +62,8 @@ export interface MatchRow {
   seconds?: number;
   /** The painted picture beside what was built, a PNG in EDGEmat's cache. */
   compare?: string;
+  /** What is painted on it, once looked at (GM8). */
+  painted?: PaintedOn;
 }
 
 export interface MatchPassRequest {
@@ -105,14 +117,20 @@ function litShare(file: string, used?: Buffer): number {
 }
 
 /** Why a part keeps what it has unless it is named; undefined when it should be matched. */
-export function whyKept(look: Pick<PartLook, "variation" | "chosen">, lit: number, hasPicture: boolean, replaceAll = false): string | undefined {
+export function whyKept(look: Pick<PartLook, "variation" | "chosen">, lit: number, hasPicture: boolean, replaceAll = false, painted?: () => PaintedOn | undefined): string | undefined {
   if (look.chosen && !replaceAll) return `it has a game material already (${plainChoice(look.chosen)})`;
   if (!hasPicture) return "it's a plain color, with no picture to match";
   // One given a game material before, a screen or a light too, is matched again: the modder didn't mind there.
   if (look.chosen) return undefined;
   if (lit > LitShare) return "part of it glows, and a matched material wouldn't";
-  if (look.variation > PictureVariation) return "it's a picture (a screen, labels or goods), which a game surface would wipe out";
+  if (look.variation > PictureVariation && !plainUnder(painted?.())) return "it's a picture (a screen, labels or goods), which a game surface would wipe out";
   return undefined;
+}
+
+/** Whether a varied part is one plain surface with wear or drawings on it, which go back on. */
+function plainUnder(p: PaintedOn | undefined): boolean {
+  const on = thingsOn(p);
+  return !!p && !p.busy && on.length > 0 && on.every((t) => t.kind !== "paint") && p.baseVariation <= SurfaceVariation;
 }
 
 export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassResult> {
@@ -132,7 +150,7 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
     if (named) return named.has(l.material) ? { ...base, state: hasPicture ? "waiting" : "failed", ...(hasPicture ? {} : { why: whyKept(l, 0, false) }) } : { ...base, state: "kept", why: "not asked for" };
     const glow = prepared.glow.find((g) => g.material === l.material);
     const lit = glow ? (glow.texture && fs.existsSync(glow.texture) ? litShare(glow.texture, l.used) : 1) : 0;
-    const why = whyKept(l, lit, hasPicture, req.replaceAll);
+    const why = whyKept(l, lit, hasPicture, req.replaceAll, () => paintedOn(raw, l.material, l.used));
     return why ? { ...base, state: "kept", why, ...(l.chosen && !req.replaceAll ? { keeps: "material" as const } : {}) } : { ...base, state: "waiting" };
   });
   const tell = (row: MatchRow, change: Partial<MatchRow>) => {
@@ -185,13 +203,19 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
       const words = perPart.get(row.material) ?? (req.words?.trim() || kindsFor(row.part, asked));
       try {
         const normal = await benchNormal({ raw, archive: bench.project.archive, mesh: bench.mesh, material: row.material, bridge });
-        tell(row, { step: "Looking at its colors" });
+        tell(row, { step: "Looking at what's painted on it" });
+        // The step is seen before the picture is read.
+        await new Promise((r) => setImmediate(r));
+        const painted = paintedOn(raw, row.material, look.used);
+        const regions = regionsOf(raw, painted, words), drawing = drawingOf(raw, painted);
+        tell(row, { step: "Looking at its colors", painted });
         const built = await buildMatch({
-          raw, archive: bench.project.archive, mesh: bench.mesh, material: row.material, bridge, lib, normal,
+          raw, archive: bench.project.archive, mesh: bench.mesh, material: row.material, bridge, lib, normal, regions,
           words, roughness: look.roughness, metal: look.metal, used: look.used, tries: req.tries ?? 2,
           progress: (step) => step !== "Done" && tell(row, { step }),
         });
-        const choice = choiceOf(built, words);
+        const choice = choiceOf(built, words, regions);
+        if (drawing) choice.drawing = maskId(drawing);
         tell(row, { step: "Drawing it" });
         await draw([row.material]);
         // Kept as soon as it is made, with the picture of what the part uses, so it builds the same again.
@@ -206,6 +230,10 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
           fs.mkdirSync(path.join(partMaterialsDir(raw), "used"), { recursive: true });
           fs.writeFileSync(path.join(partMaterialsDir(raw), "used", `${row.material}.png`), look.used);
         }
+        const masks = [...(regions ?? []).map((r) => r.mask), ...(drawing ? [drawing] : [])];
+        if (masks.length) fs.mkdirSync(path.dirname(choiceMask(raw, "x")), { recursive: true });
+        for (const m of masks) fs.writeFileSync(choiceMask(raw, maskId(m)), m);
+        if (made[row.material]) made[row.material] = withDrawing(raw, row.material, made[row.material]);
         for (const n of built.notes) log(`  ${row.part}: ${n}`);
         if (made[row.material]) await req.onDrawn?.(row.material, made[row.material]);
         tell(row, { state: "done", step: undefined, choice, made: plainChoice(choice), compare: built.compare, seconds: Math.round((Date.now() - t0) / 100) / 10 });
@@ -223,6 +251,7 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
       const put = await applyPartMaterials({ raw, archive: bench.project.archive, mesh: bench.mesh, materials: prepared.materials, partName: (m) => rows.find((r) => r.material === m)?.part ?? m, call: req.call, only: others });
       notes.push(...put.notes);
       await draw(others);
+      for (const m of others) if (made[m]) made[m] = withDrawing(raw, m, made[m]);
       for (const m of others) if (made[m]) await req.onDrawn?.(m, made[m]);
     }
     if (changed) {

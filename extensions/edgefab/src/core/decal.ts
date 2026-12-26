@@ -601,9 +601,11 @@ export async function decalPicture(call: BridgeCall, decal: GameDecal, png: stri
 /**
  * The prepared model with decal patches added, for the import: each patch a mesh of its own, named as the prepared
  * model's submeshes are (submesh_NN_LOD_1, after the last), so WolvenKit's import puts it in the first level of
- * detail only. Its material is its entry's name in the game mesh.
+ * detail only; a patch with a mesh per level (LOD_1, LOD_2, ...; a part's drawing) goes in each. Its material is its
+ * entry's name in the game mesh. Answers the added submeshes' materials, in order.
  */
-export async function glbWithDecals(src: string, out: string, patches: { file: string; material: string }[]): Promise<void> {
+export async function glbWithDecals(src: string, out: string, patches: { file: string; material: string }[]): Promise<string[]> {
+  const added: string[] = [];
   const io = new NodeIO().setLogger(quiet);
   const doc = await io.read(src);
   const root = doc.getRoot();
@@ -616,19 +618,25 @@ export async function glbWithDecals(src: string, out: string, patches: { file: s
     if (m) next = Math.max(next, Number(m[1]) + 1);
   }
   for (const p of patches) {
-    const srcPrim = (await io.read(p.file)).getRoot().listMeshes()[0]?.listPrimitives()[0];
-    if (!srcPrim) throw new DecalError(`A decal's patch is empty: ${p.file}`);
-    const prim = doc.createPrimitive();
-    for (const sem of srcPrim.listSemantics()) {
-      const a = srcPrim.getAttribute(sem)!;
-      prim.setAttribute(sem, doc.createAccessor().setType(a.getType()).setArray(a.getArray()!.slice()).setBuffer(buffer));
+    const meshes = (await io.read(p.file)).getRoot().listMeshes().filter((m) => m.listPrimitives().length);
+    if (!meshes.length) throw new DecalError(`A decal's patch is empty: ${p.file}`);
+    const material = doc.createMaterial(p.material);
+    for (const mesh of meshes) {
+      const srcPrim = mesh.listPrimitives()[0];
+      const prim = doc.createPrimitive();
+      for (const sem of srcPrim.listSemantics()) {
+        const a = srcPrim.getAttribute(sem)!;
+        prim.setAttribute(sem, doc.createAccessor().setType(a.getType()).setArray(a.getArray()!.slice()).setBuffer(buffer));
+      }
+      prim.setIndices(doc.createAccessor().setType("SCALAR").setArray(srcPrim.getIndices()!.getArray()!.slice()).setBuffer(buffer));
+      prim.setMaterial(material);
+      const nodeName = `submesh_${String(next++).padStart(2, "0")}_LOD_${/^LOD_(\d+)$/.exec(mesh.getName())?.[1] ?? 1}`;
+      scene.addChild(doc.createNode(nodeName).setMesh(doc.createMesh(nodeName).addPrimitive(prim)));
+      added.push(p.material);
     }
-    prim.setIndices(doc.createAccessor().setType("SCALAR").setArray(srcPrim.getIndices()!.getArray()!.slice()).setBuffer(buffer));
-    prim.setMaterial(doc.createMaterial(p.material));
-    const nodeName = `submesh_${String(next++).padStart(2, "0")}_LOD_1`;
-    scene.addChild(doc.createNode(nodeName).setMesh(doc.createMesh(nodeName).addPrimitive(prim)));
   }
   await io.write(out, doc);
+  return added;
 }
 
 /** Takes a decal off a look; a look left with nothing in it goes. */

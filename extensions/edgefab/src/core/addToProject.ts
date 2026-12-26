@@ -22,6 +22,8 @@ import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
 import { normalOf } from "./matchBuild";
+import { canDrawOn, drawingPicture, drawingsOn, makeDecal, writeDrawingPatch, type Drawing } from "./drawings";
+import { encodePng } from "./pixels";
 import { onDisk } from "./gamePath";
 import { readWeather } from "./weather";
 import { applyPartMaterials, type AppliedPart } from "./partMaterials";
@@ -282,9 +284,10 @@ function instanceOf(root: Json, entry: string): Json | undefined {
 
 /**
  * Decals (FMb), after fitMesh: each decal entry wears its game .mi (as the dumpster's do: a local instance over it, no
- * values of its own), "off" wears chunk_invisible.mi, and the default look shows every decal submesh off.
+ * values of its own), "off" wears chunk_invisible.mi, and the default look shows every decal submesh off but `shown`'s
+ * (a part's own drawings, GM8).
  */
-export function fitDecals(json: Json, decals: Map<string, string>): void {
+export function fitDecals(json: Json, decals: Map<string, string>, shown: string[] = []): void {
   const root = json.Data.RootChunk;
   for (const [entry, mi] of [...decals, [OffEntry, ChunkInvisible] as [string, string]]) {
     const inst = instanceOf(root, entry);
@@ -294,7 +297,7 @@ export function fitDecals(json: Json, decals: Map<string, string>): void {
   }
   for (const a of (root.appearances ?? []) as Json[]) {
     const chunks = a.Data?.chunkMaterials as Json[] | undefined;
-    if (chunks) a.Data.chunkMaterials = chunks.map((c) => (decals.has(String(value(c))) ? cn(OffEntry) : c));
+    if (chunks) a.Data.chunkMaterials = chunks.map((c) => (decals.has(String(value(c))) && !shown.includes(String(value(c))) ? cn(OffEntry) : c));
   }
 }
 
@@ -564,12 +567,32 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     }
   }
 
+  // The parts' own drawings (GM8b): a patch over each matched part that had graffiti or labels painted on it, shown in
+  // every look. Its material comes with the game materials below.
+  const drawingDir = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-drawings-"));
+  const drawings: { entry: string; mi: string; of: Drawing }[] = [];
+  if (req.gameMaterials !== false && canDrawOn()) {
+    for (const of of drawingsOn(itemRaw)) {
+      const part = of.material.startsWith(`${itemName}_`) ? of.material.slice(itemName.length + 1) : of.material;
+      const entry = `${name}_${part}_drawing`, file = path.join(drawingDir, `${entry}.glb`);
+      if (!(await writeDrawingPatch(itemRaw, prepared.glb, of, file))) continue;
+      drawings.push({ entry, mi: toGame(folder, `${entry}.mi`), of });
+      decalEntries.set(entry, toGame(folder, `${entry}.mi`));
+      patches.push({ file, material: entry });
+    }
+  }
+
   // 1. The prepared model, at the mesh's path in source\raw, where WolvenKit's import looks for it; with the decals'
   //    patches added when the looks have any.
   const rawGlb = onDisk(req.project.raw, toGame(folder, `${name}.glb`));
   fs.mkdirSync(path.dirname(rawGlb), { recursive: true });
-  if (patches.length) await glbWithDecals(prepared.glb, rawGlb, patches);
-  else fs.copyFileSync(prepared.glb, rawGlb);
+  let patched: string[] = [];
+  try {
+    if (patches.length) patched = await glbWithDecals(prepared.glb, rawGlb, patches);
+    else fs.copyFileSync(prepared.glb, rawGlb);
+  } finally {
+    fs.rmSync(drawingDir, { recursive: true, force: true });
+  }
   written.add(rel(rawGlb));
 
   // 2. The mesh, imported over the template (REDbridge 0.9.0). Over an earlier Add, the template again, so
@@ -589,12 +612,12 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const read = (await req.call("cr2w.fileToJson", { file: meshFile })) as { json: string | null };
   if (!read?.json) throw new AddError("REDbridge could not read the imported mesh.");
   const json = JSON.parse(read.json);
-  const submeshMaterials = [...[...prepared.submeshes].map((s) => s.material), ...patches.map((p) => p.material)];
+  const submeshMaterials = [...[...prepared.submeshes].map((s) => s.material), ...patched];
   const glbMaterials = imported.mesh?.glbMaterials;
   const submeshes = glbMaterials?.length === submeshMaterials.length ? glbMaterials : submeshMaterials;
   const entries = decalEntries.size ? [...prepared.materials, ...decalEntries.keys(), OffEntry] : prepared.materials;
   const fitted = fitMesh(json, entries, submeshes, collision);
-  if (decalEntries.size) fitDecals(json, decalEntries);
+  if (decalEntries.size) fitDecals(json, decalEntries, drawings.map((d) => d.entry));
   notes.push(...fitted.notes);
   await req.call("cr2w.fromJson", { outFile: meshFile, json: JSON.stringify(json) });
 
@@ -634,7 +657,9 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
       const missing = materials.materials.filter((m) => toMake.includes(m.name) && !m.applied).map((m) => m.name);
       if (missing.length) throw new AddError(`The mesh didn't take the material${missing.length > 1 ? "s" : ""} ${missing.join(", ")}.`);
       for (const m of materials.materials) for (const a of m.approximated) notes.push(`${m.name}: ${a}`);
-      notes.push(...materials.notes);
+      // It names the decals too, whose materials come from elsewhere.
+      const ours = new Set([...decalEntries.keys(), OffEntry]);
+      notes.push(...materials.notes.filter((n) => { const names = /^the mesh's (.+) kept (?:its|their) material/.exec(n)?.[1].split(", "); return !names?.every((x) => ours.has(x)); }));
       result = materials.materials.filter((m) => toMake.includes(m.name));
     } finally {
       if (temp) fs.rmSync(temp, { recursive: true, force: true });
@@ -670,6 +695,18 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     }
   }
   notes.push(...game.notes);
+  for (const d of drawings) {
+    log(`Making the drawing on ${partName(d.of.material)}`);
+    const picture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-drawing-")), "drawing.png");
+    try {
+      fs.writeFileSync(picture, encodePng(drawingPicture(itemRaw, d.of)));
+      const r = await makeDecal(bridgeOver(req.call), req.project.archive, { from: { picture }, folder, name: d.entry });
+      for (const f of r.written) written.add(rel(onDisk(req.project.archive, f)));
+    } finally {
+      fs.rmSync(path.dirname(picture), { recursive: true, force: true });
+    }
+  }
+  if (drawings.length) notes.push(`What was drawn on ${drawings.map((d) => partName(d.of.material)).join(", ")} goes on as ${drawings.length > 1 ? "decals" : "a decal"}.`);
   const gameParts = Object.keys(game.applied).map(partName);
   if (gameParts.length) notes.push(`${gameParts.join(", ")} ${gameParts.length > 1 ? "wear the game materials" : "wears the game material"} chosen on the Desk.`);
 
