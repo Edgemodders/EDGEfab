@@ -54,7 +54,11 @@ interface REDcodeApi {
   /** A sound's audio in a form a webview decodes; a .wem game path comes back as Ogg Vorbis. */
   sound?(ref: { path: string }): Promise<{ data: Uint8Array; mime: string }>;
   /** A GLB in REDcode's 3D view under a title of its own (REDcode #29, 0.10.15); `partActions` after 0.10.20 (REDcode #57). */
-  openModel?(file: string, options?: { title?: string; partActions?: { id: string; label: string }[] }): Promise<void>;
+  openModel?(file: string, options?: { title?: string; partActions?: { id: string; label: string }[]; /** False: an open tab stays where it is (REDcode #66). */ reveal?: boolean }): Promise<void>;
+  /** A window reload brought back a tab EDGEfab opened with openModel (REDcode #66, after 0.10.20). */
+  onModelRestored?(listener: (e: { file: string }) => void): vscode.Disposable;
+  /** The models EDGEfab has open in openModel's tabs. */
+  openModels?(): string[];
   /** Closes the tabs openModel opened for a file or every file under a folder; answers how many. */
   closeModel?(fileOrFolder: string): Promise<number> | number;
   /** A part action picked on a model this extension opened (REDcode #57). */
@@ -1652,7 +1656,7 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
       // One view for the prop: its own model, its game materials put on it, so Before and After compare them.
       const live = canMatch() && !!liveApi(api) && !!prop.prepared?.view && fs.existsSync(prop.prepared.view);
       if (live && isInside(glb, path.join(rawOf(prop), "game_materials"))) glb = prop.prepared!.view!;
-      await api.openModel(glb, { title: prop.title, partActions: [{ id: GameMaterialAction, label: "Use a Game Material..." }] });
+      await api.openModel(glb, { title: prop.title, partActions: DeskPartActions });
       if (live && path.resolve(glb) === path.resolve(prop.prepared!.view!)) await refreshLive(prop);
       return;
     }
@@ -1711,6 +1715,31 @@ async function openGameMeshInRedcode(from: MeshTarget, view?: string): Promise<v
 }
 
 const GameMaterialAction = "edgefab.gameMaterial";
+const DeskPartActions = [{ id: GameMaterialAction, label: "Use a Game Material..." }];
+
+/**
+ * A made prop's 3D tabs after a window reload (REDcode #66, the owner's finding of 2026-12-25): REDcode brings the tab
+ * back, and EDGEfab gives it its part actions, its Match Materials section and its parts' game materials again, where
+ * it stands. Safe to run twice for one tab, since it may come from the event and from the list.
+ */
+async function keepModelTabs(): Promise<void> {
+  const ext = vscode.extensions.getExtension<REDcodeApi>(RedcodeId);
+  if (!ext) return;
+  if (!ext.isActive) await ext.activate();
+  const api = redcode();
+  if (typeof api?.onModelRestored !== "function" || typeof api.openModels !== "function") return;
+  const again = async (file: string) => {
+    const prop = deskPropOf(file);
+    if (!prop || !fs.existsSync(file)) return;
+    listenForParts(api);
+    listenForLive();
+    await api.openModel!(file, { title: prop.title, reveal: false, partActions: DeskPartActions });
+    if (canMatch() && liveApi(api) && prop.prepared?.view && path.resolve(file) === path.resolve(prop.prepared.view)) await refreshLive(prop);
+  };
+  const tell = (file: string) => void again(file).catch((e) => log(`A 3D view brought back by the reload: ${message(e)}`));
+  partSubscriptions?.push(api.onModelRestored((e) => tell(e.file)));
+  for (const file of api.openModels()) tell(file);
+}
 
 /** The made Desk prop a model file belongs to (its view, a look's view, its game materials' view); not a game prop or a car. */
 function deskPropOf(file: string): DeskEntry | undefined {
@@ -2405,6 +2434,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   deskView = view;
+  void keepModelTabs().catch((e) => log(`3D tabs after a reload: ${message(e)}`));
   libraryView = new LibraryView();
   libraryView.refresh();
 
