@@ -18,7 +18,7 @@ Last updated 2026-12-06. Each row links to its test. **FM started 2026-12-06** (
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [Connect an Assistant](#connect-an-assistant) | Offline by Claude (a scratch home folder, stand-in commands); VS Code by EDGEweb's script | The EDGE tools' convention | 2026-12-26 | Part A **pass** (4 tests), the list seen by Claude in a test window. Part B not run |
+| [Connect an Assistant](#connect-an-assistant) | Offline by Claude (a scratch home folder, stand-in commands); VS Code by EDGEweb's script; the owner's own assistants (EF21) | The EDGE tools' convention | 2026-12-27 | Part A **pass** (10 tests), the rows seen by Claude in a test window. Parts B and C not run |
 | [EDGEfab on Linux](#edgefab-on-linux) | Offline by Claude (WSL's Ubuntu, REDbridge's first Linux build, the game's files); by hand on the owner's Linux laptop | #14, with EDGEkit #11 | 2026-12-24 | Part A **pass** but for pictures, which that REDbridge can't make on Linux. Part B (L1 to L6) **not run**: needs REDbridge's `linux-native` build, REDcode's and EDGEmat's Linux packages and a build-only run of EDGEfab's Release workflow |
 | [Open in EDGEfab on REDcode's 3D view](#open-in-edgefab-on-redcodes-3d-view) | In VS Code | F1 | 2026-12-23 | Steps 1 to 4 **pass**; step 5 (no button on an `.ent`) not run |
 | [A model split into parts keeps them](#a-model-split-into-parts-keeps-them) | Automated; REDbridge for step 2; step 3 in the game | F1 | 2026-12-23 | Steps 1 and 2 **pass**; step 3 (the game) not run |
@@ -324,30 +324,45 @@ The rest of the owner's ask (one selection shared by Match Materials, Submeshes 
 
 ## Connect an Assistant
 
-**Connect an Assistant (MCP)...** has a row for each assistant found on the PC, as every EDGE tool's will (the owner, 2026-12-26: "Yes, build it so, in EDGEfx first as the pattern, then the others"). Core of it: `src/connect.ts`, EDGEfx's file (`8b0103a`) with the names changed; the list is in `src/mcp.ts`.
+**Connect an Assistant (MCP)...** has a row for each assistant found on the PC, as every EDGE tool's will (the owner, 2026-12-26: "Yes, build it so, in EDGEfx first as the pattern, then the others"; the five apps, the owner's yes of 2026-12-27). Core of it: `src/connect.ts`, EDGEfx's file (`e7bebd5`) with the names changed; the list is in `src/mcp.ts`.
 
 | What | How it is |
 |---|---|
-| Rows | Connect Claude Code and Connect Codex, each only when found, its state beside it; Copy the ... command for each; Copy a JSON entry; Reveal the server file |
-| The EDGE plugin has EDGEfab already | The row says so and picking it changes nothing |
+| Rows | A Connect row for each one found, its state beside it: Claude Code and Codex (through their own commands), Claude Desktop, Gemini CLI, Cursor, Windsurf and OpenCode (an entry in the app's own settings file). A Copy row for each; Copy a JSON entry; Reveal the server file |
+| An app's settings file | Written only when its Connect row is picked. A copy is kept beside it first (`<file>.<date and time>.edgefab-backup`) and every other entry stays. One that isn't plain JSON, or can't be written, is left as it was, with **Copy the Entry** |
+| The EDGE plugin has EDGEfab already | Claude Code's row says so and picking it changes nothing |
 | Connected twice, by the plugin and by an entry of its own | It says so, changes nothing, and offers **Copy the Remove Command** |
-| Kept from EDGEfab's own list | Once connected, it says where the server's Tripo and OpenAI keys come from |
+| `claude` or `codex` not on the PATH | Found where their installers put them, and run from there |
+| Keys | None is written, copied, shown or logged: the server reads REDcode's Keys, and the message says so. What the modder put in EDGEfab's entry themselves (`env`) stays when an app is connected again (EDGEfab's own addition to the pattern) |
 | The server file | Put in place only by a pick that uses it, so looking at the list from a development build leaves the assistant's EDGEfab alone |
 
-**Part A, offline (Claude):** `node scripts/connect-check.mjs` in `extensions/edgefab` (4 tests, a second). It uses a scratch home folder and stand-in `claude` and `codex` commands. **Never pick a Connect row in a test on the real settings.**
+**Part A, offline (Claude):** `node scripts/connect-check.mjs` in `extensions/edgefab` (10 tests, 2 seconds). It uses a scratch home folder and stand-in `claude` and `codex` commands. **Never pick a Connect row in a test on the real settings.** With a scratch home folder, never pick **Connect Codex**, nor **Connect Claude Code** unless its row names the plugin: they run the real commands, which write the real settings.
 
 **Part B, in VS Code (EDGEweb's script), with `EDGEFAB_CONNECT_HOME` on a scratch home folder:**
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | A home with an empty `.claude.json` and a `.codex` folder; open the list | Both Connect rows, no state beside them; a copy row each; the JSON entry and the server file last |
+| 1 | A home with an empty `.claude.json` and a `.codex` folder; open the list | Both Connect rows, no state beside them (or "its claude command is not on the PATH"); a copy row each; the JSON entry and the server file last |
 | 2 | An `edgefab` entry in its `.claude.json`; open the list | Claude Code's row says "connected" |
-| 3 | The EDGE plugin installed and enabled there too | It says "connected twice", with no copy row for Claude Code; picking it changes nothing and offers Copy the Remove Command |
+| 3 | The EDGE plugin installed and enabled there too | It says "connected twice", with no copy row for Claude Code; picking it changes nothing and offers Copy the Remove Command. The message names EDGEfab once at its start |
 | 4 | Take the entry out of `.claude.json` | It says "connected by the EDGE plugin (plugin:edge:edgefab)"; picking it says so and changes nothing |
+| 5 | Add `AppData\Roaming\Claude\claude_desktop_config.json` with another server and a setting in it, `.gemini\settings.json`, an empty `.cursor`, `.codeium\windsurf\mcp_config.json` with an old `edgefab` entry, and `.config\opencode\opencode.jsonc` with a comment and an empty `mcp`; open the list | Five more Connect rows, each naming its file under the scratch home; Windsurf's says "connected"; a "Copy the ... entry" row for each |
+| 6 | **Connect Claude Desktop**, then **Connect Cursor**, then **Connect Windsurf** | Each says where its entry went; Claude Desktop's and Windsurf's name the copy kept. In the files: EDGEfab's entry, everything else as it was, no key. Cursor's `mcp.json` is new, with no copy |
+| 7 | **Connect OpenCode** | It says the file is not plain JSON and was left as it is, and offers **Copy the Entry**. The file is as it was, with no copy or temporary file beside it |
+
+**Part C, by the owner (EF21), on their own PC**, since these steps write real settings. The F5 window (**Run EDGEfab with EDGEmat's and REDcode's builds**); no game. A pick puts this build's server in place of the installed EDGEfab's; the installed one puts its own back at its next start.
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | EDGEfab's side bar, **...** on the Desk, **Connect an Assistant (MCP)...** | A Connect row for each of your assistants. Claude Code says connected twice, by the EDGE plugin and by an entry of its own; leave it |
+| 2 | **Connect Claude Desktop** | It says where the entry went and names the copy of the file it kept |
+| 3 | Quit Claude Desktop from its icon by the clock, start it again, and ask it "What is on my EDGEfab Desk?" | **Look:** does it list your props? |
+| 4 | Any other one you use (Codex, Gemini CLI, Cursor, Windsurf, OpenCode): its **Connect** row, then the same question in a new session there | **Look:** does it list your props? |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
-| 1, part A | 2026-12-26 | main with the new list | **Pass, 4 of 4.** Seen by Claude in a test window on a scratch home: "connected twice" on Claude Code's row, Codex's rows, the JSON entry and the server file last |
+| 1, part A | 2026-12-26 | `b90ce1d`, Claude Code and Codex only | **Pass, 4 of 4.** Seen by Claude in a test window on a scratch home: "connected twice" on Claude Code's row, Codex's rows, the JSON entry and the server file last |
+| 2, part A | 2026-12-27 | The five apps | **Pass, 10 of 10.** Seen by Claude in a test window on a scratch home: all seven rows; Claude Desktop and Windsurf connected, each file's other entries kept and a copy beside it; OpenCode's file with a comment left as it was, said so |
 
 ## GM8: What's painted on a part
 

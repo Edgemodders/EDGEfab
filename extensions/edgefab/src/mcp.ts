@@ -3,17 +3,18 @@
 // folder, so a Claude Code registration survives updates and each update refreshes the file. It also
 // registers the server with VS Code's own MCP support where the editor has it (1.101 and later); without
 // that API, or where it fails (EDGEkit without Copilot), nothing is registered and the rest works as before.
-// "Connect an Assistant (MCP)..." registers it with Claude Code or Codex, or copies the command or a JSON entry for
-// other clients. No keys are passed: the server reads the Tripo and OpenAI keys from REDcode's Keys, shared by
-// every EDGE tool, through its own REDbridge (EDGEfab #10), or from TRIPO_API_KEY and OPENAI_API_KEY in its
-// environment. Without them the server still prepares, glows and adds props; only Tripo and the picture need keys.
+// "Connect an Assistant (MCP)..." registers it with Claude Code or Codex, writes its entry into the settings file of
+// Claude Desktop, Gemini CLI, Cursor, Windsurf or OpenCode, or copies the command or a JSON entry for other clients.
+// No keys are passed: the server reads the Tripo and OpenAI keys from REDcode's Keys, shared by every EDGE tool,
+// through its own REDbridge (EDGEfab #10), or from TRIPO_API_KEY and OPENAI_API_KEY in its environment. Without them
+// the server still prepares, glows and adds props; only Tripo and the picture need keys.
 
 import * as vscode from "vscode";
 import { execFile, exec } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type Assistant, type Run, SERVER, addLine, connect, findAssistants, stateOf } from "./connect";
+import { type Assistant, type Run, SERVER, addLine, connect, findAssistants, stateOf, titled, withCommands } from "./connect";
 import { dataDir } from "./core";
 import { hasKeyStore } from "./keys";
 
@@ -84,17 +85,18 @@ const keyWords = async (): Promise<string> =>
     : " To make models from words there too, the server needs TRIPO_API_KEY (and OPENAI_API_KEY for the picture) in its environment, or a REDcode with its Keys view: EDGEfab doesn't hand on the keys you keep in VS Code.";
 
 /**
- * "Connect an Assistant (MCP)...": a "Connect ..." row for each assistant found on the PC (Claude Code and Codex, each
- * through its own command), a "Copy the ... command" row for each, then the rows for any MCP client, last. EDGEfx's
- * pattern for every EDGE tool (the owner's yes, 2026-12-26); the detection and the commands are in connect.ts.
- * EDGEFAB_CONNECT_HOME points it at a scratch home folder, for tests.
+ * "Connect an Assistant (MCP)...": a "Connect ..." row for each assistant found on the PC (Claude Code and Codex through
+ * their own commands, five apps by an entry in their own settings file), a "Copy the ..." row for each, then the rows for
+ * any MCP client, last. EDGEfx's pattern for every EDGE tool (the owner's yes, 2026-12-26 and 27); the
+ * detection, the commands and the writing are in connect.ts. EDGEFAB_CONNECT_HOME points it at a scratch home folder, for tests.
  */
 export async function connectAssistant(context: vscode.ExtensionContext, log: Log): Promise<void> {
   const file = serverFile();
   const home = process.env.EDGEFAB_CONNECT_HOME || os.homedir();
   const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  const shell: Run = (line, cwd) =>
+  const plain: Run = (line, cwd) =>
     new Promise((resolve) => exec(line, { windowsHide: true, timeout: 60000, ...(cwd ? { cwd } : {}) }, (err, stdout, stderr) => resolve({ ok: !err, out: `${stdout}${stderr}`.trim() })));
+  const shell = await withCommands(home, plain);
   const [run, found] = await Promise.all([runner(), findAssistants(home, shell, folder)]);
   // Only VS Code's own chat reads the editor's registration, and only with AI features on: EDGEkit switches them off
   // (chat.disableAIFeatures), and Claude Code never reads it in any editor (EDGEfx's pattern, 1cd8735).
@@ -109,10 +111,14 @@ export async function connectAssistant(context: vscode.ExtensionContext, log: Lo
         ? "Every tool runs twice. Pick it for the line that removes EDGEfab's own entry, leaving the plugin's."
         : a.connected.plugin
           ? `Nothing to do: the plugin brings EDGEfab's tools to ${a.name}. A second registration would run every tool twice.`
+          : a.config
+          ? `Writes EDGEfab's entry into ${a.config}, after keeping a copy of the file beside it. Every other entry stays.`
           : `Registers EDGEfab for every ${a.name} session, replacing an older registration. Then start a new ${a.name} session.`,
       act: "connect", who: a,
     })),
-    ...found.filter((a) => !a.connected.plugin).map((a): Row => ({ label: `$(terminal) Copy the ${a.name} command`, description: "to run it yourself", detail: "The same registration, as one line to paste in a terminal.", act: "copy", who: a })),
+    ...found.filter((a) => !a.connected.plugin).map((a): Row => a.config
+      ? { label: `$(json) Copy the ${a.name} entry`, description: "to add it yourself", detail: `The same entry, to paste into ${path.basename(a.config)}.`, act: "copy", who: a }
+      : { label: `$(terminal) Copy the ${a.name} command`, description: "to run it yourself", detail: "The same registration, as one line to paste in a terminal.", act: "copy", who: a }),
     { label: "$(json) Copy a JSON entry", description: "for other MCP clients", detail: "The server entry for a client's MCP settings file.", act: "json" },
     { label: "$(file) Reveal the server file", description: file, detail: "Any MCP client can run it with Node 20 or later.", act: "reveal" },
   ];
@@ -144,13 +150,13 @@ export async function connectAssistant(context: vscode.ExtensionContext, log: Lo
   const line = addLine(a.id, run, file);
   if (picked.act === "copy") {
     await vscode.env.clipboard.writeText(line);
-    void vscode.window.showInformationMessage(`Copied. Paste it in a terminal, then start a new ${a.name} session.${node}`);
+    void vscode.window.showInformationMessage(a.config ? `Copied. Add it to ${a.config}, then start ${a.name} again.${node}` : `Copied. Paste it in a terminal, then start a new ${a.name} session.${node}`);
     log(`MCP: ${line}`);
     return;
   }
 
   const result = await connect(a, shell, run, file, folder);
-  if (result.removed.length) log(`MCP: removed EDGEfab's earlier registration with ${a.name} (${result.removed.join(", ")})`);
+  if (result.removed.length) log(`MCP: took away EDGEfab's earlier registration with ${a.name} (${result.removed.join(", ")})`);
   if (result.ok) log(`MCP: ${line}`);
   log(`MCP: ${result.said}`);
   if (result.ok) {
@@ -163,10 +169,11 @@ export async function connectAssistant(context: vscode.ExtensionContext, log: Lo
       return;
     }
     // Connected twice: the modder's own entry is theirs to remove, so the line is only copied.
-    if ((await vscode.window.showWarningMessage(`EDGEfab: ${result.said}`, "Copy the Remove Command")) === "Copy the Remove Command") await vscode.env.clipboard.writeText(result.copy);
+    if ((await vscode.window.showWarningMessage(titled(result.said), "Copy the Remove Command")) === "Copy the Remove Command") await vscode.env.clipboard.writeText(result.copy);
     return;
   }
-  const choice = await vscode.window.showWarningMessage(`EDGEfab: ${result.said}`, "Copy the Command", "Show Log");
-  if (choice === "Copy the Command") await vscode.env.clipboard.writeText(line);
+  const copyIt = a.config ? "Copy the Entry" : "Copy the Command";
+  const choice = await vscode.window.showWarningMessage(titled(result.said), copyIt, "Show Log");
+  if (choice === copyIt) await vscode.env.clipboard.writeText(result.copy ?? line);
   if (choice === "Show Log") void vscode.commands.executeCommand("edgefab.showLog");
 }
