@@ -81,7 +81,7 @@ export {
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
 export { motionWords, readMotion, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
 export { isWear, maskId, PaintWords, sortPaint, SortSize, WearKinds, type PaintKind, type PaintLayer, type PaintSort } from "./paintSort";
-export { drawingOf, drawnNow, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, scatterWear, thingsOn, writePaintedOn, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";
+export { drawingOf, drawnNow, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, thinWear, thingsOn, writePaintedOn, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";
 export { drawnDecals, drawnLarge, drawnPicture, lookOver, type DrawnDecal } from "./drawnDecals";
 export { fitTo, layIn, patchIn, placesOf, spotsOn, straight, type Place as DrawnPlace, type Spot as DrawnSpot } from "./drawnSpots";
 export { readShape } from "./weather";

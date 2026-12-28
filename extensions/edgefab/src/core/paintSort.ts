@@ -31,6 +31,8 @@ export interface PaintLayer {
   share: number;
   /** White where it is, SortSize square, in the picture's UV space. */
   mask: Buffer;
+  /** A second paint of plain dark pieces (a floor, a shutter), not one of a picture's many colors. */
+  solid?: true;
   /** What the guess was made from, for tuning and for an assistant. */
   seen: { hue: number; chroma: number; light: number; ragged: number; crisp: number; uneven: number };
 }
@@ -46,7 +48,7 @@ export interface PaintSort {
 
 export const SortSize = 1024;
 /** Raised when the same picture would be sorted another way: a part no one has corrected is then sorted again (paintedOn.ts). */
-export const Sorter = 2;
+export const Sorter = 5;
 /** Under this share of the part a color is noise, and goes to what it is closest to. */
 const Smallest = 0.006;
 /** A drawing may be this small: a sticker, a no smoking sign. */
@@ -72,7 +74,13 @@ const Against = 0.6;
 /** How near a drawing its plate begins, and the most pixels of one: a sign, a label. */
 const PlateNear = 4, PlateMost = 4000;
 /** Wear thins out into the paint: from this far on the way to its color it begins to show, and here it is whole. */
-const WearFrom = 0.3, WearFull = 0.6;
+const WearFrom = 0.25, WearFull = 0.65;
+/** Dirt this solid, this far from its edge in pixels, is a dark thing of its own: a pane, a shutter, a floor. */
+const Solid = 6, SolidShare = 0.4;
+/** An island of the texture smaller than this share of the part is one small thing, such as a window. */
+const SmallIsland = 0.012;
+/** A dark thing on a larger piece is a drawing when smaller than this share of the part, with a frame up to this wide, in pixels. */
+const SmallThing = 0.004, Frame = 16;
 
 const lin = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 function lab(r: number, g: number, b: number): [number, number, number] {
@@ -247,6 +255,9 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
   const busy = share("base") < LeastBase || (share("base") < 0.5 && (share("paint") > 0.25 || [...kinds.values()].filter((k) => k === "paint").length > 1));
   if (busy) for (const s of seen) if (s !== base && kinds.has(s.j)) kinds.set(s.j, s.count > total * 0.05 ? "paint" : "drawing");
 
+  const solids = tones.length;
+  if (!busy) sortSolids();
+
   // A drawing is more than its strongest color: the rest of a pane that fades to grey, the plate a sign is printed on.
   // Without this the main surface covers half a window with a hard edge (EDGEweb's run of GM8, 2026-12-28).
   // Not on a busy picture, whose colors all lie against each other.
@@ -284,7 +295,7 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
       m[i] = Math.round(255 * Math.max(0, Math.min(1, (most - WearFrom) / (WearFull - WearFrom))));
     }
     const { color, hue, chroma, light, ragged, crisp, uneven } = g.seen;
-    return { kind: g.kind, color, share: +(count / total).toFixed(3), mask: png(m), seen: { hue, chroma, light, ragged, crisp, uneven } };
+    return { kind: g.kind, color, share: +(count / total).toFixed(3), mask: png(m), ...(g.seen.j === solids ? { solid: true } : {}), seen: { hue, chroma, light, ragged, crisp, uneven } };
   });
   const sum = [0, 0, 0], sq = [0, 0, 0];
   let count = 0;
@@ -293,6 +304,100 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
     count++;
   }
   const baseVariation = +Math.min(1, Math.sqrt(sq.reduce((q, v, k) => q + v / count - (sum[k] / count) ** 2, 0) / 3) / 64).toFixed(2);
+  /**
+   * Dark and solid isn't dirt (EDGEweb's second run of GM8, 2026-12-28: a window came out as torn grime with concrete in
+   * its panes). A small island of the texture that is part pane and part frame is one drawn thing, frame and all; the
+   * other solid dark pieces are a second paint together, to be matched by themselves.
+   */
+  function sortSolids(): void {
+    // Dirt, and the main surface so far on its way to it that dirt would cover it.
+    const greys = seen.filter((s) => kinds.get(s.j) === "grime").map((s) => s.tone);
+    if (!greys.length) return;
+    const dirt = (i: number) => label[i] >= 0 && (kinds.get(at(label[i])) === "grime"
+      || (at(label[i]) === base.j && greys.some((t) => onTheWay({ L: L[i], u: U[i], v: V[i] }, base.tone, t) > (WearFrom + WearFull) / 2)));
+    const inUse = Uint8Array.from(label, (v) => (v >= 0 ? 1 : 0)), is = Uint8Array.from(label, (_, i) => (dirt(i) ? 1 : 0));
+    // Its holes and specks closed, against what of its surroundings the part uses.
+    const near = crowd(is, S, 6), of = crowd(inUse, S, 6);
+    const whole = Uint8Array.from(label, (v, i) => (v >= 0 && (kinds.get(at(v)) === "base" || is[i]) && near[i] > of[i] * 0.5 ? 1 : 0));
+    const deepOf = crowd(whole, S, Solid), usedOf = crowd(inUse, S, Solid);
+    const solid = new Uint8Array(n);
+    for (const q of flood((i) => whole[i] === 1)) {
+      if (q.length < 120) continue;
+      const deep = q.reduce((c, i) => c + (deepOf[i] > usedOf[i] * 0.9 ? 1 : 0), 0);
+      // The more solid it is, the softer its edge may be: a painted shadow is seldom both.
+      const sharp = ends(q, whole);
+      if (deep > q.length * SolidShare && (sharp > 0.6 || (sharp > 0.5 && deep > q.length * 0.8))) for (const i of q) solid[i] = 1;
+    }
+    const paint = tones.length, drawn = tones.length + 1;
+    const counts = [0, 0], sums = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]];
+    const move = (i: number, to: 0 | 1) => {
+      label[i] = to ? drawn : paint;
+      counts[to]++;
+      [L[i], U[i], V[i], p.data[i * 4], p.data[i * 4 + 1], p.data[i * 4 + 2]].forEach((v, k) => { sums[to][k] += v; });
+    };
+    const isDrawn = (i: number) => kinds.get(at(label[i])) === "drawing";
+    for (const island of flood((i) => label[i] >= 0)) {
+      const dark = island.filter((i) => solid[i]);
+      if (!dark.length) continue;
+      const share = (dark.length + island.reduce((c, i) => c + (!solid[i] && isDrawn(i) ? 1 : 0), 0)) / island.length;
+      if (island.length < total * SmallIsland && share > 0.35 && share < 0.92) for (const i of island) move(i, 1);
+      else if (share <= 0.35) {
+        // A pane in a wall's own piece of the texture: small, it is a drawing with its frame.
+        const ours = new Set(dark);
+        for (const q of flood((i) => ours.has(i))) {
+          if (q.length >= total * SmallThing) { for (const i of q) move(i, 0); continue; }
+          for (const i of q) move(i, 1);
+          for (let step = 0, from = q; step < Frame && from.length; step++) {
+            const next: number[] = [];
+            for (const i of from) for (const d of [1, -1, S, -S]) {
+              const o = i + d;
+              if (o < 0 || o >= n || label[o] < 0 || label[o] === drawn || solid[o] || kinds.get(at(label[o])) !== "base") continue;
+              if (unlike({ L: L[o], u: U[o], v: V[o] }, base.tone) < 0.35) continue;
+              move(o, 1);
+              next.push(o);
+            }
+            from = next;
+          }
+        }
+      } else for (const i of dark) move(i, 0);
+    }
+    counts.forEach((count, k) => {
+      if (!count) return;
+      const j = k ? drawn : paint, [l, u, v, r, g, b] = sums[k].map((q) => q / count);
+      seen.push({ j, count, tone: { L: l, u, v }, color: hex([r, g, b]), hue: Math.round((Math.atan2(v, u) * 180) / Math.PI + 360) % 360, chroma: +Math.hypot(u, v).toFixed(3), light: +l.toFixed(3), ragged: 1, crisp: 1, uneven: 0 });
+      kinds.set(j, k ? "drawing" : "paint");
+      tones[j] = { L: l, u, v };
+    });
+
+    /** How much of its edge ends at once, or with its island: a shadow painted in ends by degrees. */
+    function ends(of: number[], own: Uint8Array): number {
+      let edge = 0, sharp = 0;
+      for (const i of of) for (const d of [1, -1, S, -S]) {
+        const o = i + d;
+        if (o < 0 || o >= n || own[o]) continue;
+        edge++;
+        if (label[o] < 0) { sharp++; continue; }
+        const back = i - 2 * d, far = i + 3 * d;
+        const a = back >= 0 && back < n && label[back] >= 0 ? back : i, b = far >= 0 && far < n && label[far] >= 0 ? far : o;
+        if (Math.abs(L[b] - L[a]) > 0.07) sharp++;
+      }
+      return edge ? sharp / edge : 0;
+    }
+  }
+  /** The pieces of what `is` picks, each its pixels. */
+  function flood(is: (i: number) => boolean): number[][] {
+    const done = new Uint8Array(n), out: number[][] = [];
+    for (let i = 0; i < n; i++) if (!done[i] && is(i)) {
+      const of = [i];
+      done[i] = 1;
+      for (let q = 0; q < of.length; q++) for (const d of [1, -1, S, -S]) {
+        const o = of[q] + d;
+        if (o >= 0 && o < n && !done[o] && is(o)) { done[o] = 1; of.push(o); }
+      }
+      out.push(of);
+    }
+    return out;
+  }
   function growDrawings(): void {
     const own = seen.find((s) => kinds.get(s.j) === "drawing")!.j;
     const isDrawn = (i: number) => label[i] >= 0 && kinds.get(at(label[i])) === "drawing";

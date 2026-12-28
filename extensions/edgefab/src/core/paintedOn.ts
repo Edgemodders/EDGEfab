@@ -8,7 +8,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { partPicture } from "./matchBuild";
+import { partPicture, WearBlend } from "./matchBuild";
 import { describeParts, type SwappedDecal } from "./partMaterials";
 import { isWear, maskId, PaintWords, sortPaint, Sorter, SortSize, type PaintKind } from "./paintSort";
 import { decode, encodePng, resize } from "./pixels";
@@ -25,6 +25,8 @@ export interface PaintedThing {
   found?: PaintKind;
   color: string;
   share: number;
+  /** A second paint of plain dark pieces (PaintLayer.solid). */
+  solid?: true;
 }
 
 export interface PaintedOn {
@@ -43,7 +45,7 @@ export interface PaintedOn {
 export type PaintedSwap = Pick<SwappedDecal, "spot" | "scale"> & Partial<Pick<SwappedDecal, "overlay" | "decal">>;
 
 /** A region to match, as EDGEmat takes it (its GivenRegion, EDGEmat #32), with what it is. */
-export interface PaintedRegion { mask: Buffer; painted: PaintKind; words?: string; kind: "paint" | "wear" }
+export interface PaintedRegion { mask: Buffer; painted: PaintKind; words?: string; kind: "paint" | "wear"; microblend?: string }
 
 export const paintedDir = (raw: string) => path.join(raw, "painted_on");
 const recordFile = (raw: string, material: string) => path.join(paintedDir(raw), `${material}.json`);
@@ -79,7 +81,7 @@ export function paintedOn(raw: string, material: string, used?: Buffer): Painted
   const things = s.layers.map((l): PaintedThing => {
     const id = maskId(l.mask);
     fs.writeFileSync(maskFile(raw, id), l.mask);
-    return { id, kind: l.kind, color: l.color, share: l.share };
+    return { id, kind: l.kind, color: l.color, share: l.share, ...(l.solid ? { solid: true } : {}) };
   });
   const r: PaintedOn = { format: 1, picture, sorter: Sorter, busy: s.busy, baseVariation: s.baseVariation, things };
   writePaintedOn(raw, material, r);
@@ -139,26 +141,21 @@ function union(masks: Buffer[]): Buffer {
   return encodePng(out);
 }
 
-const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-/** Soft noise, 0 to 1, its blotches `size` pixels wide. */
-function noise(x: number, y: number, size: number): number {
-  const X = x / size, Y = y / size, i = Math.floor(X), j = Math.floor(Y), f = X - i, g = Y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
-  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
-}
+/** How strong a mask has to be for `WearBlend` to let 0, 10, 25, 50, 75, 90 and 100% of its layer through (measured on game 2.5). */
+const Through: [number, number][] = [[0, 0], [0.1, 0.27], [0.25, 0.4], [0.5, 0.565], [0.75, 0.75], [0.9, 0.94], [1, 1]];
 /**
- * Wear thins out into the paint under it as specks further and further apart. The game cuts a layer's mask at half, so a
- * mask that only fades ends in a hard edge there: each pixel is over or under half by its strength against a noise.
+ * Wear thins out into the paint under it as specks further and further apart. The game shows a layer where its mask and
+ * its microblend add up past 1, so with the plain one a mask that only fades ends in a hard edge. Here the mask says how
+ * much of the wear is left at each place, and the game's grainy `WearBlend` (matchBuild.ts) breaks it up, as fine up close
+ * as the game's own wear, however coarse the mask is.
  */
-export function scatterWear(mask: Buffer): Buffer {
+export function thinWear(mask: Buffer): Buffer {
   const p = decode(mask, "image/png");
+  // A small blur, so an edge that was cut in the picture isn't stairs.
   const soft = resize(resize(p, SortSize / 2, SortSize / 2), SortSize, SortSize);
-  for (let i = 0; i < SortSize * SortSize; i++) {
-    const v = soft.data[i * 4] / 255;
-    if (v <= 0 || v >= 1) continue;
-    const x = i % SortSize, y = (i - x) / SortSize;
-    const q = 0.5 + (noise(x, y, 5) - 0.5) * 0.8 + (noise(x + 311, y + 77, 2) - 0.5) * 0.7;
-    const c = Math.round(255 * Math.max(0, Math.min(1, 0.5 + (v - Math.max(0.06, Math.min(0.94, q))) * 2.5)));
-    soft.data.fill(c, i * 4, i * 4 + 3);
+  for (let i = 0; i < soft.data.length; i += 4) {
+    const v = soft.data[i] / 255, k = Math.max(1, Through.findIndex(([s]) => v <= s)), [a, m] = Through[k - 1], [b, n] = Through[k];
+    soft.data.fill(Math.round(255 * (m + ((v - a) / (b - a)) * (n - m))), i, i + 3);
   }
   return encodePng(soft);
 }
@@ -177,7 +174,7 @@ export function regionsOf(raw: string, p: PaintedOn | undefined, words?: string)
     if (t.kind === "paint") out.push({ mask: mask(t), painted: "paint", kind: "paint", words });
     else if (isWear(t.kind)) wear.set(t.kind, [...(wear.get(t.kind) ?? []), t]);
   }
-  for (const [kind, ts] of wear) out.push({ mask: scatterWear(union(ts.map(mask))), painted: kind, kind: "wear", words: WearWords[kind] ?? words });
+  for (const [kind, ts] of wear) out.push({ mask: thinWear(union(ts.map(mask))), painted: kind, kind: "wear", microblend: WearBlend, words: WearWords[kind] ?? words });
   return out.slice(0, 6);
 }
 

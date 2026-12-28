@@ -107,6 +107,8 @@ export interface MatchedRegion extends ComposeSurface {
   painted?: PaintKind;
   /** Its mask then, a PNG in game_materials\\masks named by its content, so the match builds again as it was. */
   mask?: string;
+  /** The game's microblend that breaks up its edge (matchBuild.ts); left out, the game's plain one. */
+  microblend?: string;
 }
 
 /**

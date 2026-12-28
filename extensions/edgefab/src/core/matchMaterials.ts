@@ -127,10 +127,10 @@ export function whyKept(look: Pick<PartLook, "variation" | "chosen">, lit: numbe
   return undefined;
 }
 
-/** Whether a varied part is one plain surface with wear or drawings on it, which go back on. */
+/** Whether a varied part is one plain surface with wear, drawings or plain dark pieces on it, which go back on. */
 function plainUnder(p: PaintedOn | undefined): boolean {
   const on = thingsOn(p);
-  return !!p && !p.busy && on.length > 0 && on.every((t) => t.kind !== "paint") && p.baseVariation <= SurfaceVariation;
+  return !!p && !p.busy && on.length > 0 && on.every((t) => t.kind !== "paint" || t.solid) && p.baseVariation <= SurfaceVariation;
 }
 
 export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassResult> {

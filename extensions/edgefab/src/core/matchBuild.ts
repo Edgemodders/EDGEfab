@@ -33,6 +33,7 @@ interface Candidate {
 export interface BuiltMatch {
   written: string[];
   mi: string;
+  setup?: string;
   notes: string[];
   match: { regions: { index: number; share: number; color: { hex: string; plain: string }; candidates: Candidate[] }[] };
   layerList: { region: number; share: number; surface: string; color?: string; newColor?: boolean }[];
@@ -41,6 +42,11 @@ export interface BuiltMatch {
   compare?: string;
 }
 type Build = (bridge: Bridge, lib: Library, dir: string, archive: string, req: Record<string, unknown>, folder?: string, progress?: (line: string) => void) => Promise<BuiltMatch>;
+
+/** What breaks up the edge of wear: even, fine grain, so it thins out as specks (paintedOn.ts `thinWear` is measured on it). */
+export const WearBlend = "base\\surfaces\\microblends\\stone_quartz_01.xbm";
+/** It repeats this often for each time the wear's own surface does: grain of a few millimetres on a wall. */
+const WearBlendTile = 3;
 
 export const NeedsMatch = "Matching a part to its own picture needs EDGEmat's Match a picture (edgemat-core 0.6 or later), which this EDGEfab wasn't built with.";
 const builder = (): Build | undefined => (edgemat as unknown as { buildFromPicture?: Build }).buildFromPicture;
@@ -153,6 +159,23 @@ async function keepShapes(bridge: Bridge, archive: string, mi: string, normal: s
   await bridge.fromJson(file, { json: JSON.stringify(json) });
 }
 
+/** The microblends of a built setup's layers, by their place in it: EDGEmat's `given` regions wear the plain one. */
+async function blendLayers(bridge: Bridge, archive: string, setup: string, blends: (string | undefined)[]): Promise<void> {
+  const file = path.join(archive, ...setup.split("\\"));
+  const read = (await bridge.fileToJson(file)) as { json?: string | null };
+  if (!read?.json) throw new Error("its layers couldn't be read back");
+  const json = JSON.parse(read.json);
+  const layers = json.Data.RootChunk.layers as Record<string, unknown>[];
+  blends.forEach((blend, i) => {
+    if (!blend || !layers[i]) return;
+    layers[i].microblend = { DepotPath: { $type: "ResourcePath", $storage: "string", $value: blend }, Flags: "Default" };
+    layers[i].mbTile = (Number(layers[i].matTile) || 1) * WearBlendTile;
+    layers[i].microblendContrast = 0.5;
+    layers[i].microblendNormalStrength = 0;
+  });
+  await bridge.fromJson(file, { json: JSON.stringify(json) });
+}
+
 export async function buildMatch(req: BuildMatchRequest): Promise<BuiltMatch> {
   const build = builder();
   if (!build) throw new Error(NeedsMatch);
@@ -197,6 +220,8 @@ export async function buildMatch(req: BuildMatchRequest): Promise<BuiltMatch> {
       undefined,
       req.progress ?? (() => undefined),
     );
+    const blends = built.layerList.map((l) => (c ? c.regions : req.regions)?.[l.region - 1]?.microblend);
+    if (built.setup && blends.some(Boolean)) await blendLayers(req.bridge, req.archive, built.setup, blends);
     if (req.normal) await keepShapes(req.bridge, req.archive, built.mi, req.normal);
     return built;
   } finally {
@@ -223,7 +248,7 @@ export function choiceOf(b: BuiltMatch, words?: string, given?: PaintedRegion[])
       ...(from?.roughness ? { roughness: from.roughness.name } : {}),
       ...(from?.metal ? { metal: from.metal.name } : {}),
       ...(from?.bumps ? { bumps: from.bumps.name } : {}),
-      ...(given?.[l.region - 1] ? { painted: given[l.region - 1].painted, mask: maskId(given[l.region - 1].mask) } : {}),
+      ...(given?.[l.region - 1] ? { painted: given[l.region - 1].painted, mask: maskId(given[l.region - 1].mask), ...(given[l.region - 1].microblend ? { microblend: given[l.region - 1].microblend } : {}) } : {}),
     };
   });
   return { kind: "match", title: regions[0]?.title ?? "matched", regions, ...(words ? { words } : {}), ...(b.difference ? { difference: b.difference.overall } : {}) };

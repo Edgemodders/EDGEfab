@@ -69,17 +69,30 @@ const ring = (x, y) => { const d = Math.hypot(x - 0.5, y - 0.48); return (d > 0.
 const sign = core.sortPaint(picture((x, y) => (Math.abs(x - 0.5) < 0.032 && Math.abs(y - 0.49) < 0.04 ? (ring(x, y) ? [150, 14, 28] : [205, 210, 222]) : wall(x, y))));
 const onSign = maskAt(sign, "drawing");
 check("a small sign comes with its plate", onSign(0.476, 0.522) > 128 && onSign(0.5, 0.48) > 128 && onSign(0.5, 0.56) === 0, say(sign));
+// The same building, its second run that day: windows and a dark floor came out as torn grime, the wall showing in the panes.
+const inBox = (x, y, x0, y0, x1, y1) => x > x0 && x < x1 && y > y0 && y < y1;
+const grain = (c, x, y) => c.map((v) => v + (hash(x * 999, y * 777) - 0.5) * 8);
+const dark = core.sortPaint(picture((x, y) => (inBox(x, y, 0.2, 0.2, 0.25, 0.26) ? grain([58, 58, 56], x, y)
+  : inBox(x, y, 0.188, 0.188, 0.262, 0.272) ? grain([176, 178, 186], x, y)
+    : inBox(x, y, 0.6, 0.6, 0.82, 0.8) ? grain([64, 62, 60], x, y)
+      : mix(wall(x, y), [52, 50, 48], Math.max(0, Math.min(1, (cloud(x * 2 + 3, y) - 0.6) / 0.1))))));
+const drawnAt = maskAt(dark, "drawing"), paintAt = maskAt(dark, "paint"), grimeAt = maskAt(dark, "grime");
+check("a pane in a wall is a drawing with its frame, a dark floor a paint of its own, and neither is dirt", drawnAt(0.225, 0.23) > 128 && drawnAt(0.194, 0.23) > 128 && drawnAt(0.15, 0.23) === 0
+  && paintAt(0.7, 0.7) > 128 && paintAt(0.62, 0.78) > 128 && grimeAt(0.225, 0.23) === 0 && grimeAt(0.7, 0.7) === 0 && share(dark, "grime") > 0.03, say(dark));
+const asKept = (q) => ({ format: 1, picture: "", busy: q.busy, baseVariation: q.baseVariation, things: q.layers.map((l) => ({ id: "", kind: l.kind, color: l.color, share: l.share, ...(l.solid ? { solid: true } : {}) })) });
+check("a wall with a dark floor is still matched, a camouflage still kept as its picture", !core.whyKept({ variation: 0.5 }, 0, true, false, () => asKept(dark)) && /it's a picture/.test(core.whyKept({ variation: 0.5 }, 0, true, false, () => asKept(camo))));
+const shade = core.sortPaint(picture((x, y) => mix(wall(x, y), [52, 50, 48], Math.max(0, 1 - Math.hypot(x - 0.5, y - 0.5) / 0.25))));
+check("a soft shadow is no floor", !shade.layers.some((l) => l.kind === "paint" || l.kind === "drawing"), say(shade));
 const faint = core.sortPaint(picture((x, y) => mix(wall(x, y), [92, 58, 38], Math.max(0, Math.min(1, (cloud(x * 2, y) - 0.45) / 0.2)))));
 const rusted = maskAt(faint, "rust");
 let soft = 0;
 for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const v = rusted(x / 256, y / 256); if (v > 20 && v < 235) soft++; }
 check("streaks thin out into the wall", soft > 256 * 256 * 0.03, `${say(faint)}; thin on ${Math.round((soft / 65536) * 100)}%`);
 
-// The game cuts a mask at half: a third of the pixels where wear is a third there, not none and not all.
-const ramp = PNG.sync.read(core.scatterWear(PNG.sync.write((() => { const p = new PNG({ width: 1024, height: 1024 }); for (let i = 0; i < 1024 * 1024; i++) { const v = Math.round(((i % 1024) / 1023) * 255); p.data.set([v, v, v, 255], i * 4); } return p; })())));
-const over = (x0, x1) => { let n = 0; for (let y = 0; y < 1024; y++) for (let x = x0; x < x1; x++) if (ramp.data[(y * 1024 + x) * 4] > 127) n++; return n / 1024 / (x1 - x0); };
-const thin = [over(0, 60), over(300, 380), over(480, 540), over(680, 760), over(970, 1024)];
-check("wear is scattered as thickly as it was painted", thin[0] < 0.05 && Math.abs(thin[1] - 0.33) < 0.15 && Math.abs(thin[2] - 0.5) < 0.1 && Math.abs(thin[3] - 0.7) < 0.15 && thin[4] > 0.95, thin.map((v) => v.toFixed(2)).join(" "));
+// The wear's mask says how much is left; the game shows it where the mask and its grain add up past 1.
+const ramp = PNG.sync.read(core.thinWear(PNG.sync.write((() => { const p = new PNG({ width: 1024, height: 1024 }); for (let i = 0; i < 1024 * 1024; i++) { const v = Math.round(((i % 1024) / 1023) * 255); p.data.set([v, v, v, 255], i * 4); } return p; })())));
+const thin = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1].map((v) => ramp.data[(512 * 1024 + Math.round(v * 1023)) * 4] / 255);
+check("a wear mask grows with what was painted, from none to whole", thin[0] < 0.02 && thin[6] > 0.99 && thin.every((v, i) => !i || v > thin[i - 1]), thin.map((v) => v.toFixed(2)).join(" "));
 
 if (process.argv.includes("--sort") || !core.canMatch()) {
   if (!process.argv.includes("--sort")) console.log("This build has no Match a picture: the rest needs npm run build:edgemat.");
@@ -157,6 +170,8 @@ try {
   check("on the game's mesh decal shader, with a picture of its own", /mesh_decal\.mt$/.test(miRoot?.baseMaterial.DepotPath.$value) && one.added.files.some((f) => /_drawing_d\.xbm$/.test(f)));
   const setup = await one.read(one.added.gameMaterials[material()].mi);
   check("over the matched material", setup.values.some((v) => v.MultilayerSetup));
+  const layers = (await one.read(setup.values.find((v) => v.MultilayerSetup).MultilayerSetup.DepotPath.$value)).layers.map((l) => l.microblend.DepotPath.$value);
+  check("the rust layer cut by a grain of the game's, the paint not", layers[1] === regions[1].microblend && /stone_quartz/.test(layers[1]) && !/stone_quartz/.test(layers[0]), layers.map((l) => path.win32.basename(l)).join(", "));
   const glbOut = await new NodeIO().read(one.added.raw);
   const tris = (test) => glbOut.getRoot().listMeshes().filter((m) => /_LOD_1$/.test(m.getName()) && test(m.listPrimitives()[0].getMaterial().getName())).reduce((q, m) => q + m.listPrimitives()[0].getIndices().getCount() / 3, 0);
   const drawn = tris((m) => /_drawing$/.test(m)), all = tris((m) => !/_drawing$/.test(m));
