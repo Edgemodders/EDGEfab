@@ -159,7 +159,7 @@ test('the apps are found by their settings folder, and connected by an entry wri
     const by = (id) => found.find((a) => a.id === id);
     const c = commands([]);
     const desktop = await connect(by('desktop'), c.run, NODE, FILE, undefined, '20261226120000');
-    assert.ok(desktop.ok && /Quit Claude Desktop/.test(desktop.said) && /claude_desktop_config\.json\.20261226120000\.edgefab-backup/.test(desktop.said));
+    assert.ok(desktop.ok && /Start Claude Desktop again \(it should have been closed first/.test(desktop.said) && /claude_desktop_config\.json\.20261226120000\.edgefab-backup/.test(desktop.said));
     const desktopFile = path.join(home, 'AppData', 'Roaming', 'Claude', 'claude_desktop_config.json');
     assert.deepEqual(JSON.parse(fs.readFileSync(desktopFile, 'utf8')), { mcpServers: { edgefab: { command: 'node', args: [FILE] } }, preferences: { x: 1 } });
     assert.deepEqual(JSON.parse(fs.readFileSync(`${desktopFile}.20261226120000.edgefab-backup`, 'utf8')), { mcpServers: {}, preferences: { x: 1 } }, 'the file as it was, kept');
@@ -196,6 +196,15 @@ test('a settings file that is not plain JSON is left as it is, with the entry to
     assert.ok(!r.ok && /not plain JSON/.test(r.said) && /"mcp"/.test(r.copy ?? ''));
     assert.equal(fs.readFileSync(file, 'utf8'), '{\n  // mine\n  "mcp": {}\n}\n');
     assert.deepEqual(fs.readdirSync(path.dirname(file)), ['opencode.jsonc'], 'no backup, no temporary file');
+    // A servers key that is null, or a list: a shape EDGEfab does not know, left as it is.
+    for (const odd of [null, []]) {
+      const gem = path.join(home, '.gemini', 'settings.json');
+      write(gem, { mcpServers: odd });
+      const g = (await findAssistants(home, commands([]).run)).find((a) => a.id === 'gemini');
+      const r2 = await connect(g, commands([]).run, NODE, FILE, undefined, 's');
+      assert.ok(!r2.ok && /in a shape EDGEfab does not know/.test(r2.said), `${JSON.stringify(odd)}: ${r2.said}`);
+      assert.deepEqual(JSON.parse(fs.readFileSync(gem, 'utf8')), { mcpServers: odd });
+    }
     const percent = await connect(open, commands([]).run, NODE, '%LOCALAPPDATA%\\x.cjs', undefined, 's');
     assert.ok(!percent.ok && /unexpanded variable/.test(percent.said));
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
@@ -221,6 +230,36 @@ test('a settings file that cannot be written is left as it was, said in words, w
     const r2 = await connect(g, commands([]).run, NODE, FILE, undefined, 's');
     assert.ok(!r2.ok && /was not changed/.test(r2.said), r2.said);
   } finally { try { fs.chmodSync(file, 0o644); } catch { /* gone */ } fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test("Claude Desktop's package folder is used when it holds the file", async () => {
+  const home = scratch();
+  try {
+    const roaming = path.join(home, 'AppData', 'Roaming', 'Claude');
+    const pkg = path.join(home, 'AppData', 'Local', 'Packages', 'Claude_pzs8sxrjxfjjc', 'LocalCache', 'Roaming', 'Claude');
+    write(path.join(roaming, 'claude_desktop_config.json'), {});
+    fs.mkdirSync(pkg, { recursive: true }); // the package's folder without the file: not used
+    assert.equal((await findAssistants(home, commands([]).run))[0].config, path.join(roaming, 'claude_desktop_config.json'));
+    write(path.join(pkg, 'claude_desktop_config.json'), {});
+    assert.equal((await findAssistants(home, commands([]).run))[0].config, path.join(pkg, 'claude_desktop_config.json'));
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('a settings file that is a link stays a link, the entry in the file it points at', async (t) => {
+  const home = scratch();
+  try {
+    const dotfiles = path.join(home, 'dotfiles', 'mcp.json');
+    write(dotfiles, { mcpServers: { pencil: {} } });
+    const link = path.join(home, '.cursor', 'mcp.json');
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    // Windows refuses links without its developer mode.
+    try { fs.symlinkSync(dotfiles, link, 'file'); } catch (e) { t.skip(`this system makes no links: ${e.code}`); return; }
+    const cursor = (await findAssistants(home, commands([]).run)).find((a) => a.id === 'cursor');
+    assert.ok((await connect(cursor, commands([]).run, NODE, FILE, undefined, 's')).ok);
+    assert.ok(fs.lstatSync(link).isSymbolicLink(), 'still a link');
+    assert.ok(JSON.parse(fs.readFileSync(dotfiles, 'utf8')).mcpServers.edgefab, 'the entry is in the real file');
+    assert.ok(fs.existsSync(`${dotfiles}.s.edgefab-backup`), 'its backup beside the real file');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
 test("the tool's name in front of a message, once", () => {

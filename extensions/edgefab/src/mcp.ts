@@ -112,7 +112,8 @@ export async function connectAssistant(context: vscode.ExtensionContext, log: Lo
         : a.connected.plugin
           ? `Nothing to do: the plugin brings EDGEfab's tools to ${a.name}. A second registration would run every tool twice.`
           : a.config
-          ? `Writes EDGEfab's entry into ${a.config}, after keeping a copy of the file beside it. Every other entry stays.`
+          // The short words first: a long path at the front cut off the part a careful modder reads (EDGEmat's 9ec1c08).
+          ? `${a.id === "desktop" ? "Close Claude Desktop first. " : ""}${fs.existsSync(a.config) ? "Adds EDGEfab to its settings file, after a copy. Nothing else changes." : `Makes ${path.basename(a.config)} with EDGEfab's entry in it.`} (${a.config})`
           : `Registers EDGEfab for every ${a.name} session, replacing an older registration. Then start a new ${a.name} session.`,
       act: "connect", who: a,
     })),

@@ -58,6 +58,29 @@ check("the paint under them keeps the clean one's color", far(sorted.layers[0].c
 const camo = core.sortPaint(picture((x, y) => { const v = cloud(x, y); return paint(x, y, v < 0.44 ? [64, 64, 58] : v < 0.53 ? [124, 128, 116] : v < 0.6 ? [103, 116, 80] : [170, 160, 130]); }));
 check("a camouflage has no wear and no drawings on it", !camo.layers.some((l) => core.isWear(l.kind) || l.kind === "drawing"), say(camo));
 
+// EDGEweb's run on the building, 2026-12-28: a window was cut in half where it faded, a sign kept only its ring, streaks went.
+const maskAt = (s, kind) => { const l = s.layers.find((q) => q.kind === kind); const m = l && PNG.sync.read(l.mask); return (x, y) => (m ? m.data[(Math.floor(y * m.height) * m.width + Math.floor(x * m.width)) * 4] : 0); };
+const wall = (x, y) => paint(x, y, [140, 135, 118]);
+const mix = (a, b, k) => a.map((v, i) => v * (1 - k) + b[i] * k);
+const pane = core.sortPaint(picture((x, y) => (x > 0.3 && x < 0.55 && y > 0.3 && y < 0.6 ? (x < 0.315 || x > 0.535 || y < 0.315 || y > 0.585 ? [96, 92, 80] : mix([36, 62, 110], [128, 124, 112], Math.max(0, (y - 0.42) / 0.18)).map((v) => v + (hash(x * 999, y * 777) - 0.5) * 6)) : wall(x, y))));
+const inPane = maskAt(pane, "drawing");
+check("a window fading to grey is one drawing, and stops at its frame", inPane(0.42, 0.34) > 128 && inPane(0.42, 0.5) > 128 && inPane(0.42, 0.56) > 128 && inPane(0.42, 0.7) === 0 && inPane(0.2, 0.45) === 0, say(pane));
+const ring = (x, y) => { const d = Math.hypot(x - 0.5, y - 0.48); return (d > 0.018 && d < 0.024) || (d < 0.02 && Math.abs(x - 0.5 - (y - 0.48)) < 0.004); };
+const sign = core.sortPaint(picture((x, y) => (Math.abs(x - 0.5) < 0.032 && Math.abs(y - 0.49) < 0.04 ? (ring(x, y) ? [150, 14, 28] : [205, 210, 222]) : wall(x, y))));
+const onSign = maskAt(sign, "drawing");
+check("a small sign comes with its plate", onSign(0.476, 0.522) > 128 && onSign(0.5, 0.48) > 128 && onSign(0.5, 0.56) === 0, say(sign));
+const faint = core.sortPaint(picture((x, y) => mix(wall(x, y), [92, 58, 38], Math.max(0, Math.min(1, (cloud(x * 2, y) - 0.45) / 0.2)))));
+const rusted = maskAt(faint, "rust");
+let soft = 0;
+for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const v = rusted(x / 256, y / 256); if (v > 20 && v < 235) soft++; }
+check("streaks thin out into the wall", soft > 256 * 256 * 0.03, `${say(faint)}; thin on ${Math.round((soft / 65536) * 100)}%`);
+
+// The game cuts a mask at half: a third of the pixels where wear is a third there, not none and not all.
+const ramp = PNG.sync.read(core.scatterWear(PNG.sync.write((() => { const p = new PNG({ width: 1024, height: 1024 }); for (let i = 0; i < 1024 * 1024; i++) { const v = Math.round(((i % 1024) / 1023) * 255); p.data.set([v, v, v, 255], i * 4); } return p; })())));
+const over = (x0, x1) => { let n = 0; for (let y = 0; y < 1024; y++) for (let x = x0; x < x1; x++) if (ramp.data[(y * 1024 + x) * 4] > 127) n++; return n / 1024 / (x1 - x0); };
+const thin = [over(0, 60), over(300, 380), over(480, 540), over(680, 760), over(970, 1024)];
+check("wear is scattered as thickly as it was painted", thin[0] < 0.05 && Math.abs(thin[1] - 0.33) < 0.15 && Math.abs(thin[2] - 0.5) < 0.1 && Math.abs(thin[3] - 0.7) < 0.15 && thin[4] > 0.95, thin.map((v) => v.toFixed(2)).join(" "));
+
 if (process.argv.includes("--sort") || !core.canMatch()) {
   if (!process.argv.includes("--sort")) console.log("This build has no Match a picture: the rest needs npm run build:edgemat.");
   fs.rmSync(data, { recursive: true, force: true });
@@ -138,6 +161,17 @@ try {
   const tris = (test) => glbOut.getRoot().listMeshes().filter((m) => /_LOD_1$/.test(m.getName()) && test(m.listPrimitives()[0].getMaterial().getName())).reduce((q, m) => q + m.listPrimitives()[0].getIndices().getCount() / 3, 0);
   const drawn = tris((m) => /_drawing$/.test(m)), all = tris((m) => !/_drawing$/.test(m));
   check("only on the triangles it lies on", drawn > 0 && drawn < all * 0.6, `${drawn} of ${all}`);
+
+  // ---- sorted by an older EDGEfab -----------------------------------------------------------------------------------
+  {
+    const { sorter, ...old } = core.readPaintedOn(raw(), material());
+    core.writePaintedOn(raw(), material(), { ...old, things: old.things.slice(0, 1) });
+    const { painted } = await core.lookPainted(made.folder, part.name);
+    core.writePaintedOn(raw(), material(), { ...old, things: old.things.map((t, i) => (i === 1 ? { ...t, kind: "grime", found: t.kind } : t)) });
+    const mine = (await core.lookPainted(made.folder, part.name)).painted;
+    check("a part sorted by an older EDGEfab is sorted again, not one someone corrected", painted.things.length === old.things.length && painted.sorter === sorter && mine.things[1].kind === "grime");
+    core.writePaintedOn(raw(), material(), { ...old, sorter });
+  }
 
   // ---- called something else -----------------------------------------------------------------------------------------
   const seen = core.readPaintedOn(raw(), material());

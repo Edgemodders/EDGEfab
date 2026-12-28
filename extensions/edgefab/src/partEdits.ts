@@ -45,11 +45,16 @@ export class PartEdits implements vscode.Disposable {
   private readonly subscriptions: vscode.Disposable[] = [];
   private taking: Promise<void> = Promise.resolve();
   private listening = false;
+  private api?: EdgematDraws;
   private drawing = false;
   private drawAgain = false;
 
   constructor(private readonly hooks: PartEditHooks) {
-    this.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => this.follow()));
+    this.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs((e) => {
+      this.follow();
+      // EDGEmat says a layer changed before VS Code marks its tab: the first change after a save is drawn from here.
+      if (e.changed.some((t) => t.isDirty && this.tabs().some((o) => o.tab === t && !this.shown.has(o.dir)))) void this.draw();
+    }));
     this.follow();
   }
   dispose(): void {
@@ -139,6 +144,8 @@ export class PartEdits implements vscode.Disposable {
         this.hooks.log(`${taken.part} wears ${taken.plain}`);
         for (const n of taken.notes) this.hooks.log(`  Note: ${n}`);
         await this.hooks.changed(taken.item, taken);
+        // Changed again while the save was being taken: what was saved has just been put over it.
+        if (this.tabs().some((t) => t.dir === dir && t.tab.isDirty)) void this.draw();
         vscode.window.setStatusBarMessage(`$(check) EDGEfab: ${taken.part} wears your edits`, 4000);
       } catch (e) {
         this.hooks.log(`${edit.part}'s edits weren't taken: ${message(e)}`);
@@ -155,11 +162,14 @@ export class PartEdits implements vscode.Disposable {
       this.listening = false;
       return;
     }
-    this.subscriptions.push(api.onDidChangeMaterials(() => void this.draw(api as EdgematDraws)));
+    this.api = api as EdgematDraws;
+    this.subscriptions.push(this.api.onDidChangeMaterials(() => void this.draw()));
   }
 
   /** The edits not saved yet, put on the model in its open 3D view. The latest wins: a drag asks many times. */
-  private async draw(api: EdgematDraws): Promise<void> {
+  private async draw(): Promise<void> {
+    const api = this.api;
+    if (!api) return;
     if (this.drawing) {
       this.drawAgain = true;
       return;

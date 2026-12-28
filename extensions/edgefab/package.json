@@ -499,7 +499,7 @@
       {
         "command": "edgefab.gameAssets.clearSearch",
         "title": "Clear the Search",
-        "category": "EDGEfab",
+        "category": "EDGEfab Game Assets",
         "icon": "$(clear-all)"
       },
       {
@@ -517,7 +517,7 @@
       {
         "command": "edgefab.gameAssets.clearFilter",
         "title": "Clear the Filter",
-        "category": "EDGEfab",
+        "category": "EDGEfab Game Assets",
         "icon": "$(clear-all)"
       },
       {
@@ -551,7 +551,7 @@
       {
         "command": "edgefab.desk.clearSearch",
         "title": "Clear the Search",
-        "category": "EDGEfab",
+        "category": "EDGEfab Desk",
         "icon": "$(clear-all)"
       },
       {
@@ -569,7 +569,7 @@
       {
         "command": "edgefab.desk.clearFilter",
         "title": "Clear the Filter",
-        "category": "EDGEfab",
+        "category": "EDGEfab Desk",
         "icon": "$(clear-all)"
       },
       {
@@ -587,7 +587,7 @@
       {
         "command": "edgefab.project.clearFilter",
         "title": "Clear the Filter",
-        "category": "EDGEfab",
+        "category": "EDGEfab Project",
         "icon": "$(clear-all)"
       },
       {
@@ -605,7 +605,7 @@
       {
         "command": "edgefab.library.clearFilter",
         "title": "Clear the Filter",
-        "category": "EDGEfab",
+        "category": "EDGEfab Library",
         "icon": "$(clear-all)"
       },
       {
@@ -617,7 +617,7 @@
       {
         "command": "edgefab.library.clearSearch",
         "title": "Clear the Search",
-        "category": "EDGEfab",
+        "category": "EDGEfab Library",
         "icon": "$(clear-all)"
       }
     ],

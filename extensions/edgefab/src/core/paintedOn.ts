@@ -10,7 +10,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { partPicture } from "./matchBuild";
 import { describeParts, type SwappedDecal } from "./partMaterials";
-import { isWear, maskId, PaintWords, sortPaint, SortSize, type PaintKind } from "./paintSort";
+import { isWear, maskId, PaintWords, sortPaint, Sorter, SortSize, type PaintKind } from "./paintSort";
 import { decode, encodePng, resize } from "./pixels";
 import { itemOf, partOf } from "./weather";
 
@@ -31,6 +31,8 @@ export interface PaintedOn {
   format: 1;
   /** The picture it was found in, by content: found again when the part has another. */
   picture: string;
+  /** The `Sorter` it was found by; 1 when it isn't said. */
+  sorter?: number;
   busy: boolean;
   baseVariation: number;
   /** The main surface first. */
@@ -69,7 +71,9 @@ export function paintedOn(raw: string, material: string, used?: Buffer): Painted
   const bytes = fs.readFileSync(file);
   const picture = maskId(bytes);
   const kept = readPaintedOn(raw, material);
-  if (kept?.picture === picture && kept.things.every((t) => fs.existsSync(maskFile(raw, t.id)))) return kept;
+  // One sorted before EDGEfab learned better is sorted again, unless someone has corrected it or swapped its drawings.
+  const old = !!kept && (kept.sorter ?? 1) < Sorter && !kept.swaps?.length && !kept.things.some((t) => t.found);
+  if (kept?.picture === picture && !old && kept.things.every((t) => fs.existsSync(maskFile(raw, t.id)))) return kept;
   const s = sortPaint(decode(bytes, mimeOf(file)), used && decode(used, "image/png"));
   fs.mkdirSync(paintedDir(raw), { recursive: true });
   const things = s.layers.map((l): PaintedThing => {
@@ -77,7 +81,7 @@ export function paintedOn(raw: string, material: string, used?: Buffer): Painted
     fs.writeFileSync(maskFile(raw, id), l.mask);
     return { id, kind: l.kind, color: l.color, share: l.share };
   });
-  const r: PaintedOn = { format: 1, picture, busy: s.busy, baseVariation: s.baseVariation, things };
+  const r: PaintedOn = { format: 1, picture, sorter: Sorter, busy: s.busy, baseVariation: s.baseVariation, things };
   writePaintedOn(raw, material, r);
   return r;
 }
@@ -135,10 +139,28 @@ function union(masks: Buffer[]): Buffer {
   return encodePng(out);
 }
 
-/** Wear fades into the paint under it: the mask's edge over a few pixels. */
-function soften(mask: Buffer): Buffer {
+const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+/** Soft noise, 0 to 1, its blotches `size` pixels wide. */
+function noise(x: number, y: number, size: number): number {
+  const X = x / size, Y = y / size, i = Math.floor(X), j = Math.floor(Y), f = X - i, g = Y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+}
+/**
+ * Wear thins out into the paint under it as specks further and further apart. The game cuts a layer's mask at half, so a
+ * mask that only fades ends in a hard edge there: each pixel is over or under half by its strength against a noise.
+ */
+export function scatterWear(mask: Buffer): Buffer {
   const p = decode(mask, "image/png");
-  return encodePng(resize(resize(p, SortSize / 2, SortSize / 2), SortSize, SortSize));
+  const soft = resize(resize(p, SortSize / 2, SortSize / 2), SortSize, SortSize);
+  for (let i = 0; i < SortSize * SortSize; i++) {
+    const v = soft.data[i * 4] / 255;
+    if (v <= 0 || v >= 1) continue;
+    const x = i % SortSize, y = (i - x) / SortSize;
+    const q = 0.5 + (noise(x, y, 5) - 0.5) * 0.8 + (noise(x + 311, y + 77, 2) - 0.5) * 0.7;
+    const c = Math.round(255 * Math.max(0, Math.min(1, 0.5 + (v - Math.max(0.06, Math.min(0.94, q))) * 2.5)));
+    soft.data.fill(c, i * 4, i * 4 + 3);
+  }
+  return encodePng(soft);
 }
 
 /**
@@ -155,7 +177,7 @@ export function regionsOf(raw: string, p: PaintedOn | undefined, words?: string)
     if (t.kind === "paint") out.push({ mask: mask(t), painted: "paint", kind: "paint", words });
     else if (isWear(t.kind)) wear.set(t.kind, [...(wear.get(t.kind) ?? []), t]);
   }
-  for (const [kind, ts] of wear) out.push({ mask: soften(union(ts.map(mask))), painted: kind, kind: "wear", words: WearWords[kind] ?? words });
+  for (const [kind, ts] of wear) out.push({ mask: scatterWear(union(ts.map(mask))), painted: kind, kind: "wear", words: WearWords[kind] ?? words });
   return out.slice(0, 6);
 }
 

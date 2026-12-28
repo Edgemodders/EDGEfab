@@ -1525,7 +1525,7 @@ async function onLiveButton(e: LiveEvent): Promise<void> {
   const view = deskView;
   if (!prop || !view) return;
   if (e.button === LiveButtons.stop.id) return matching.get(prop.folder)?.abort();
-  if (matching.has(prop.folder)) return;
+  if (matching.has(prop.folder)) return void vscode.window.showInformationMessage(`EDGEfab: ${prop.title}'s game materials are being drawn. Try that again once it's done.`);
   const part = e.row ? propState(prop).parts.find((p) => p.material === e.row)?.name : undefined;
   if (e.button === LiveButtons.match.id) return matchDeskMaterials(prop, view);
   if (e.button === LiveButtons.part.id && part) return matchDeskMaterials(prop, view, [part]);
@@ -1748,6 +1748,13 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
       return;
     }
     if (await revealOpenTab(glb)) return;
+    // A car or a game prop on the Desk: its tab says its name (and the car's look) too, not view.glb.
+    const other = typeof api?.openModel === "function" ? listDesk().find((e) => isInside(glb!, e.folder)) : undefined;
+    if (other) {
+      const v = other.vehicle ? readVehicleItem(other.folder) : undefined, look = v && findLook(v, v.shown);
+      await api!.openModel!(glb, { title: look ? `${other.title}: ${plainLook(look)}` : viewTitle(other, glb) });
+      return;
+    }
     await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(glb), "redcode.mesh");
   } catch (e) {
     log(`Open in 3D: ${message(e)}`);

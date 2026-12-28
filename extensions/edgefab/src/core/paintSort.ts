@@ -45,6 +45,8 @@ export interface PaintSort {
 }
 
 export const SortSize = 1024;
+/** Raised when the same picture would be sorted another way: a part no one has corrected is then sorted again (paintedOn.ts). */
+export const Sorter = 2;
 /** Under this share of the part a color is noise, and goes to what it is closest to. */
 const Smallest = 0.006;
 /** A drawing may be this small: a sticker, a no smoking sign. */
@@ -57,6 +59,20 @@ const MostLayers = 6;
 const LeastBase = 0.35;
 /** The most of a part its drawings cover together. */
 const MostDrawn = 0.15;
+/** How much changes across four pixels where a drawing ends: less is the same thing fading. */
+const AtOnce = 0.3;
+/** It goes through no gap narrower than twice this and one, in pixels: a soft corner of a frame isn't a way out. */
+const Gap = 3;
+/** The most a drawing grows by its fade and its plate, against its own size. */
+const Plate = 2;
+/** What lies wholly inside a drawing and is smaller than this is part of it, in pixels. */
+const SmallPrint = 200;
+/** Wear with this much of its edge against a drawing is part of that. */
+const Against = 0.6;
+/** How near a drawing its plate begins, and the most pixels of one: a sign, a label. */
+const PlateNear = 4, PlateMost = 4000;
+/** Wear thins out into the paint: from this far on the way to its color it begins to show, and here it is whole. */
+const WearFrom = 0.3, WearFull = 0.6;
 
 const lin = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 function lab(r: number, g: number, b: number): [number, number, number] {
@@ -88,7 +104,7 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
   const inside = new Uint8Array(n);
   let total = 0;
   for (let i = 0; i < n; i++) if (p.data[i * 4 + 3] > 127 && (!um || um.data[i * 4] > 200)) { inside[i] = 1; total++; }
-  const all = (kind: PaintKind, color: string): PaintSort => ({ layers: [{ kind, color, share: 1, mask: png(inside, 1), seen: { hue: 0, chroma: 0, light: 0, ragged: 0, crisp: 0, uneven: 0 } }], busy: false, baseVariation: 0 });
+  const all = (kind: PaintKind, color: string): PaintSort => ({ layers: [{ kind, color, share: 1, mask: png(inside.map((v) => v * 255)), seen: { hue: 0, chroma: 0, light: 0, ragged: 0, crisp: 0, uneven: 0 } }], busy: false, baseVariation: 0 });
   if (total < 64) return all("base", "#808080");
 
   // Each pixel's tone, from a small blur, so grain and compression don't make colors of their own.
@@ -220,7 +236,8 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
     if (over) { goes.set(s.j, over.j); continue; }
     const kind = kindOf(s, base, share);
     // Something drawn has an edge; a color that comes and goes by degrees is a reflection painted in.
-    if (kind === "drawing" && s.crisp < 0.32) goes.set(s.j, base.j);
+    // A strong color in one plain shape may fade on one side, as a window does.
+    if (kind === "drawing" && s.crisp < (s.chroma > 0.2 && s.ragged < 2 ? 0.22 : 0.32)) goes.set(s.j, base.j);
     else kinds.set(s.j, kind);
   }
   const at = (j: number): number => (goes.has(j) ? at(goes.get(j)!) : j);
@@ -229,6 +246,11 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
   if (share("drawing") > MostDrawn) for (const [j, k] of kinds) if (k === "drawing") kinds.set(j, "paint");
   const busy = share("base") < LeastBase || (share("base") < 0.5 && (share("paint") > 0.25 || [...kinds.values()].filter((k) => k === "paint").length > 1));
   if (busy) for (const s of seen) if (s !== base && kinds.has(s.j)) kinds.set(s.j, s.count > total * 0.05 ? "paint" : "drawing");
+
+  // A drawing is more than its strongest color: the rest of a pane that fades to grey, the plate a sign is printed on.
+  // Without this the main surface covers half a window with a hard edge (EDGEweb's run of GM8, 2026-12-28).
+  // Not on a busy picture, whose colors all lie against each other.
+  if (!busy && [...kinds.values()].includes("drawing")) growDrawings();
 
   // Each mask runs a little past the part's own pixels, as a texture's color does, so its edge isn't cut at a seam.
   const past = Int8Array.from(label);
@@ -254,9 +276,15 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
   const layers = groups.map((g): PaintLayer => {
     const m = new Uint8Array(n);
     let count = 0;
-    for (let i = 0; i < n; i++) if (past[i] >= 0 && g.of.has(at(past[i]))) { m[i] = 1; if (label[i] >= 0) count++; }
+    for (let i = 0; i < n; i++) if (past[i] >= 0 && g.of.has(at(past[i]))) { m[i] = 255; if (label[i] >= 0) count++; }
+    // The main surface on its way to the wear's color wears it thinly.
+    if (isWear(g.kind)) for (let i = 0; i < n; i++) if (!m[i] && label[i] >= 0 && at(label[i]) === base.j) {
+      let most = 0;
+      for (const j of g.of) most = Math.max(most, onTheWay({ L: L[i], u: U[i], v: V[i] }, base.tone, seen.find((s) => s.j === j)!.tone));
+      m[i] = Math.round(255 * Math.max(0, Math.min(1, (most - WearFrom) / (WearFull - WearFrom))));
+    }
     const { color, hue, chroma, light, ragged, crisp, uneven } = g.seen;
-    return { kind: g.kind, color, share: +(count / total).toFixed(3), mask: png(m, 1), seen: { hue, chroma, light, ragged, crisp, uneven } };
+    return { kind: g.kind, color, share: +(count / total).toFixed(3), mask: png(m), seen: { hue, chroma, light, ragged, crisp, uneven } };
   });
   const sum = [0, 0, 0], sq = [0, 0, 0];
   let count = 0;
@@ -265,6 +293,87 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
     count++;
   }
   const baseVariation = +Math.min(1, Math.sqrt(sq.reduce((q, v, k) => q + v / count - (sum[k] / count) ** 2, 0) / 3) / 64).toFixed(2);
+  function growDrawings(): void {
+    const own = seen.find((s) => kinds.get(s.j) === "drawing")!.j;
+    const isDrawn = (i: number) => label[i] >= 0 && kinds.get(at(label[i])) === "drawing";
+    /** The pieces of what `is` picks, each its pixels and how much of its edge lies against a drawing. */
+    const pieces = (is: (i: number) => boolean) => {
+      const done = new Uint8Array(n), out: { of: number[]; edge: number; against: number }[] = [];
+      for (let i = 0; i < n; i++) if (!done[i] && label[i] >= 0 && is(i)) {
+        const of = [i];
+        let edge = 0, against = 0;
+        done[i] = 1;
+        for (let q = 0; q < of.length; q++) for (const d of [1, -1, S, -S]) {
+          const o = of[q] + d;
+          if (o < 0 || o >= n || label[o] < 0) continue;
+          if (!is(o)) { edge++; if (isDrawn(o)) against++; } else if (!done[o]) { done[o] = 1; of.push(o); }
+        }
+        out.push({ of, edge, against });
+      }
+      return out;
+    };
+    const total = () => { let c = 0; for (let i = 0; i < n; i++) if (isDrawn(i)) c++; return c; };
+    const join = (is: (i: number) => boolean, against: number) => {
+      const most = total();
+      for (const q of pieces(is)) if (q.edge && q.against > q.edge * against && q.of.length < most) for (const i of q.of) label[i] = own;
+    };
+    const wall = (i: number) => unlike({ L: L[i], u: U[i], v: V[i] }, base.tone) < 0.8;
+    // A sign's plate: small, all of it unlike the wall round it, with the drawing on it.
+    const near = Uint8Array.from(label, (_, i) => (isDrawn(i) ? 1 : 0));
+    const by = crowd(near, S, PlateNear);
+    for (const q of pieces((i) => !isDrawn(i) && kinds.get(at(label[i])) === "base" && L[i] > base.tone.L && !wall(i))) {
+      if (q.of.length > PlateMost || q.of.length < 30) continue;
+      const beside = q.of.reduce((c, i) => c + (by[i] > 0 ? 1 : 0), 0);
+      if (beside > q.of.length * 0.12) for (const i of q.of) label[i] = own;
+    }
+    // A sign's red ring sorted as rust, the dark letters on a yellow plate: small, and lying against a drawing.
+    join((i) => isWear(kinds.get(at(label[i])) ?? "base"), Against);
+
+    // On from each drawing until something changes at once: a pane fading to grey, a sign's plate. One that runs out
+    // over the wall it lies on has no plate, and stays as it was.
+    const blur = (f: Float32Array) => {
+      const w = new Float32Array(n), v = new Float32Array(n), c = Float32Array.from(inside);
+      for (let i = 0; i < n; i++) w[i] = inside[i] ? f[i] : 0;
+      for (const d of [1, S]) for (const a of [w, c]) {
+        for (let i = 0; i < n; i++) v[i] = a[i] + (i >= d ? a[i - d] : 0) + (i + d < n ? a[i + d] : 0);
+        a.set(v);
+      }
+      return w.map((x, i) => (c[i] ? x / c[i] : 0));
+    };
+    const bl = blur(L), bu = blur(U), bv = blur(V);
+    const tone = (i: number): Tone => ({ L: bl[i], u: bu[i], v: bv[i] });
+    const changes = (i: number): boolean => [1, S].some((d) => {
+      const a = i - 2 * d, b = i + 2 * d, from = a >= 0 && inside[a] ? a : i, to = b < n && inside[b] ? b : i;
+      return from !== to && unlike(tone(from), tone(to)) > AtOnce;
+    });
+    const stop = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (label[i] < 0 || kinds.get(at(label[i])) === "paint" || changes(i)) stop[i] = 1;
+    const tight = crowd(stop, S, Gap);
+    for (const q of pieces(isDrawn)) {
+      if (q.of.length < 30) continue;
+      const most = q.of.length * Plate + 400, took: number[] = [], was: number[] = [];
+      const take = (o: number) => { was.push(label[o]); label[o] = own; took.push(o); };
+      for (let k = 0; k < q.of.length + took.length && took.length <= most; k++) {
+        const i = k < q.of.length ? q.of[k] : took[k - q.of.length];
+        for (const d of [1, -1, S, -S]) {
+          const o = i + d;
+          if (o >= 0 && o < n && !stop[o] && !isDrawn(o) && tight[o] === 0) take(o);
+        }
+      }
+      // Then the last pixels up to what stopped it.
+      for (let step = 0, from = 0; step <= Gap + 1 && took.length <= most; step++) {
+        const to = took.length;
+        for (; from < to; from++) for (const d of [1, -1, S, -S]) {
+          const o = took[from] + d;
+          if (o >= 0 && o < n && !isDrawn(o) && label[o] >= 0 && kinds.get(at(label[o])) !== "paint" && (step <= 1 || !stop[o])) take(o);
+        }
+      }
+      if (took.length > most) took.forEach((o, k) => { label[o] = was[k]; });
+    }
+    // What is left inside one, such as the small print on a plate; not the wall seen through a large letter.
+    join((i) => !isDrawn(i) && !wall(i), 0.8);
+    for (const q of pieces((i) => !isDrawn(i))) if (q.edge && q.against === q.edge && q.of.length < SmallPrint) for (const i of q.of) label[i] = own;
+  }
   return { baseVariation, layers: [layers[0], ...layers.slice(1).filter((l) => l.share >= (l.kind === "drawing" ? SmallestDrawn : Smallest)).sort((a, b) => b.share - a.share)], busy };
 }
 
@@ -278,6 +387,15 @@ function crowd(m: Uint8Array, S: number, r: number): Float32Array {
     out[y * S + x] = (sum[y1 * (S + 1) + x1] - sum[y0 * (S + 1) + x1] - sum[y1 * (S + 1) + x0] + sum[y0 * (S + 1) + x0]) / ((x1 - x0) * (y1 - y0));
   }
   return out;
+}
+
+/** How far a tone is on the way from one to another, 0 to 1; 0 when it isn't on the way. */
+function onTheWay(t: Tone, from: Tone, to: Tone): number {
+  const d = [(to.L - from.L) / 0.2, (to.u - from.u) / 0.065, (to.v - from.v) / 0.065], q = [(t.L - from.L) / 0.2, (t.u - from.u) / 0.065, (t.v - from.v) / 0.065];
+  const len = d.reduce((x, v) => x + v * v, 0);
+  if (len < 0.25) return 0;
+  const k = d.reduce((x, v, i) => x + v * q[i], 0) / len;
+  return Math.hypot(...q.map((v, i) => v - d[i] * k)) < 0.45 * Math.sqrt(len) ? Math.min(1, k) : 0;
 }
 
 /** Whether a tone lies on the way from one to another, well off neither end's side. */
@@ -304,8 +422,8 @@ function kindOf(s: Seen, base: Seen, share: number): PaintKind {
   return s.ragged > 25 && share < 0.25 ? "chips" : share > 0.12 ? "paint" : "drawing";
 }
 
-function png(mask: Uint8Array, on: number): Buffer {
+function png(mask: Uint8Array): Buffer {
   const img = blank(SortSize, SortSize, [0, 0, 0, 255]);
-  for (let i = 0; i < mask.length; i++) if (mask[i] === on) img.data.fill(255, i * 4, i * 4 + 3);
+  for (let i = 0; i < mask.length; i++) if (mask[i]) img.data.fill(mask[i], i * 4, i * 4 + 3);
   return encodePng(img);
 }
