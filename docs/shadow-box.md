@@ -59,7 +59,7 @@ Exactly one of `record`, `entity` and `mesh`; the rest is optional.
 | `add(objects, options)` | Puts them beside what is there, to compare. Give each an `at`. The view steps back to see them all, unless `options.keepView` (0.1.9, for `show` too) |
 | `remove(key)` | Takes one out |
 | `turn({ to, by })`, `look({ around, above, distance, height, right, object, reset })`, `light({ around, above, distance, brightness, color, beam })` | What the mouse does, for a tool or an assistant. Since 0.1.9 (EDGEmat's ask, for measuring materials): `above` up to 90, straight down, for the view and the lamp; `look({ object: key })` aims at one object from near enough to see it whole (`''` back to the floor's middle); `beam` the lamp's spread in degrees (20 to 170, 75 at first). To compare materials side by side: `light({ above: 90, distance: 6, beam: 150 })`, `look({ above: 90 })`, `add(..., { keepView: true })`. The exposure stays steady in the box (SB1 step 8, 2026-12-17) |
-| `time('stopped' \| 'running')` | Running lets an animation or an effect play |
+| `time('stopped' \| 'running')` | Running lets an animation or an effect play. An object's own simple motion (`gameTransformAnimatorComponent`, such as EDGEfab's Add Motion) plays with time stopped too (seen 2026-12-29) |
 | `state()` | What is in it, who showed it, the view, the lamp, the time, `mouse`: whether the player has the mouse there, and `takes`: whether the box took the mouse itself, or will once the game is in front (0.1.6 on REDnode 0.102.0) |
 | `close()` | Gives the game back |
 | `open(options)`, `stage()` | For a package that spawns its own objects, such as a person playing a clip: an empty box, and where the middle of its floor is. It takes its own objects out when `closed` comes |

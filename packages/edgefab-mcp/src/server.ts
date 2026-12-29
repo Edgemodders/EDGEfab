@@ -876,7 +876,7 @@ server.registerTool(
       "Axes are the game's: X side to side (the prop's own left is +), Y front to back (its front is +), Z up. spin and swing turn about the axis; bob and slide move along it. " +
       "speed: for spin, degrees a second; for the others, times a second there and back. amount: degrees each way for swing, metres each way for bob and slide. " +
       "pivot, for spin and swing: 'hub' (the middle of its shape), 'middle' (of its box), 'top', 'bottom', 'left', 'right', 'front', 'back', or a point [x, y, z] in metres from the prop's foot. " +
-      "fab_add carries it into the project (again, for a prop already added), the Library too; what moves isn't solid, the rest keeps its collision. REDcode's 3D view doesn't play it. Bending, chains of joints and creatures need a skeleton: not this. Free and offline.",
+      "fab_add carries it into the project (again, for a prop already added), the Library too; what moves isn't solid, the rest keeps its collision. REDcode's 3D view doesn't play it; the Shadow Box in the running game does (fab_shadowbox). Bending, chains of joints and creatures need a skeleton: not this. Free and offline.",
     inputSchema: {
       action: z.enum(["describe", "set", "remove"]).default("describe"),
       prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),

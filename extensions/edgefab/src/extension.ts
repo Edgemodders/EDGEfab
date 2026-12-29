@@ -2784,7 +2784,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (!r) return;
         view.refresh();
         log(`Motion on ${entry.title}: ${r.words}`);
-        const add = await vscode.window.showInformationMessage(`EDGEfab: ${r.words}. ${r.off ? "Add to Project carries it." : "Add to Project carries it into the game; the 3D view here stands still."}`, "Add to Project...");
+        const add = await vscode.window.showInformationMessage(`EDGEfab: ${r.words}. ${r.off ? "Add to Project carries it." : "Add to Project carries it into the game, and View in Shadow Box shows it moving; the 3D view here stands still."}`, "Add to Project...");
         if (add) await addItemToProject(entry.folder, entry.title);
       } catch (e) {
         void vscode.window.showErrorMessage(`EDGEfab: ${e instanceof Error ? e.message : String(e)}`);
