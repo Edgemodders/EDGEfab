@@ -18,7 +18,7 @@ export {
 } from "./edit";
 export { drawPicture, makeModel, renameItem, setSize, type AssetRecord, type FromPictureRequest, type MadeModel, type MakeRequest } from "./make";
 export {
-  addToProject, boxOf, deskItem, entityJson, movingEntityJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,
+  addToProject, boxOf, deskItem, entityJson, movingEntityJson, movingPropJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,
   type AddRequest, type AddResult, type AddedLook, type Collision, type LayerPartAsk, type LayerPartCall, type ProjectFolders, type SwappedPart,
 } from "./addToProject";
 export { entryLooks, isSwapped, MaterialRecipe, type EntryLook, type MaterialSource } from "./keep";
@@ -79,7 +79,11 @@ export {
   type SaveRecipeRequest, type SaveRecipeResult, type Weathering, type WeatheringRecipe,
 } from "./recipe";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
-export { motionWords, readMotion, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
+export {
+  addMotion, describeMotions, hasMotion, motionsWords, planMotion, readMotions, removeMotion, PivotWords, MotionError,
+  type MotionPlan, type MotionRecord, type MotionTarget, type PivotPlace, type PropMotion,
+} from "./propMotion";
+export { motionWords, readMotion, AxisWords, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
 export { isWear, maskId, PaintWords, sortPaint, SortSize, WearKinds, type PaintKind, type PaintLayer, type PaintSort, type Where } from "./paintSort";
 export { drawingOf, drawnNow, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, thinWear, thingsOn, writePaintedOn, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";
 export { drawnDecals, drawnLarge, drawnPicture, lookOver, type DrawnDecal } from "./drawnDecals";

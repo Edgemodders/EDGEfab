@@ -67,6 +67,20 @@ function howToTurn(r: { mouse?: boolean; takes?: boolean; note?: string }, what:
   return `In the game, press F10 once for the mouse, then drag to turn ${what}. Esc leaves.`;
 }
 
+/**
+ * A box that opened can close itself a moment later: the game's menu came up, V died, a save was loaded. Its panel is
+ * gone by then, so what it wrote down is said here (EDGEweb's run, 2026-12-29: a try during a fight showed nothing).
+ */
+async function stayedOpen(title: string, log: (line: string) => void): Promise<void> {
+  log(`Shadow Box: ${title} is in it`);
+  await new Promise((done) => setTimeout(done, 5000));
+  const now = await shadowBoxState("EDGEfab");
+  if (now.ok && (now.result.open || !now.result.note)) return; // still there, or closed by the player
+  const why = now.ok ? now.result.note : now.say;
+  log(`Shadow Box: closed again: ${why}`);
+  void vscode.window.showWarningMessage(`EDGEfab: the Shadow Box didn't stay open. ${why} View it again when the game is quiet: it's quick now.`);
+}
+
 export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<void> {
   const pick = pickOf(item);
   if (!pick) return;
@@ -116,6 +130,7 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
         if (two.ok) {
           const r = two.result as { mouse?: boolean; takes?: boolean; note?: string };
           void vscode.window.showInformationMessage(`EDGEfab: ${pick.item!.title} is in the Shadow Box with its game materials beside it as made. ${howToTurn(r, "them")}`);
+          void stayedOpen(pick.item!.title, hooks.log);
         } else {
           hooks.log(`Shadow Box: ${two.why}: ${two.say}`);
           refuse(two.say);
@@ -129,6 +144,7 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
     const r = await showInShadowBox("EDGEfab", object, { files });
     if (r.ok) {
       void vscode.window.showInformationMessage([`EDGEfab: ${object.title} is in the Shadow Box. ${howToTurn(r.result, "it")}`, ...notes].join(" "));
+      void stayedOpen(object.title ?? "It", hooks.log);
       return;
     }
     hooks.log(`Shadow Box: ${r.why}: ${r.say}`);

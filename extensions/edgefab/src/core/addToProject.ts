@@ -9,7 +9,8 @@
 // Every REDbridge call goes through one call function (docs/tools-together.md, rule 4), so the extension
 // passes REDcode's bridge and the MCP server its own.
 
-import { pieceComponents, type Piece } from "./motion";
+import { animatorChain, hangsFrom, pieceComponents, type Piece } from "./motion";
+import { hasMotion, planMotion, type MotionPlan } from "./propMotion";
 import { isGameItem } from "./gameRecord";
 import { addGameProp } from "./gameAdd";
 import * as fs from "node:fs";
@@ -153,6 +154,8 @@ export interface AddResult {
   gameMaterials?: Record<string, AppliedPart>;
   /** The weathered looks carried in (FMa), each with its own entity; empty when the prop has none. */
   looks: AddedLook[];
+  /** What moves by itself in the game (MOb), in plain words; empty when nothing does. */
+  motion?: string[];
   notes: string[];
 }
 
@@ -228,9 +231,10 @@ const colliderBox = (box: Box, filterData: Json, material: string) => ({
 /**
  * After an import over a template, the mesh still has the template's materials, appearances and physics.
  * Gives it one local material entry per model material (EDGEmat then points each at its .mi), one
- * appearance "default" naming each submesh's material, and the physics the collision needs.
+ * appearance "default" naming each submesh's material, and the physics the collision needs (`solid`: a box round
+ * what stands still, when some of it moves).
  */
-export function fitMesh(json: Json, materials: string[], submeshMaterials: string[], collision: Collision): { box: Box; notes: string[] } {
+export function fitMesh(json: Json, materials: string[], submeshMaterials: string[], collision: Collision, solid?: Box): { box: Box; notes: string[] } {
   const root = json?.Data?.RootChunk;
   if (root?.$type !== "CMesh") throw new AddError("The imported file is not a mesh.");
   const notes: string[] = [];
@@ -256,7 +260,7 @@ export function fitMesh(json: Json, materials: string[], submeshMaterials: strin
     },
   ];
 
-  const box = boxOf(root);
+  const box = solid ?? boxOf(root);
   const params: Json[] = root.parameters ?? [];
   const physicsAt = params.findIndex((p) => p?.Data?.$type === "meshMeshParamPhysics");
   if (collision === "physical") {
@@ -431,6 +435,39 @@ export function movingEntityJson(pieces: Piece[]): Json {
   return entityOf([still, ...pieces.flatMap((p) => pieceComponents(p, use))], [...new Set(pieces.map((p) => p.mesh))]);
 }
 
+/**
+ * A prop's entity with what the modder set moving (MOb): the still parts and each moving one are components on the same
+ * mesh, each showing its own submeshes by its chunk mask, so the prop stays one mesh with its materials and looks.
+ * The game counts a chunk mask over every submesh of the mesh, its levels of detail one after another (read from the
+ * Type-66's doors, 2026-12-29). A still root first, then the solid still parts beside the animators with no parent, as
+ * the game's own rooftop fan has them. What moves isn't solid.
+ */
+export function movingPropJson(mesh: string, name: string, collision: Collision, plan: MotionPlan, appearance = "default"): Json {
+  let ids = 10, handles = 10; // entityJson's own are below
+  const use = { id: () => String(++ids), handle: () => String(++handles) };
+  const root = "entPlaceholderComponent";
+  const components: Json[] = [{ $type: root, id: use.id(), isReplicable: 0, localTransform: worldTransform0(), name: cn(root), parentTransform: null }];
+  const whole = animatorChain(name, plan.whole, { carrier: root, origin: [0, 0, 0] }, use);
+  if (plan.still) {
+    if (plan.whole.length) {
+      components.push(...whole.components, meshComponent("entMeshComponent", mesh, name, use.id(), { chunkMask: plan.still, ...hangsFrom(whole, use) }, appearance));
+    } else {
+      const still = entityJson(mesh, name, plan.solid ? collision : "none", plan.solid ?? { center: [0, 0, 0], half: [0, 0, 0] }, appearance).Data.RootChunk.components as Json[];
+      still[0].chunkMask = plan.still;
+      components.push(...still);
+    }
+  } else components.push(...whole.components);
+  for (const part of plan.parts) {
+    const chain = animatorChain(part.name, part.motions, whole, use);
+    components.push(...chain.components, meshComponent("entMeshComponent", mesh, part.name, use.id(), { chunkMask: part.chunks, ...hangsFrom(chain, use) }, appearance));
+  }
+  return entityOf(components, [mesh]);
+}
+
+/** The prop's entity, moving when it has a motion plan. */
+export const propEntityJson = (mesh: string, name: string, collision: Collision, box: Box, appearance = "default", plan?: MotionPlan): Json =>
+  plan ? movingPropJson(mesh, name, collision, plan, appearance) : entityJson(mesh, name, collision, box, appearance);
+
 function entityOf(components: Json[], meshes: string[]): Json {
   return {
     Header: { WolvenKitVersion: "10.0.0-beta.1", WKitJsonVersion: "0.0.9", GameVersion: 2500, ExportedDateTime: new Date().toISOString(), DataType: "CR2W" },
@@ -565,6 +602,8 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const weathering = readWeather(itemRaw);
   const decalEntries = new Map<string, string>();
   const patches: { file: string; material: string }[] = [];
+  /** The part each patch lies on, so it moves with it. */
+  const patchOn = new Map<string, string>();
   for (const look of weathering.looks) {
     const suffix = look.appearance.slice(itemName.length + 1);
     for (const d of look.decals ?? []) {
@@ -575,6 +614,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
       }
       const entry = `${name}_${suffix}_${d.id}`;
       decalEntries.set(entry, d.mi);
+      patchOn.set(entry, d.part);
       patches.push({ file, material: entry });
     }
   }
@@ -592,6 +632,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
       if (!(await writeDrawingPatch(itemRaw, prepared.glb, of, file))) continue;
       drawings.push({ entry, mi: toGame(folder, `${entry}.mi`), of });
       decalEntries.set(entry, toGame(folder, `${entry}.mi`));
+      patchOn.set(entry, of.material);
       patches.push({ file, material: entry });
     }
     for (const [i, { material, swap }] of decalsOn(itemRaw).entries()) {
@@ -603,6 +644,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
       }
       swaps.push({ entry, material, title: swap.decal.title, ...(swap.decal.world ? { world: swap.decal.mi } : {}) });
       decalEntries.set(entry, swap.decal.world ? toGame(folder, `${entry}.mi`) : swap.decal.mi);
+      patchOn.set(entry, material);
       patches.push({ file, material: entry });
     }
   }
@@ -641,7 +683,11 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const glbMaterials = imported.mesh?.glbMaterials;
   const submeshes = glbMaterials?.length === submeshMaterials.length ? glbMaterials : submeshMaterials;
   const entries = decalEntries.size ? [...prepared.materials, ...decalEntries.keys(), OffEntry] : prepared.materials;
-  const fitted = fitMesh(json, entries, submeshes, collision);
+  // What moves by itself (MOb): which submeshes, about which points, and the box round what stands still.
+  const plan = hasMotion(itemRaw)
+    ? await planMotion({ raw: itemRaw, glb: prepared.glb, height: prepared.size.height, name, chunks: submeshes.map((m) => patchOn.get(m) ?? m), partName: (m) => prepared.parts?.find((p) => p.material === m)?.name ?? m })
+    : undefined;
+  const fitted = fitMesh(json, entries, submeshes, collision, plan?.solid);
   if (decalEntries.size) fitDecals(json, decalEntries, [...drawings, ...swaps].map((d) => d.entry));
   notes.push(...fitted.notes);
   await req.call("cr2w.fromJson", { outFile: meshFile, json: JSON.stringify(json) });
@@ -748,9 +794,10 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
 
   // 5. The entity: the prop to place.
   const entityFile = onDisk(req.project.archive, entity);
-  await req.call("cr2w.fromJson", { outFile: entityFile, json: JSON.stringify(entityJson(mesh, name, collision, fitted.box)) });
+  await req.call("cr2w.fromJson", { outFile: entityFile, json: JSON.stringify(propEntityJson(mesh, name, collision, fitted.box, "default", plan)) });
   written.add(rel(entityFile));
   if (collision === "none") notes.push("It has no collision: V walks through it.");
+  if (plan) notes.push(...plan.words.map((w) => `In the game ${w}.`), ...plan.notes, ...(collision === "none" ? [] : plan.solid ? ["What moves isn't solid: V walks through it. The rest is."] : ["It moves, so it isn't solid: V walks through it."]));
 
   // 5b. Weathered looks (FMa): each part's masks into an .mlmask (REDbridge), its layers through EDGEmat's layerPart as
   // a new appearance, and an entity per look to place it. The prop's own look stays as it is.
@@ -831,7 +878,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     }
     if (added.parts.length || added.decals.length) {
       const lookEntity = onDisk(req.project.archive, added.entity);
-      await req.call("cr2w.fromJson", { outFile: lookEntity, json: JSON.stringify(entityJson(mesh, name, collision, fitted.box, appearance)) });
+      await req.call("cr2w.fromJson", { outFile: lookEntity, json: JSON.stringify(propEntityJson(mesh, name, collision, fitted.box, appearance, plan)) });
       written.add(rel(lookEntity));
       const what = [
         ...(added.parts.length ? [`${added.parts.length} part${added.parts.length === 1 ? "" : "s"} weathered`] : []),
@@ -856,11 +903,12 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     swapped,
     gameMaterials: game.applied,
     looks: looks.filter((l) => l.parts.length || l.decals.length).map((l) => ({ appearance: l.appearance, entity: l.entity, parts: l.parts, decals: l.decals })),
+    ...(plan ? { motion: plan.words } : {}),
     added: new Date().toISOString(),
     files: [...written],
   };
   fs.writeFileSync(record, JSON.stringify(out, null, 2));
   if (asset.license?.source === "tripo" && asset.license.plan === "free") notes.push("Made on Tripo's free plan: the model is Tripo's, so it can't go in a released mod.");
 
-  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, gameMaterials: game.applied, looks, notes };
+  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, gameMaterials: game.applied, looks, motion: plan?.words ?? [], notes };
 }

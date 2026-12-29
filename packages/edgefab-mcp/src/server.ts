@@ -19,6 +19,7 @@ import { z } from "zod";
 import * as edgematCore from "@edgemodders/edgemat-core";
 import { vscodeUserSettings } from "@edgemodders/edgemat-core";
 import {
+  addMotion, describeMotions, motionWords, motionsWords, removeMotion,
   addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
@@ -417,6 +418,7 @@ server.registerTool(
             madeFromPicture: asset?.from?.tripo?.picture?.take,
             size: prepared?.size, sizeUnknown: prepared?.sizeUnknown, parts: prepared?.parts?.map((x: { name: string; material: string }) => ({ name: x.name, material: x.material })),
             submeshes: prepared?.submeshes?.length, view: prepared?.view, glow: prepared?.glow?.length ? prepared.glow : undefined, notes: prepared?.notes,
+            moves: prepared && motionsWords(raw, prepared).length ? motionsWords(raw, prepared) : undefined,
             library: asset?.library ? { path: asset.library.path, version: asset.library.version, note: "In the Library: fab_library_add again updates it there" } : undefined,
             edited: (() => {
               const s = prepared ? editState(folder) : undefined;
@@ -856,6 +858,49 @@ server.registerTool(
         view: r.look.view ? path.join(raw, r.look.view) : undefined,
         notes: r.notes,
       });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "fab_motion",
+  {
+    annotations: OnThisPc,
+    description:
+      "Simple motion on a Desk prop (the extension's Add Motion...): the whole prop, or one of its parts, moves in a loop by itself in the game, with no skeleton and no animation clip: a fan's blades, a sign in the wind, a floating crate. " +
+      "action 'describe' answers the whole prop and each part with its size in metres [side to side, front to back, tall], the motions it has, and `proposed`: each kind as EDGEfab would set it for that shape (a flat round part spins about its thin side at its hub; a sign swings from its top). Look at it first. " +
+      "action 'set' puts one motion on: kind 'spin', 'swing', 'bob' or 'slide'; whatever is left out is what was proposed. One of each kind at a time: the same kind again replaces it, another goes with it (bob and spin: it turns while it floats). " +
+      "action 'remove' takes one kind off, or all of them. " +
+      "Axes are the game's: X side to side (the prop's own left is +), Y front to back (its front is +), Z up. spin and swing turn about the axis; bob and slide move along it. " +
+      "speed: for spin, degrees a second; for the others, times a second there and back. amount: degrees each way for swing, metres each way for bob and slide. " +
+      "pivot, for spin and swing: 'hub' (the middle of its shape), 'middle' (of its box), 'top', 'bottom', 'left', 'right', 'front', 'back', or a point [x, y, z] in metres from the prop's foot. " +
+      "fab_add carries it into the project (again, for a prop already added), the Library too; what moves isn't solid, the rest keeps its collision. REDcode's 3D view doesn't play it. Bending, chains of joints and creatures need a skeleton: not this. Free and offline.",
+    inputSchema: {
+      action: z.enum(["describe", "set", "remove"]).default("describe"),
+      prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
+      part: z.string().optional().describe("The part, by its name or material; left out, the whole prop."),
+      kind: z.enum(["spin", "swing", "bob", "slide"]).optional().describe("For 'set', needed. For 'remove', only this one."),
+      axis: z.enum(["X", "Y", "Z"]).optional(),
+      speed: z.number().positive().max(3600).optional(),
+      amount: z.number().positive().max(179).optional(),
+      reverse: z.boolean().optional().describe("The other way round."),
+      pivot: z.union([z.enum(["hub", "middle", "top", "bottom", "left", "right", "front", "back"]), z.tuple([z.number(), z.number(), z.number()])]).optional(),
+    },
+  },
+  async ({ action, prop, part, kind, axis, speed, amount, reverse, pivot }) => {
+    try {
+      const item = deskItem(prop);
+      if (action === "set") {
+        if (!kind) throw new Error("Pass kind: spin, swing, bob or slide.");
+        const r = await addMotion({ item, part, motion: { kind, axis, speed, amount, reverse, pivot: pivot as [number, number, number] | undefined }, version: __VERSION__ });
+        return text({ part: r.part ?? "the whole prop", set: r.motion, words: r.words, motions: r.motions.map(motionWords), next: "fab_add carries it into the project" });
+      }
+      if (action === "remove") return text(removeMotion({ item, part, kind, version: __VERSION__ }));
+      const d = await describeMotions(item);
+      const plain = (t: (typeof d)["whole"]) => ({ part: t.part ?? "the whole prop", size: t.size.map((v) => +v.toFixed(3)), motions: t.motions, ...(t.motions.length ? { words: t.motions.map(motionWords) } : {}), proposed: Object.values(t.proposed) });
+      return text({ whole: plain(d.whole), parts: d.parts.map(plain), ...(d.partsCant ? { partsCant: d.partsCant } : {}) });
     } catch (e) {
       return failure(e);
     }

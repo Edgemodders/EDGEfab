@@ -17,6 +17,7 @@ import { blenderToGlb, ModelExtensions, needsBlender, type BlenderReport } from 
 import { readWeather, renameWeather, weatherFile } from "./weather";
 import { renamePartMaterials } from "./partMaterials";
 import { renamePaintedOn } from "./paintedOn";
+import { renameMotions } from "./propMotion";
 import { isGameItem, notForGameProps } from "./gameRecord";
 
 /** Tripo's settings for a model from an item's pictures (the words and views come from the item). */
@@ -363,6 +364,7 @@ export async function renameInside(raw: string, name: string): Promise<void> {
   await renameWeather(raw, was, name);
   renamePartMaterials(raw, renamed);
   renamePaintedOn(raw, renamed);
+  renameMotions(raw, renamed);
 }
 
 /**

@@ -8,8 +8,8 @@ import * as path from "node:path";
 import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
-  partMaterialsView, plainChoice, readPartMaterials, canUndoMatch,
-  type EditRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
+  partMaterialsView, plainChoice, readPartMaterials, canUndoMatch, motionWords, readMotions,
+  type EditRecord, type MotionRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 
 const GroupWords: Record<string, string> = { body: "Body", glass: "Glass", wheels: "Wheels", lights: "Lights", interior: "Interior", extras: "Stickers and extras" };
@@ -41,6 +41,8 @@ export interface DeskEntry {
   looks?: WeatherLook[];
   /** Game materials on its parts (GM1), by part material. */
   gameMaterials?: Record<string, PartChoice>;
+  /** What moves by itself in the game (MOb). */
+  motion?: MotionRecord;
   /** The last Match Materials can be undone (GM6). */
   matched?: boolean;
   /** Its parts the modder locked, by material. */
@@ -84,7 +86,7 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const looks = prepared ? readWeather(raw).looks : [];
       const gameMaterials = prepared ? readPartMaterials(raw).parts : undefined;
       const lockedParts = prepared ? readPartMaterials(raw).locked : undefined;
-      entries.push({ folder, id: asset.id, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
+      entries.push({ folder, id: asset.id, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, motion: prepared ? readMotions(raw) : undefined, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -232,6 +234,11 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
           open: drawn ? view : undefined,
         });
       }
+      const moves = [
+        ...(entry.motion?.whole.length ? [`the whole prop ${entry.motion.whole.map(motionWords).join(" and ")}`] : []),
+        ...Object.entries(entry.motion?.parts ?? {}).map(([m, l]) => `${p.parts?.find((x) => x.material === m)?.name ?? m} ${l.map(motionWords).join(" and ")}`),
+      ];
+      if (moves.length) lines.push({ kind: "line", label: `Moves by itself${moves.length > 1 ? `, ${moves.length} things` : ""}`, detail: moves.join("; "), icon: "sync", tooltip: `${moves.join("\n")}\n\nAdd to Project carries it into the game, where it moves by itself and what moves isn't solid. The 3D view here stands still. Add Motion... changes it or takes it off.` });
       for (const look of entry.looks ?? []) {
         const raw = path.join(entry.folder, "source", "raw", entry.name);
         // By the part's own name (a game prop's materials are the game's entries, which don't start with its name).
@@ -309,9 +316,10 @@ Add to Library again updates it there, one version up.` });
       const chosen = item.entry.gameMaterials?.[item.material];
       const t = new vscode.TreeItem(item.name, vscode.TreeItemCollapsibleState.None);
       const locked = !!item.entry.lockedParts?.includes(item.material);
-      t.description = `${locked ? "locked, " : ""}${chosen ? plainChoice(chosen) : "its own texture"}, ${Math.round(item.share * 100)}%`;
+      const moves = item.entry.motion?.parts[item.material];
+      t.description = `${locked ? "locked, " : ""}${chosen ? plainChoice(chosen) : "its own texture"}, ${Math.round(item.share * 100)}%${moves?.length ? `, ${moves.map((m) => ({ spin: "spins", swing: "swings", bob: "bobs", slide: "slides" })[m.kind]).join(" and ")}` : ""}`;
       t.iconPath = new vscode.ThemeIcon(locked ? "lock" : chosen ? "symbol-color" : "circle-outline");
-      t.tooltip = `${item.name} (${item.material}), ${Math.round(item.share * 100)}% of the prop's surface\n${chosen ? `Wears ${plainChoice(chosen)} on the Desk${chosen.why ? `: ${chosen.why}` : ""}` : "Wears its own painted texture"}${locked ? "\nLocked: nothing changes it until you unlock it" : ""}\n\nClick to give it one of the game's materials, or take it off.`;
+      t.tooltip = `${item.name} (${item.material}), ${Math.round(item.share * 100)}% of the prop's surface\n${chosen ? `Wears ${plainChoice(chosen)} on the Desk${chosen.why ? `: ${chosen.why}` : ""}` : "Wears its own painted texture"}${locked ? "\nLocked: nothing changes it until you unlock it" : ""}${moves?.length ? `\nIn the game it ${moves.map(motionWords).join(" and ")}` : ""}\n\nClick to give it one of the game's materials, or take it off.`;
       t.contextValue = locked ? "propPart.locked" : chosen && chosen.kind !== "game" ? "propPart.edit" : "propPart"; // not "desk...": the prop's own menus match /^desk/
       t.command = { command: "edgefab.gameMaterial", title: "Use a Game Material...", arguments: [item] };
       return t;

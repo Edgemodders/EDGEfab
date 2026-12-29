@@ -34,6 +34,7 @@ import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blend
 import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
 import { PartEdits, tidyEditing } from "./partEdits";
+import { motionOnDesk } from "./motionPick";
 import { liveApi, LiveButtons, LivePass, replaceAllButton, restingSection, type LiveApi, type LiveEvent, type PropState, type Told } from "./matchLive";
 
 declare const __VERSION__: string;
@@ -2767,6 +2768,20 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.decal", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.prepared) await decalDeskPart(entry, view);
+    }),
+    vscode.commands.registerCommand("edgefab.motion", async (item: unknown) => {
+      const entry = entryOf(item);
+      if (!entry?.prepared) return;
+      try {
+        const r = await motionOnDesk({ folder: entry.folder, title: entry.title, material: partRowOf(item), version: __VERSION__ });
+        if (!r) return;
+        view.refresh();
+        log(`Motion on ${entry.title}: ${r.words}`);
+        const add = await vscode.window.showInformationMessage(`EDGEfab: ${r.words}. ${r.off ? "Add to Project carries it." : "Add to Project carries it into the game; the 3D view here stands still."}`, "Add to Project...");
+        if (add) await addItemToProject(entry.folder, entry.title);
+      } catch (e) {
+        void vscode.window.showErrorMessage(`EDGEfab: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }),
     vscode.commands.registerCommand("edgefab.gameMaterial", async (item: unknown) => {
       const entry = entryOf(item);

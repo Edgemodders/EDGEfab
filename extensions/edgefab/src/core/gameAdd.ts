@@ -19,7 +19,9 @@ import { readGame } from "./gameRecord";
 import { putNormalUnder } from "./weatherOver";
 import { readWeather } from "./weather";
 import type { AssetRecord } from "./make";
-import { boxOf, entityJson, onDisk, toGame, AddError, DefaultCollision, type AddRequest, type AddResult, type AddedLook } from "./addToProject";
+import { readPrepared } from "./prepare";
+import { hasMotion, planMotion } from "./propMotion";
+import { boxOf, propEntityJson, onDisk, toGame, AddError, DefaultCollision, type AddRequest, type AddResult, type AddedLook } from "./addToProject";
 
 export async function addGameProp(req: AddRequest): Promise<AddResult> {
   const log = req.log ?? (() => undefined);
@@ -62,9 +64,17 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
   const box = boxOf(root);
   if (collision === "physical" && !hasPhysics) notes.push("The game's mesh has no collision of its own, so V may walk through it: try the box collision setting.");
 
+  // What moves by itself (MOb): the mesh's submeshes by the entry each wears in its first appearance.
+  const parts = readPrepared(itemRaw);
+  const chunks = ((root.appearances?.[0]?.Data?.chunkMaterials ?? []) as unknown[]).map((c) => String((c as { $value?: string })?.$value ?? c));
+  const plan = parts && hasMotion(itemRaw)
+    ? await planMotion({ raw: itemRaw, glb: parts.glb, height: parts.size.height, name, chunks, partName: (m) => game.parts.find((p) => p.material === m)?.name ?? m })
+    : undefined;
+  if (plan) notes.push(...plan.words.map((w) => `In the game ${w}.`), ...plan.notes, plan.solid ? "What moves isn't solid, but the game's own collision still stands where it rests." : "It moves, so it isn't solid: V walks through it.");
+
   // 2. The prop in its own look.
   const entityFile = onDisk(req.project.archive, entity);
-  await req.call("cr2w.fromJson", { outFile: entityFile, json: JSON.stringify(entityJson(mesh, name, collision, box, first)) });
+  await req.call("cr2w.fromJson", { outFile: entityFile, json: JSON.stringify(propEntityJson(mesh, name, collision, box, first, plan)) });
   written.add(rel(entityFile));
 
   // 3. Each look: its parts layered through EDGEmat as a new appearance, an entity to place it.
@@ -127,7 +137,7 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
     if (look.decals?.length) notes.push(`The look ${suffix}: its ${look.decals.length} decal${look.decals.length === 1 ? "" : "s"} stay on the Desk for now; a game prop's decals go into the project in a later step.`);
     if (added.parts.length) {
       const lookEntity = onDisk(req.project.archive, added.entity);
-      await req.call("cr2w.fromJson", { outFile: lookEntity, json: JSON.stringify(entityJson(mesh, name, collision, box, appearance)) });
+      await req.call("cr2w.fromJson", { outFile: lookEntity, json: JSON.stringify(propEntityJson(mesh, name, collision, box, appearance, plan)) });
       written.add(rel(lookEntity));
       notes.push(`The look ${suffix} is ${added.entity}: place it as the prop in that look (${added.parts.length} part${added.parts.length === 1 ? "" : "s"} weathered).`);
     }
@@ -148,9 +158,10 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
     materials: [],
     swapped: [],
     looks: looks.filter((l) => l.parts.length).map((l) => ({ appearance: l.appearance, entity: l.entity, parts: l.parts, decals: [] })),
+    ...(plan ? { motion: plan.words } : {}),
     added: new Date().toISOString(),
     files: [...written],
   };
   fs.writeFileSync(record, JSON.stringify(out, null, 2));
-  return { mesh, entity, raw: "", record, collision, materials: [], files: [...written], replaced, kept: [], swapped: [], looks, notes };
+  return { mesh, entity, raw: "", record, collision, materials: [], files: [...written], replaced, kept: [], swapped: [], looks, motion: plan?.words ?? [], notes };
 }

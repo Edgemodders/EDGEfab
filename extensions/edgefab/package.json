@@ -311,6 +311,12 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.motion",
+        "title": "Add Motion...",
+        "category": "EDGEfab",
+        "icon": "$(sync)"
+      },
+      {
         "command": "edgefab.gameMaterial",
         "title": "Use a Game Material...",
         "category": "EDGEfab",
@@ -1073,6 +1079,16 @@
           "group": "1@10"
         },
         {
+          "command": "edgefab.motion",
+          "when": "view == edgefab.desk && viewItem =~ /^desk/",
+          "group": "1@11"
+        },
+        {
+          "command": "edgefab.motion",
+          "when": "view == edgefab.desk && viewItem =~ /^propPart/",
+          "group": "1@4"
+        },
+        {
           "command": "edgefab.matchMaterials",
           "when": "view == edgefab.desk && viewItem =~ /^desk(?!.*\\.game)/",
           "group": "1@8"
@@ -1274,6 +1290,10 @@
         },
         {
           "command": "edgefab.decal",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.motion",
           "when": "false"
         },
         {

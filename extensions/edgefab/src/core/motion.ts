@@ -104,6 +104,52 @@ const bindTo = (name: string, handle: () => string): Json => ({
   },
 });
 
+/** A motion with the point it turns about, in the prop's own axes, in metres. */
+export interface PlacedMotion {
+  motion: Motion;
+  at: Vec3;
+}
+
+/** The numbers unused in an entity, for its handles and component ids. */
+export interface EntityNumbers {
+  handle: () => string;
+  id: () => string;
+}
+
+/**
+ * An animator per motion, the outermost first, each carried by the one before it and standing at its own pivot. What
+ * the last one carries is placed from `origin`, the last pivot.
+ */
+export function animatorChain(name: string, motions: PlacedMotion[], from: { carrier: string; origin: Vec3 }, use: EntityNumbers): { components: Json[]; carrier: string; origin: Vec3 } {
+  let { carrier, origin } = from;
+  const components = motions.map(({ motion, at }, i): Json => {
+    const own = `${name}_motion${motions.length > 1 ? `_${i + 1}` : ""}`;
+    const made = {
+      $type: "gameTransformAnimatorComponent",
+      animations: [{
+        $type: "gameTransformAnimationDefinition",
+        autoStart: 1, autoStartDelay: 0, looping: 1, name: cn(motion.kind.toUpperCase()), reverse: 0, timeScale: 1, timesToPlay: 1,
+        timeline: { $type: "gameTransformAnimationTimeline", items: timeline(motion, use.handle) },
+      }],
+      id: use.id(),
+      isReplicable: 0,
+      localTransform: placed([at[0] - origin[0], at[1] - origin[1], at[2] - origin[2]]),
+      name: cn(own),
+      parentTransform: bindTo(carrier, use.handle),
+    };
+    carrier = own;
+    origin = at;
+    return made;
+  });
+  return { components, carrier, origin };
+}
+
+/** What a mesh component carried by a chain gets: where it hangs, so that it stands in its own place at rest. */
+export const hangsFrom = (chain: { carrier: string; origin: Vec3 }, use: EntityNumbers): Json => ({
+  localTransform: placed([-chain.origin[0], -chain.origin[1], -chain.origin[2]]),
+  parentTransform: bindTo(chain.carrier, use.handle),
+});
+
 /**
  * The components of one piece: an animator per motion, each carried by the one before it, and the mesh carried by the
  * last, moved so that its pivot sits on it. What nothing carries is carried by `root`, the entity's still first
@@ -114,35 +160,25 @@ export function pieceComponents(piece: Piece, use: { root: string; handle: () =>
   const pivot = piece.pivot ?? [0, 0, 0];
   const motions = piece.motions ?? [];
   if (!motions.length) return [use.mesh(piece, { localTransform: placed([at[0] - pivot[0], at[1] - pivot[1], at[2] - pivot[2]]), parentTransform: bindTo(use.root, use.handle) })];
-  const out: Json[] = [];
-  let carrier = use.root;
-  motions.forEach((motion, i) => {
-    const name = `${piece.name}_motion${motions.length > 1 ? `_${i + 1}` : ""}`;
-    out.push({
-      $type: "gameTransformAnimatorComponent",
-      animations: [{
-        $type: "gameTransformAnimationDefinition",
-        autoStart: 1, autoStartDelay: 0, looping: 1, name: cn(motion.kind.toUpperCase()), reverse: 0, timeScale: 1, timesToPlay: 1,
-        timeline: { $type: "gameTransformAnimationTimeline", items: timeline(motion, use.handle) },
-      }],
-      id: use.id(),
-      isReplicable: 0,
-      localTransform: placed(i ? undefined : at),
-      name: cn(name),
-      parentTransform: bindTo(carrier, use.handle),
-    });
-    carrier = name;
-  });
-  out.push(use.mesh(piece, { localTransform: placed([-pivot[0], -pivot[1], -pivot[2]]), parentTransform: bindTo(carrier, use.handle) }));
-  return out;
+  const chain = animatorChain(piece.name, motions.map((motion) => ({ motion, at })), { carrier: use.root, origin: [0, 0, 0] }, use);
+  return [...chain.components, use.mesh(piece, hangsFrom({ carrier: chain.carrier, origin: pivot }, use))];
 }
+
+/** Each direction in plain words, by the kind of motion: a prop's front faces along Y. */
+export const AxisWords: Record<MotionKind, Record<Axis, string>> = {
+  spin: { Z: "level, like a turntable", Y: "upright, like a fan seen from the front", X: "upright, like a wheel seen from the side" },
+  swing: { Y: "side to side, like a pendulum", X: "front to back, like a swing", Z: "like a door on its hinge" },
+  bob: { Z: "up and down", X: "side to side", Y: "forward and back" },
+  slide: { X: "side to side", Y: "forward and back", Z: "up and down" },
+};
 
 /** A motion in plain words, for a row or a message. */
 export function motionWords(motion: Motion): string {
   const m = readMotion(motion);
   const n = (v: number) => String(Number(v.toFixed(2)));
   const every = `every ${n(1 / m.speed)} s`;
-  if (m.kind === "spin") return `spins about ${m.axis}, once every ${n(360 / m.speed)} s${m.reverse ? ", the other way" : ""}`;
-  if (m.kind === "swing") return `swings ${n(m.amount)}° to each side, ${every}`;
-  return `${m.kind === "bob" ? "bobs" : "slides"} ${n(m.amount * 100)} cm each way, ${every}`;
+  const way = AxisWords[m.kind][m.axis];
+  if (m.kind === "spin") return `spins ${way}, once every ${n(360 / m.speed)} s${m.reverse ? ", the other way round" : ""}`;
+  if (m.kind === "swing") return `swings ${way}, ${n(m.amount)}° each way, ${every}`;
+  return `${m.kind === "bob" ? "bobs" : "slides"} ${way}, ${n(m.amount * 100)} cm each way, ${every}`;
 }

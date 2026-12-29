@@ -886,11 +886,11 @@ No skeleton, no clip, nothing from REDcode's editor or REDbridge's rig import.
 
 | Stage | What | State |
 |---|---|---|
-| **MOa The check** | Core `motion.ts` writes the components; six simple shapes in a test project, seen in the game | Built 2026-12-23. In the game 2026-12-28 (EDGEweb's run): every motion works, the swing too; shapes that start with a moving piece stood too low, mended with a still root first, to be seen again (EF18) |
-| **MOb In EDGEfab** | **Add Motion...** on a Desk prop or one of its parts: pick the loop, the speed, the direction. The pivot is proposed from the part's shape (a hub's middle, a hinge's edge), moved by the modder. Kept on the Desk, carried by Add to Project (the part split into a mesh of its own), the Library and the Shadow Box. MCP too | After MOa passes |
-| **MOc Seen before the game** | The loop playing in REDcode's 3D view | Needs a small call from REDcode; asked when MOb starts |
+| **MOa The check** | Core `motion.ts` writes the components; six simple shapes in a test project, seen in the game | Built 2026-12-23. In the game 2026-12-28 (EDGEweb's run): every motion works, the swing too; shapes that start with a moving piece stood too low, mended with a still root first. **Passed 2026-12-29** (all 7 steps) |
+| **MOb In EDGEfab** | **Add Motion...** on a Desk prop or one of its parts: pick the loop, the speed, the direction. The pivot is proposed from the part's shape (a hub's middle, a hinge's edge), moved by the modder. Kept on the Desk, carried by Add to Project, the Library and the Shadow Box. MCP `fab_motion` | **Built 2026-12-29**, offline checks pass; VS Code and the game to run (testing.md, "MOb: Add Motion"). The part isn't split into a mesh of its own, as first planned: the prop stays one mesh, and each moving part is a component that shows only its own submeshes (a chunk mask), so materials, looks and decals are untouched |
+| **MOc Seen before the game** | The loop playing in REDcode's 3D view | Needs a small call from REDcode: [REDcode #68](https://github.com/Edgemodders/REDcode/issues/68), filed 2026-12-29 |
 
-**Open:** collision on a moving part (the game's fans have none on their blades), what the motion does far away, and whether it plays in the Shadow Box while time is stopped.
+**Settled 2026-12-29:** what moves isn't solid, as on the game's own fans; the rest of the prop keeps its collision. **Open:** what the motion does far away, and whether it plays in the Shadow Box while time is stopped.
 
 **F7a keeps** what needs bones: bending, a chain of joints, a creature, a flag. It stays where it was in the order.
 

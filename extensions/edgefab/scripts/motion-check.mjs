@@ -22,7 +22,7 @@ const check = (what, ok, detail = "") => {
 const refused = (f) => { try { f(); return ""; } catch (e) { return e.message; } };
 
 // ---- the words ------------------------------------------------------------------------------------------------------
-check("a motion in plain words", core.motionWords({ kind: "spin", axis: "Y", speed: 45 }) === "spins about Y, once every 8 s" && core.motionWords({ kind: "bob", speed: 0.25 }) === "bobs 15 cm each way, every 4 s");
+check("a motion in plain words", core.motionWords({ kind: "spin", axis: "Y", speed: 45 }) === "spins upright, like a fan seen from the front, once every 8 s" && core.motionWords({ kind: "bob", speed: 0.25 }) === "bobs up and down, 15 cm each way, every 4 s");
 check("what the game can't play is refused", /more than 0/.test(refused(() => core.readMotion({ kind: "spin", speed: 0 }))) && /use spin/.test(refused(() => core.readMotion({ kind: "swing", speed: 1, amount: 200 }))) && /isn't a motion/.test(refused(() => core.readMotion({ kind: "pulse", speed: 1 }))));
 
 // ---- the shapes: flat faces, one plain color each, some of them lit ----------------------------------------------------
