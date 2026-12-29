@@ -295,6 +295,10 @@ export function fitDecals(json: Json, decals: Map<string, string>, shown: string
     if (!inst) throw new AddError(`The mesh has no entry ${entry} for its decal.`);
     inst.baseMaterial = rp(mi);
     inst.values = [];
+    // chunk_invisible.mi hides by its picture's empty alpha, which counts only with the mask on, and the instance's own
+    // word wins over the .mi's: at 0 the patch is a white plate in every other look (EDGEweb's run of FMb, 2026-12-29).
+    // As the dumpster's: 1 on its "off", 0 on its decals.
+    inst.enableMask = entry === OffEntry ? 1 : 0;
   }
   for (const a of (root.appearances ?? []) as Json[]) {
     const chunks = a.Data?.chunkMaterials as Json[] | undefined;

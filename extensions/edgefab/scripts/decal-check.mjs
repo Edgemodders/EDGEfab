@@ -192,6 +192,7 @@ try {
     return e && (m.localMaterialBuffer?.materials?.[e.index] ?? m.preloadLocalMaterialInstances?.[e.index]?.Data);
   };
   check("an entry per decal on its game .mi, and off on chunk_invisible.mi", cname(inst("crate_stickers_decal_1")?.baseMaterial?.DepotPath) === dope && cname(inst("crate_stickers_decal_4")?.baseMaterial?.DepotPath) === bumps.mi && /chunk_invisible\.mi$/.test(cname(inst("off")?.baseMaterial?.DepotPath) ?? ""), entries.join(", "));
+  check("off has its mask on, so it hides; the decals don't", Number(inst("off")?.enableMask) === 1 && ["crate_stickers_decal_1", "crate_stickers_decal_4"].every((n) => Number(inst(n)?.enableMask) === 0), `off ${inst("off")?.enableMask}`);
   const apps = Object.fromEntries((m.appearances ?? []).map((a) => [cname(a.Data.name), (a.Data.chunkMaterials ?? []).map(cname)]));
   const def = apps.default ?? [], st = apps.crate_stickers ?? [];
   const decalAt = st.map((c, i) => (/decal_/.test(c) ? i : -1)).filter((i) => i >= 0);
