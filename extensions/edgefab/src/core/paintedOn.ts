@@ -27,6 +27,8 @@ export interface PaintedThing {
   share: number;
   /** A second paint of plain dark pieces (PaintLayer.solid). */
   solid?: true;
+  /** The main surface in another color (PaintLayer.same). */
+  same?: true;
 }
 
 export interface PaintedOn {
@@ -45,7 +47,7 @@ export interface PaintedOn {
 export type PaintedSwap = Pick<SwappedDecal, "spot" | "scale"> & Partial<Pick<SwappedDecal, "overlay" | "decal">>;
 
 /** A region to match, as EDGEmat takes it (its GivenRegion, EDGEmat #32), with what it is. */
-export interface PaintedRegion { mask: Buffer; painted: PaintKind; words?: string; kind: "paint" | "wear"; microblend?: string }
+export interface PaintedRegion { mask: Buffer; painted: PaintKind; words?: string; kind: "paint" | "wear"; microblend?: string; /** To be the main surface in its own color. */ same?: true }
 
 export const paintedDir = (raw: string) => path.join(raw, "painted_on");
 const recordFile = (raw: string, material: string) => path.join(paintedDir(raw), `${material}.json`);
@@ -79,12 +81,13 @@ export function paintedOn(raw: string, material: string, used?: Buffer, share = 
   // One sorted before EDGEfab learned better is sorted again, unless someone has corrected it or swapped its drawings.
   const old = !!kept && (kept.sorter ?? 1) < Sorter && !kept.swaps?.length && !kept.things.some((t) => t.found);
   if (kept?.picture === picture && !old && kept.things.every((t) => fs.existsSync(maskFile(raw, t.id)))) return kept;
-  const s = sortPaint(decode(bytes, mimeOf(file)), used && decode(used, "image/png"), share >= SidesShare && (where ?? true));
+  const at = where?.();
+  const s = sortPaint(decode(bytes, mimeOf(file)), used && decode(used, "image/png"), share >= SidesShare && (at ? () => at : true), at);
   fs.mkdirSync(paintedDir(raw), { recursive: true });
   const things = s.layers.map((l): PaintedThing => {
     const id = maskId(l.mask);
     fs.writeFileSync(maskFile(raw, id), l.mask);
-    return { id, kind: l.kind, color: l.color, share: l.share, ...(l.solid ? { solid: true } : {}) };
+    return { id, kind: l.kind, color: l.color, share: l.share, ...(l.solid ? { solid: true } : {}), ...(l.same ? { same: true } : {}) };
   });
   const r: PaintedOn = { format: 1, picture, sorter: Sorter, busy: s.busy, baseVariation: s.baseVariation, things };
   writePaintedOn(raw, material, r);
@@ -175,7 +178,9 @@ export function regionsOf(raw: string, p: PaintedOn | undefined, words?: string)
   const wear = new Map<PaintKind, PaintedThing[]>();
   for (const t of on) {
     // One paint fades into the next as wear does, in grain; a floor's straight edge stays one.
-    if (t.kind === "paint") out.push({ mask: thinWear(mask(t)), painted: "paint", kind: "paint", microblend: WearBlend, words });
+    // Whole pieces of another color end where they end.
+    if (t.kind === "paint" && t.same) out.push({ mask: mask(t), painted: "paint", kind: "paint", words, same: true });
+    else if (t.kind === "paint") out.push({ mask: thinWear(mask(t)), painted: "paint", kind: "paint", microblend: WearBlend, words });
     else if (isWear(t.kind)) wear.set(t.kind, [...(wear.get(t.kind) ?? []), t]);
   }
   for (const [kind, ts] of wear) out.push({ mask: thinWear(union(ts.map(mask))), painted: kind, kind: "wear", microblend: WearBlend, words: WearWords[kind] ?? words });

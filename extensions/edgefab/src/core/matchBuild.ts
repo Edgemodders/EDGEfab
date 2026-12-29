@@ -232,6 +232,26 @@ export async function buildMatch(req: BuildMatchRequest): Promise<BuiltMatch> {
 /** A kept match's masks. */
 export const choiceMask = (raw: string, id: string) => path.join(raw, "game_materials", "masks", `${id}.png`);
 
+/**
+ * A panel in another color is the same material as the rest of its part: painted metal beside painted metal, not the
+ * plastic sheet whose color came closest (EDGEweb's run of GM8 step 10, 2026-12-29). Answers the choice with the main
+ * surface in those places, in their own colors, to be built again; undefined when there is nothing to change.
+ */
+export function inMainSurface(c: MatchChoice, b: BuiltMatch, given?: PaintedRegion[]): MatchChoice | undefined {
+  const main = c.regions[0];
+  let changed = false;
+  const regions = c.regions.map((r, i) => {
+    const l = b.layerList[i];
+    if (!i || !given?.[l.region - 1]?.same || r.surface.toLowerCase() === main.surface.toLowerCase()) return r;
+    const own = b.match.regions.find((x) => x.index + 1 === l.region)?.color;
+    if (!own) return r;
+    changed = true;
+    const { hex: _, ...rest } = r;
+    return { ...rest, surface: main.surface, title: main.title, color: own.hex, colorTitle: `${own.plain}, new`, roughness: main.roughness, metal: main.metal, bumps: main.bumps };
+  });
+  return changed ? { ...c, regions } : undefined;
+}
+
 /** What a build chose, to keep on the Desk; `given` what it was built from, when the things on the part were sorted. */
 export function choiceOf(b: BuiltMatch, words?: string, given?: PaintedRegion[]): MatchChoice {
   const regions = b.layerList.map((l) => {

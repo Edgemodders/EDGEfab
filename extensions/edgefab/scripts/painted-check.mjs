@@ -29,7 +29,7 @@ const smooth = (x, y) => {
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
 };
 const cloud = (x, y) => smooth(x * 5, y * 5) * 0.55 + smooth(x * 13 + 7, y * 13) * 0.3 + smooth(x * 40, y * 40 + 3) * 0.15;
-const Size = 512;
+const Size = 512, N0 = core.SortSize;
 const picture = (at) => {
   const p = new PNG({ width: Size, height: Size });
   for (let y = 0; y < Size; y++) for (let x = 0; x < Size; x++) p.data.set([...at(x / Size, y / Size).map((v) => Math.max(0, Math.min(255, Math.round(v)))), 255], (y * Size + x) * 4);
@@ -100,6 +100,28 @@ const green = wears(0.1, 0.2), pale = wears(0.8, 0.44), beige = wears(0.3, 0.65)
 const mid = Math.max(...wallAt.map((w) => { const a = [...Array(20)].map((_, i) => w.at(0.3 + i * 0.02, 0.2)); return a.filter((v) => v > 20 && v < 235).length; }));
 check("a wall in several paints is each of them, one fading into the next, with the rust over both", new Set([green, pale, beige]).size === 3 && mid > 1 && share(walls, "rust") > 0.01, `green ${green}, pale ${pale}, beige ${beige}, ${mid} steps between; ${say(walls)}`);
 check("a curtain and a plain piece near the rust's color stay as painted, whole", [[0.66, 0.51], [0.72, 0.57], [0.79, 0.64], [0.86, 0.51], [0.91, 0.56]].every(([x, y]) => drawnOn(x, y) > 128) && drawnOn(0.3, 0.65) === 0 && drawnOn(0.1, 0.2) === 0 && !rustOn(0.91, 0.56), say(walls));
+// A clean object in small pieces: a red panel, whole pieces of a dark paint, one of them with the red beside it, and slivers thinner than the mask of what is used sees.
+const slivers = [...Array(12)].map((_, i) => [0.62 + i * 0.03, 0.72, 0.62 + i * 0.03 + 0.0012, 0.92]);
+const bits = [[0.02, 0.02, 0.55, 0.9], [0.6, 0.02, 0.78, 0.2], [0.6, 0.24, 0.78, 0.42], [0.82, 0.02, 0.98, 0.3], ...slivers], bitAt = (x, y) => bits.findIndex((q) => inBox(x, y, ...q));
+const Fine = 2048, tidyPicture = new PNG({ width: Fine, height: Fine });
+for (let y = 0; y < Fine; y++) for (let x = 0; x < Fine; x++) {
+  const [u, v] = [(x + 0.5) / Fine, (y + 0.5) / Fine], k = bitAt(u, v);
+  tidyPicture.data.set([...(k < 0 ? [0, 0, 0] : k > 3 ? [54, 54, 54] : k === 0 && v < 0.75 ? [200, 38, 42] : [58, 28, 28]), 255], (y * Fine + x) * 4);
+}
+const tidyUsed = picture((x, y) => { const k = bitAt(x, y); return k >= 0 && k < 4 ? [255, 255, 255] : [0, 0, 0]; });
+const tidyOn = { pos: new Float32Array(N0 * N0 * 3), facing: new Uint8Array(N0 * N0).fill(255), uv: new Float32Array(N0 * N0 * 2), on: new Uint8Array(N0 * N0), piece: new Int32Array(N0 * N0) };
+bits.forEach(([x0, y0, x1, y1], k) => {
+  for (let y = Math.floor(y0 * N0); y <= y1 * N0; y++) for (let x = Math.floor(x0 * N0); x <= x1 * N0; x++) {
+    const i = y * N0 + x, u = Math.max(x0, Math.min(x1, (x + 0.5) / N0)), v = Math.max(y0, Math.min(y1, (y + 0.5) / N0));
+    tidyOn.on[i] = inBox((x + 0.5) / N0, (y + 0.5) / N0, x0, y0, x1, y1) ? 2 : 1;
+    tidyOn.facing[i] = 4;
+    tidyOn.piece[i] = k;
+    tidyOn.uv.set([u, v], i * 2);
+  }
+});
+const tidy = core.sortPaint(tidyPicture, tidyUsed, true, tidyOn), second = tidy.layers.find((l) => l.kind === "paint"), kept = maskAt(tidy, "drawing");
+check("a clean object's other plain color is a paint of the same surface, not a drawing or dirt", second?.same === true && far(second.color, "#3a1c1c") < 6 && maskOf(second)(0.7, 0.1) > 128 && maskOf(second)(0.9, 0.15) > 128 && maskOf(second)(0.3, 0.3) === 0 && !tidy.layers.some((l) => l.kind === "grime"), say(tidy));
+check("pieces too thin to be sorted stay as they are painted, none left to the main surface", !!kept && slivers.every(([x0, y0, x1]) => kept((x0 + x1) / 2, y0 + 0.1) > 128), say(tidy));
 const near = core.sortPaint(picture((x, y) => grain(x < 0.5 ? [122, 121, 113] : [116, 115, 120], x, y)));
 const stool = core.sortPaint(picture((x, y) => grain(mix([78, 63, 50], [128, 119, 109], Math.max(0, Math.min(1, (cloud(x * 2, y * 2) - 0.45) / 0.05))), x, y)));
 const shutter = core.sortPaint(picture((x, y) => grain(x < 0.5 ? [105, 98, 95] : [89, 78, 76], x, y)), undefined, false);

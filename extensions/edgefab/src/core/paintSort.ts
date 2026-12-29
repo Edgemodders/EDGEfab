@@ -33,6 +33,8 @@ export interface PaintLayer {
   mask: Buffer;
   /** A second paint of plain dark pieces (a floor, a shutter), not one of a picture's many colors. */
   solid?: true;
+  /** Whole pieces of the part in another plain color: the main surface in that color, unless someone says otherwise. */
+  same?: true;
   /** What the guess was made from, for tuning and for an assistant. */
   seen: { hue: number; chroma: number; light: number; ragged: number; crisp: number; uneven: number };
 }
@@ -48,11 +50,11 @@ export interface PaintSort {
 
 export const SortSize = 1024;
 /** Where each pixel of a part's picture (SortSize square) lies on the model, and which way it faces there: 0 to 5 for +X, -X, +Y, -Y, +Z, -Z; 255 where the part isn't. */
-export interface Where { pos: Float32Array; facing: Uint8Array }
+export interface Where { pos: Float32Array; facing: Uint8Array; /** The place in the picture (u, v) the part has nearest to each pixel it touches. */ uv: Float32Array; /** 2 where the part has the pixel's middle, 1 where it only touches the pixel, else 0. */ on: Uint8Array; /** Which piece of the texture that is, by number. */ piece: Int32Array }
 /** A part's longest side in cells, and how many of them round a place its paint is asked. */
 const Cells = 64, CellsRound = 3;
 /** Raised when the same picture would be sorted another way: a part no one has corrected is then sorted again (paintedOn.ts). */
-export const Sorter = 6;
+export const Sorter = 7;
 /** Under this share of the part a color is noise, and goes to what it is closest to. */
 const Smallest = 0.006;
 /** A drawing may be this small: a sticker, a no smoking sign. */
@@ -105,6 +107,12 @@ const Broad = 5, Side = 20;
 const SmallSide = 0.02, OwnPiece = 0.4;
 /** On its way to another main paint: from here it begins to show, here it is all there, and past here it is that paint and no other. */
 const DriftFrom = 0.25, DriftFull = 0.55, DriftWhole = 0.6;
+/** A small piece left over this unlike the main surface shows on it. */
+const Shows = 0.12;
+/** A piece of the texture this much of one tone is plain; this much of it one kind, it is that whole. */
+const PlainPiece = 0.85, OneTone = 0.4, WholePiece = 0.9;
+/** A pixel this like a plain paint is that paint, on a piece that has at least this much of it. */
+const SamePaint = 0.7, SomePaint = 0.3;
 
 const lin = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 function lab(r: number, g: number, b: number): [number, number, number] {
@@ -133,9 +141,10 @@ function unlike(t: Tone, from: Tone): number {
  * Sorts a part's painted picture. `used`: white where the part uses it (PartLook.used); left out, all of it counts.
  * `sides`: whether its main surface may be more than one paint, as a building's walls are. A small part of a prop (a
  * shutter, a stool) is one thing, and what looks like a second paint on it is light and shade. Given as where each place
- * of the picture lies on the model, a wall is asked as it stands, not as its texture is cut up.
+ * of the picture lies on the model, a wall is asked as it stands, not as its texture is cut up. `touched`: the same place
+ * by place, which has the pieces too thin for `used`.
  */
-export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() => Where) = true): PaintSort {
+export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() => Where) = true, touched?: Where): PaintSort {
   const S = SortSize, n = S * S;
   const p = resize(picture, S, S), um = used ? resize(used, S, S) : undefined;
   const inside = new Uint8Array(n);
@@ -285,7 +294,7 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
   if (busy) for (const s of seen) if (s !== base && kinds.has(s.j)) kinds.set(s.j, s.count > total * 0.05 ? "paint" : "drawing");
 
   /** Paints of plain pieces, not of a picture's many colors. */
-  const plain = new Set<number>();
+  const plain = new Set<number>(), same = new Set<number>();
   if (!busy) sortSolids();
 
   // A drawing is more than its strongest color: the rest of a pane that fades to grey, the plate a sign is printed on.
@@ -307,6 +316,12 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
     }
     splitPaints();
   }
+
+  if (!busy) sortPieces();
+  keepLeftovers();
+  // A thin piece is as large as the pixels whose middles it has, not all it touches.
+  const shows = (i: number) => label[i] >= 0 && (inside[i] || !touched || touched.on[i] > 1);
+  const shown = label.reduce((c, _, i) => c + (shows(i) ? 1 : 0), 0);
 
   // Each mask runs a little past the part's own pixels, as a texture's color does, so its edge isn't cut at a seam.
   const past = Int8Array.from(label);
@@ -332,7 +347,13 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
   const layers = groups.map((g): PaintLayer => {
     const m = new Uint8Array(n);
     let count = 0;
-    for (let i = 0; i < n; i++) if (past[i] >= 0 && g.of.has(at(past[i]))) { m[i] = 255; if (label[i] >= 0) count++; }
+    for (let i = 0; i < n; i++) if (past[i] >= 0 && g.of.has(at(past[i]))) { m[i] = 255; if (shows(i)) count++; }
+    // A whole piece's paint goes on a little under what lies on it, so the main surface doesn't show between the two.
+    if (same.has(g.seen.j)) for (let step = 0, from = [...m.keys()].filter((i) => m[i]); step < 6; step++) {
+      const next: number[] = [];
+      for (const i of from) for (const d of [1, -1, S, -S]) { const o = i + d; if (o >= 0 && o < n && !m[o] && (past[o] < 0 || kinds.get(at(past[o])) === "drawing")) { m[o] = 255; next.push(o); } }
+      from = next;
+    }
     // One of the main paints fades into the next, and goes on under the wear.
     const part = mains.get(g.seen.j);
     if (part !== undefined) for (let i = 0; i < n; i++) if (past[i] >= 0 && (isMain(i) || isWear(kinds.get(at(past[i])) ?? "base"))) m[i] = wears[i] === part ? Math.round(255 * drift[i]) : 0;
@@ -343,7 +364,7 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
       m[i] = Math.round(255 * Math.max(0, Math.min(1, (most - ThinFrom) / (WearFull - ThinFrom))));
     }
     const { color, hue, chroma, light, ragged, crisp, uneven } = g.seen;
-    return { kind: g.kind, color, share: +(count / total).toFixed(3), mask: png(m), ...(plain.has(g.seen.j) ? { solid: true } : {}), seen: { hue, chroma, light, ragged, crisp, uneven } };
+    return { kind: g.kind, color, share: +(count / shown).toFixed(3), mask: png(m), ...(plain.has(g.seen.j) ? { solid: true } : {}), ...(same.has(g.seen.j) ? { same: true } : {}), seen: { hue, chroma, light, ragged, crisp, uneven } };
   });
   const sum = [0, 0, 0], sq = [0, 0, 0];
   let count = 0;
@@ -606,6 +627,71 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
       }
       return edge ? sharp / edge : 0;
     }
+  }
+  /** Adds something found late, its pixels given to it. */
+  function add(of: number[][], kind: PaintKind): void {
+    const j = tones.length, all = of.flat(), [l, u, v, r, g, b] = [L, U, V].map((f) => median(all.map((i) => f[i]))).concat([0, 1, 2].map((k) => median(all.map((i) => p.data[i * 4 + k]))));
+    for (const i of all) label[i] = j;
+    tones.push({ L: l, u, v });
+    seen.push({ j, count: all.length, tone: { L: l, u, v }, color: hex([r, g, b]), hue: Math.round((Math.atan2(v, u) * 180) / Math.PI + 360) % 360, chroma: +Math.hypot(u, v).toFixed(3), light: +l.toFixed(3), ragged: 1, crisp: 1, uneven: 0 });
+    kinds.set(j, kind);
+    if (kind === "paint") plain.add(j);
+  }
+  /**
+   * A clean object made of several plain colors, its texture cut in small pieces (EDGEweb's run of GM8 step 10,
+   * 2026-12-29: a vending machine's red panel and dark back came out as drawings). Whole pieces of one tone that are
+   * together a paint's worth are a paint; one wholly dark isn't dirt on anything.
+   */
+  function sortPieces(): void {
+    const is = (kind: PaintKind) => (i: number) => label[i] >= 0 && kinds.get(at(label[i])) === kind;
+    for (const of of flood((i) => label[i] >= 0)) if (of.filter(is("grime")).length >= of.length * WholePiece) add([of], "drawing");
+    // A drawing on a wall ends on it; a piece of its own ends with its piece of the texture.
+    const ownPieces = (of: (i: number) => boolean) => flood(of).filter((q) => {
+      const ends = [0, 0];
+      for (const i of q) for (const d of [1, -1, S, -S]) { const o = i + d; if (o < 0 || o >= n || label[o] < 0) ends[1]++; else if (!of(o)) ends[0]++; }
+      return ends[1] > ends[0];
+    });
+    const own = ownPieces(is("drawing"));
+    const like = (i: number, t: Tone, k: number) => unlike({ L: L[i], u: U[i], v: V[i] }, t) < k;
+    const oneTone = (q: number[][]) => q.map((of) => { const [l, u, v] = [L, U, V].map((f) => median(of.map((i) => f[i]))); return { of, tone: { L: l, u, v } }; })
+      .filter(({ of, tone }) => of.filter((i) => like(i, tone, OneTone)).length >= of.length * PlainPiece);
+    // One found as a paint at once, for being so much of the part.
+    for (const s of seen) if (kinds.get(s.j) === "paint" && !plain.has(s.j)) {
+      const of = (i: number) => label[i] >= 0 && at(label[i]) === s.j;
+      if (oneTone(ownPieces(of)).reduce((c, q) => c + q.of.length, 0) >= label.reduce((c, _, i) => c + (of(i) ? 1 : 0), 0) * WholePiece) { same.add(s.j); plain.add(s.j); }
+    }
+    const whole = oneTone(own).sort((a, b) => b.of.length - a.of.length);
+    while (whole.length) {
+      const first = whole[0].tone;
+      let size = 0;
+      for (let k = whole.length - 1; k >= 0; k--) if (toEye(whole[k].tone, first) < SameWall / 2) size += whole.splice(k, 1)[0].of.length;
+      if (size < total * LeastPaint) continue;
+      // The same paint on a piece that has more on it is that paint too, up to what lies on it.
+      const paint = own.flatMap((of) => { const q = of.filter((i) => is("drawing")(i) && like(i, first, SamePaint)); return q.length > of.length * SomePaint ? [q] : []; });
+      if (paint.length) { same.add(tones.length); add(paint, "paint"); }
+    }
+    // What the rest left of a small paint is a thing on the part.
+    for (const s of seen) if (kinds.get(s.j) === "paint" && !mains.has(s.j) && label.reduce((c, v) => c + (v >= 0 && at(v) === s.j ? 1 : 0), 0) < total * SmallPiece) kinds.set(s.j, "drawing");
+  }
+  /** Nothing the part shows is left to the main surface for being small: a piece none of the layers has stays as it is painted, unless it looks like that surface. */
+  function keepLeftovers(): void {
+    const size = new Map<string, number>(), nameOf = (j: number) => { const k = kinds.get(j); return k === "paint" ? `paint ${j}` : k; };
+    for (let i = 0; i < n; i++) if (label[i] >= 0) { const k = nameOf(at(label[i])); if (k) size.set(k, (size.get(k) ?? 0) + 1); }
+    const has = Uint8Array.from(label, (v) => { const k = v >= 0 ? nameOf(at(v)) : undefined; return k && (k === "base" || (size.get(k) ?? 0) >= total * (k === "drawing" ? SmallestDrawn : Smallest)) ? 1 : 0; });
+    const lost: number[] = [];
+    // Two pieces may lie a pixel apart, so they are told by the model where it is known.
+    const pieces = new Map<number, number[]>();
+    if (touched) for (let i = 0; i < n; i++) if (touched.on[i]) { const q = pieces.get(touched.piece[i]); if (q) q.push(i); else pieces.set(touched.piece[i], [i]); }
+    for (const of of touched ? pieces.values() : flood((i) => label[i] >= 0 || (um !== undefined && um.data[i * 4] > 20))) {
+      const left = of.filter((i) => !has[i]);
+      if (left.length <= of.length / 2) continue;
+      // Seen in the picture itself, where the part has it: around a thin piece lies what no one sees.
+      const spots = left.map((i) => { if (!touched?.on[i]) return { of: p, i }; const [x, y] = [0, 1].map((k) => touched.uv[i * 2 + k]); return { of: picture, i: Math.min(picture.height - 1, Math.floor(y * picture.height)) * picture.width + Math.min(picture.width - 1, Math.floor(x * picture.width)) }; });
+      const [r, g, b] = [0, 1, 2].map((k) => median(spots.map((q) => q.of.data[q.i * 4 + k]))), [l, x, y] = lab(r, g, b);
+      if (toEye({ L: l, u: x / Math.max(0.12, l), v: y / Math.max(0.12, l) }, base.tone) > Shows) lost.push(...left);
+    }
+    const drawn = seen.find((s) => kinds.get(s.j) === "drawing" && has.some((v, i) => v && at(label[i]) === s.j));
+    if (drawn) { for (const i of lost) label[i] = drawn.j; } else if (lost.length >= total * SmallestDrawn) add([lost], "drawing");
   }
   /** The pieces of what `is` picks, each its pixels. */
   function flood(is: (i: number) => boolean): number[][] {

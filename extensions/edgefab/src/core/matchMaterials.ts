@@ -11,7 +11,7 @@ import * as path from "node:path";
 import { bridgeOver, renderMaterials, type BridgeCall, type RenderedMaterial } from "@edgemodders/edgemat-core";
 import { onDisk } from "./addToProject";
 import { buildBench } from "./boxPreview";
-import { benchNormal, buildMatch, canMatch, choiceMask, choiceOf, kindsFor, NeedsMatch, partPicture } from "./matchBuild";
+import { benchNormal, buildMatch, canMatch, choiceMask, choiceOf, inMainSurface, kindsFor, NeedsMatch, partPicture } from "./matchBuild";
 import { keepDrawn, withDrawing } from "./drawings";
 import { readPictures } from "./picture";
 import {
@@ -214,12 +214,20 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
         const painted = paintedOn(raw, row.material, look.used, look.share, look.where);
         const regions = regionsOf(raw, painted, words), drawn = drawnNow(raw, painted);
         tell(row, { step: "Looking at its colors", painted });
-        const built = await buildMatch({
+        const ask = {
           raw, archive: bench.project.archive, mesh: bench.mesh, material: row.material, bridge, lib, normal, regions,
           words, roughness: look.roughness, metal: look.metal, used: look.used, tries: req.tries ?? 2,
-          progress: (step) => step !== "Done" && tell(row, { step }),
-        });
-        const choice = choiceOf(built, words, regions);
+          progress: (step: string) => step !== "Done" && tell(row, { step }),
+        };
+        let built = await buildMatch(ask), choice = choiceOf(built, words, regions);
+        const masks = (regions ?? []).map((r) => r.mask);
+        if (masks.length) fs.mkdirSync(path.dirname(choiceMask(raw, "x")), { recursive: true });
+        for (const m of masks) fs.writeFileSync(choiceMask(raw, maskId(m)), m);
+        const same = inMainSurface(choice, built, regions);
+        if (same) {
+          built = await buildMatch({ ...ask, choice: same });
+          choice = { ...same, difference: built.difference?.overall ?? same.difference };
+        }
         tell(row, { step: "Drawing it" });
         await draw([row.material]);
         // Kept as soon as it is made, with the picture of what the part uses, so it builds the same again.
@@ -235,9 +243,6 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
           fs.mkdirSync(path.join(partMaterialsDir(raw), "used"), { recursive: true });
           fs.writeFileSync(path.join(partMaterialsDir(raw), "used", `${row.material}.png`), look.used);
         }
-        const masks = (regions ?? []).map((r) => r.mask);
-        if (masks.length) fs.mkdirSync(path.dirname(choiceMask(raw, "x")), { recursive: true });
-        for (const m of masks) fs.writeFileSync(choiceMask(raw, maskId(m)), m);
         if (made[row.material]) made[row.material] = withDrawing(raw, row.material, made[row.material]);
         for (const n of built.notes) log(`  ${row.part}: ${n}`);
         if (made[row.material]) await req.onDrawn?.(row.material, made[row.material]);

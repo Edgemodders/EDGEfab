@@ -881,10 +881,16 @@ function uvMask(tris: number[][], size: number): Uint8Array {
   return mask;
 }
 
+/** How near a pixel's middle a part's surface has to be to touch it, in pixels. */
+const Touch = 0.75;
 /** Where each pixel of a part's texture lies on the model, for sortPaint. */
 function whereOn(tris: Tri[]): Where {
-  const S = SortSize, pos = new Float32Array(S * S * 3), facing = new Uint8Array(S * S).fill(255);
-  for (const { p, uv } of tris) {
+  const S = SortSize, pos = new Float32Array(S * S * 3), facing = new Uint8Array(S * S).fill(255), at = new Float32Array(S * S * 2), on = new Uint8Array(S * S), piece = new Int32Array(S * S), off = new Float32Array(S * S).fill(Touch);
+  // Triangles that share a corner of the texture are one piece of it.
+  const up = Int32Array.from(tris, (_, t) => t), corner = new Map<string, number>();
+  const root = (t: number): number => { while (up[t] !== t) t = up[t] = up[up[t]]; return t; };
+  tris.forEach(({ uv }, t) => { for (let o = 0; uv && o < 6; o += 2) { const k = `${Math.round(uv[o] * 65536)},${Math.round(uv[o + 1] * 65536)}`, was = corner.get(k); if (was === undefined) corner.set(k, t); else up[root(t)] = root(was); } });
+  for (const [t, { p, uv }] of tris.entries()) {
     if (!uv) continue;
     const [e, f] = [3, 6].map((o) => [0, 1, 2].map((k) => p[o + k] - p[k])), c = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
     const k = c.reduce((m, v, x) => (Math.abs(v) > Math.abs(c[m]) ? x : m), 0), way = k * 2 + (c[k] < 0 ? 1 : 0);
@@ -892,16 +898,26 @@ function whereOn(tris: Tri[]): Where {
     if (Math.abs(d) < 1e-9) continue;
     const span = (o: number) => [Math.max(0, Math.floor(Math.min(q[o], q[o + 2], q[o + 4])) - 1), Math.min(S - 1, Math.ceil(Math.max(q[o], q[o + 2], q[o + 4])) + 1)];
     const [x0, x1] = span(0), [y0, y1] = span(1), slack = 1 / Math.sqrt(Math.abs(d));
+    // How far each corner is from the side across from it, in pixels.
+    const tall = [[2, 4], [4, 0], [0, 2]].map(([m, o]) => Math.abs(d) / Math.max(1e-6, Math.hypot(q[m] - q[o], q[m + 1] - q[o + 1])));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const a = ((q[3] - q[5]) * (x + 0.5 - q[4]) + (q[4] - q[2]) * (y + 0.5 - q[5])) / d, b = ((q[5] - q[1]) * (x + 0.5 - q[4]) + (q[0] - q[4]) * (y + 0.5 - q[5])) / d, r = 1 - a - b;
       const i = y * S + x;
+      const [da, db, dr] = [a * tall[0], b * tall[1], r * tall[2]], away = Math.max(0, -da, -db, -dr);
+      if (away < off[i]) {
+        off[i] = away;
+        on[i] = away ? 1 : 2;
+        piece[i] = root(t);
+        const w = [a, b, r].map((v) => Math.max(0.05, v)), sum = w[0] + w[1] + w[2];
+        for (let o = 0; o < 2; o++) at[i * 2 + o] = Math.max(0, Math.min(1, (w[0] * uv[o] + w[1] * uv[2 + o] + w[2] * uv[4 + o]) / sum));
+      }
       // One it lies in goes before one it only touches.
       if (Math.min(a, b, r) < (facing[i] < 6 ? 0 : -slack)) continue;
       for (let o = 0; o < 3; o++) pos[i * 3 + o] = a * p[o] + b * p[3 + o] + r * p[6 + o];
       facing[i] = way;
     }
   }
-  return { pos, facing };
+  return { pos, facing, uv: at, on, piece };
 }
 
 /** A mask as a picture, white where it is 1. */
