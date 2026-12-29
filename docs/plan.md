@@ -586,7 +586,7 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 | A click on a part's row on EDGEmat's Desk opening a menu of what can go on it | EDGEmat 0.4.0 | Released 2026-12-18 |
 | New colors on a surface, a composed material (a base and wear layers by coverage words), both on a part's own entry | EDGEmat main `d079454` (`useSurface` with `newColor`, `composeMaterial` with `onPart`; EDGEmat's message of 2026-12-19) | Not released: in edgemat-core's next release (0.5.0 as planned); each seen in the owner's game on 2026-12-18; composed dirt lighter in the game than in EDGEmat's bake. **For EDGEfab's side** (EDGEmat, 2026-12-19, main `b6356bd`): compose leaves no masks in `source\raw`; every file it leaves in `source\archive` is in its `written`, so Add to Project's file list covers it; a surface copy with a new color (`<surface folder>\edgemat\`) can be shared by several parts, so it goes only when no part's setup uses it |
 | A swapped part kept on Add to Project again | EDGEfab `keep.ts` (EDGEfab #6) | Built |
-| The prop in the game's light | Shadow Box, SB2 (`fab_shadowbox`) | SB1 passed 13 of 14 in the game; SB2 to run |
+| The prop in the game's light | Shadow Box, SB2 (`fab_shadowbox`) | SB1 and SB2 passed in the game |
 
 **The gaps, proposed as stages** (Claude, 2026-12-18; to agree):
 
@@ -609,7 +609,7 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 | Step | State |
 |---|---|
 | A prompt, a picture, Tripo's model in named parts, High detail | Built (F1) |
-| The whole object in the 3D view and the Shadow Box | Built (GM3's 3D view, SB1 and SB2; SB2 to run) |
+| The whole object in the 3D view and the Shadow Box | Built (GM3's 3D view, SB1 and SB2, both passed in the game) |
 | Matching a part from its own picture | EDGEmat main (`matchPicture`, `buildFromPicture`), in edgemat-core 0.6.0, not on npm (0.5.0 is) on 2026-12-22 |
 | New materials where nothing fits | Partly: layered surfaces and new colors. A new surface is EDGEmat's T3, not built |
 | One button, progress, live changes, what it did | To build |
