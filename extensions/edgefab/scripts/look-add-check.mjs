@@ -179,6 +179,41 @@ try {
   // Without EDGEmat: the item goes in all the same, the look stays on the Desk and says why.
   const bare = await core.addToLibrary({ item: made.folder, root, modder: "look_check", call: bridge.call, tool: "EDGEfab check" });
   check("Add to Library without EDGEmat: updated, the look says why", bare.updated && bare.looks[0]?.parts.length === 0 && /EDGEmat/.test(bare.looks[0]?.skipped[0]?.why ?? ""), `v${bare.version}: ${bare.looks[0]?.skipped[0]?.why}`);
+
+  // ---- a dark part on painted metal keeps its own color, not the surface's white (EDGEweb's run, 2026-12-29) ------
+  const dark = new Document();
+  dark.createBuffer();
+  dark.createScene().addChild(mesh(dark, "shell", box(0, 0.4, 0, 1.0, 0.8, 0.6), [0.02, 0.03, 0.045, 1]));
+  const darkFile = path.join(data, "locker.glb");
+  await new NodeIO().write(darkFile, dark);
+  const locker = await core.makeModel({ from: "file", file: darkFile }, { version: "check" });
+  const part = core.readPrepared(path.join(locker.folder, "source", "raw", locker.name)).materials[0];
+  let refused = "";
+  try {
+    await core.weatherPart({ item: locker.folder, part, recipes: ["grime"], look: "worn", base: "zorbium glass", version: "check" });
+  } catch (e) {
+    refused = e.message;
+  }
+  check("a base that fits no game surface is refused at once, naming the usual ones", /zorbium/.test(refused) && /Painted metal \(paint\)/.test(refused), refused);
+  check("and no look is left of it", core.readWeather(path.join(locker.folder, "source", "raw", locker.name)).looks.length === 0);
+  await core.weatherPart({ item: locker.folder, part, recipes: ["rusty-edges"], look: "worn", base: "painted-metal", version: "check" });
+  await core.weatherPart({ item: locker.folder, part, recipes: ["rusty-edges"], look: "bare", base: "steel", version: "check" });
+  const lookOf = (n) => core.readWeather(path.join(locker.folder, "source", "raw", locker.name)).looks.find((l) => l.appearance.endsWith(n));
+  check("'painted-metal' is Painted metal", /paint_thick_01_300/.test(lookOf("_worn").parts[part].base), lookOf("_worn").parts[part].base);
+  const d = await core.addToProject({ item: locker.folder, project: folders, call: bridge.call, layerPart });
+  for (const n of d.notes) console.log(`     note: ${n}`);
+  const library = edgemat.loadLibrary(libDir);
+  const layer0 = async (n) => {
+    const file = d.files.find((f) => /\.mlsetup$/i.test(f) && f.includes(n));
+    const l = JSON.parse((await bridge.call("cr2w.fileToJson", { file: path.join(proj, file) })).json).Data.RootChunk.layers[0];
+    const info = edgemat.describeSurface(edgemat.findSurface(library, cname(l.material.DepotPath)).template ?? { path: "", colors: [] });
+    return { surface: cname(l.material.DepotPath), color: cname(l.colorScale), own: info.defaultColor?.name, rgb: info.colors.find((c) => c.name === cname(l.colorScale))?.rgb };
+  };
+  const w = await layer0("_worn"), b = await layer0("_bare");
+  // A preset is in linear light; as it shows on a screen, 0 to 255.
+  const light = (rgb) => rgb.reduce((q, v) => q + 255 * v ** (1 / 2.2), 0) / 3;
+  check("the painted look's base is dark, as the part is, not the surface's own color", w.color !== w.own && !!w.rgb && light(w.rgb) > 25 && light(w.rgb) < 80, JSON.stringify(w));
+  check("bare steel keeps its own", b.color === b.own || !b.own, JSON.stringify(b));
 } catch (e) {
   check("Add to Project with a look", false, e.stack ?? e.message);
 } finally {

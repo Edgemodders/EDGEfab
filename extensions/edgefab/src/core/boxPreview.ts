@@ -60,6 +60,11 @@ export function previewLooks(item: string): string[] {
   return readWeather(path.join(item, "source", "raw", name)).looks.map((l) => l.appearance.slice(name.length + 1));
 }
 
+const testCollision = (): "physical" | "box" | "none" => {
+  const c = process.env.EDGEFAB_PREVIEW_COLLISION;
+  return c === "physical" || c === "box" ? c : "none";
+};
+
 const projectFor = (id: string): ProjectFolders => foldersAt(path.join(previewDir(), id));
 
 function foldersAt(dir: string): ProjectFolders {
@@ -99,8 +104,9 @@ async function buildPreview(req: PreviewRequest): Promise<{ project: ProjectFold
   const name = `p_${asset.id.replace(/[^a-z0-9]/gi, "").slice(0, 12).toLowerCase()}`;
   const added = await addToProject({
     item: req.item, project, name, mod: Mod, call: req.call, log,
-    // Nothing to bump into in the box, and no physics to fall with.
-    collision: "none",
+    // Nothing to bump into in the box, and no physics to fall with. EDGEFAB_PREVIEW_COLLISION=physical (or box) is for
+    // a test that places the preview in the world and walks V into it.
+    collision: testCollision(),
     layerPart: look ? await req.layerPartFor?.(project) : undefined,
   });
   return { project, added, name, itemName, look, asset, prepared };

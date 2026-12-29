@@ -400,6 +400,19 @@ function colorFor(t: Template, color: string | undefined, exact: boolean): { col
   return { color: { color: close.name, colorTitle: close.plain }, notes };
 }
 
+/**
+ * The color a part keeps on the surface put under its weathering: its own painted color, the surface's closest or, with
+ * none close, made new. Without it painted metal comes out in the surface's own white, whatever the prop's color
+ * (EDGEweb's run of FMa in the game, 2026-12-29). Undefined for a bare metal, which shows its own.
+ */
+export async function colorUnderWear(req: { surface: string; painted: string; call: BridgeCall; log?: (line: string) => void }): Promise<{ color?: string; newColor?: boolean; plain?: string } | undefined> {
+  if (/[\\/]metal[\\/]/i.test(req.surface)) return undefined;
+  const t = findSurface(await library(req.call, req.log ?? (() => undefined)), req.surface).template;
+  if (!t) return undefined;
+  const c = colorFor(t, req.painted, true).color;
+  return { color: c.color, ...(c.newColor ? { newColor: true } : {}), ...(c.colorTitle ? { plain: c.colorTitle } : {}) };
+}
+
 export interface ChooseResult {
   part: string;
   material: string;
@@ -836,7 +849,7 @@ function drawPart(geo: Tri[], size: number): Buffer {
             const tx = Math.min(tex.width - 1, Math.max(0, Math.floor((tu - Math.floor(tu)) * tex.width)));
             const ty = Math.min(tex.height - 1, Math.max(0, Math.floor((tv - Math.floor(tv)) * tex.height)));
             const k = (ty * tex.width + tx) * 4;
-            rgb = [tex.data[k] * factor[0], tex.data[k + 1] * factor[1], tex.data[k + 2] * factor[2]];
+            rgb = [0, 1, 2].map((q) => tex.data[k + q] * Math.pow(factor[q], 1 / 2.2));
           }
           img.set([Math.min(255, rgb[0] * shade), Math.min(255, rgb[1] * shade), Math.min(255, rgb[2] * shade), 255], (y * size * 2 + x) * 4);
         }
@@ -966,7 +979,9 @@ export async function describeParts(item: string, opts: { pictures?: boolean; pi
     // The painted color, averaged where the part uses its texture (its factor alone without one).
     const factor = mat?.getBaseColorFactor() ?? [1, 1, 1, 1];
     const colorTex = mat?.getBaseColorTexture();
-    let color = hex(factor.slice(0, 3).map((f) => 255 * Math.pow(f, 1 / 2.2)));
+    // glTF's factor is linear and the picture isn't: brought to the picture's before the two are multiplied.
+    const tint = factor.slice(0, 3).map((f) => Math.pow(f, 1 / 2.2));
+    let color = hex(tint.map((f) => 255 * f));
     let variation = 0;
     let picture: Buffer | undefined, texture: Buffer | undefined, used: Buffer | undefined;
     let pix: Pixels | undefined;
@@ -1002,7 +1017,7 @@ export async function describeParts(item: string, opts: { pictures?: boolean; pi
           continue;
         }
         for (let k = 0; k < 3; k++) {
-          const c = small.data[i * 4 + k] * factor[k];
+          const c = small.data[i * 4 + k] * tint[k];
           sum[k] += c;
           sq[k] += c * c;
         }

@@ -18,6 +18,7 @@ import { NodeIO, type Document, type Material } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { quiet } from "./quiet";
 import { decode, encodePng, resize, type Pixels } from "./pixels";
+import { defaultCacheDir, findSurface, loadLibrary } from "@edgemodders/edgemat-core";
 import { readPrepared, type PrepareResult } from "./prepare";
 import type { AssetRecord } from "./make";
 import { readGame } from "./gameRecord";
@@ -119,10 +120,28 @@ export const WeatherBases = [
   { id: "plastic", label: "Tech plastic", surface: Surface("plastic\\plastic_tech\\plastic_tech_01_300") },
 ] as const;
 
-/** A base by id or label, else the words as they are (a game path, or words EDGEmat matches to a surface). */
+/**
+ * A base's game path: by id or label, a game path as it is, or words that fit one surface in EDGEmat's library of
+ * them. Anything else is refused here, naming what there is, not when the look is built for the game. With no library
+ * yet, words are kept for EDGEmat to match then.
+ */
 export function weatherBase(idOrWords: string): string {
-  const k = idOrWords.trim().toLowerCase();
-  return WeatherBases.find((b) => b.id === k || b.label.toLowerCase() === k)?.surface ?? idOrWords.trim();
+  const words = idOrWords.trim();
+  const k = words.toLowerCase().replace(/[-_\s]+/g, " ");
+  const listed = WeatherBases.find((b) => b.id.replace(/-/g, " ") === k || b.label.toLowerCase() === k);
+  if (listed) return listed.surface;
+  if (/\.mltemplate$/i.test(words)) return words;
+  let lib: ReturnType<typeof loadLibrary>;
+  try {
+    lib = loadLibrary(defaultCacheDir());
+  } catch {
+    lib = undefined;
+  }
+  if (!lib) return words;
+  const found = findSurface(lib, k);
+  if (found.template) return found.template.path;
+  const some = found.candidates.slice(0, 6).map((c) => `${c.title} (${c.path})`).join("; ");
+  throw new WeatherError(`${some ? `"${words}" fits ${found.candidates.length} game surfaces: give one by its path, such as ${some}.` : `No game surface fits "${words}".`} The usual ones: ${WeatherBases.map((b) => `${b.label} (${b.id})`).join(", ")}.`);
 }
 
 export function weatherRecipe(idOrLabel: string): WeatherRecipe | undefined {
@@ -1000,6 +1019,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     if (!found) throw new WeatherError(`No weathering called ${r}. There are: ${WeatherPresets.map((p) => p.label).join(", ")}.`);
     return found;
   });
+  const under = req.base ? weatherBase(req.base) : undefined;
   const gamePart = readGame(raw)?.parts.find((p) => p.material === part.material);
   if (gamePart?.kind === "decal") throw new WeatherError(`${part.name} is a decal: weather the part it lies on.`);
   // Its masks named but not read (REDbridge couldn't export them, as its first Linux build can't): without them the
@@ -1053,7 +1073,7 @@ export async function weatherPart(req: WeatherRequest): Promise<WeatherResult> {
     entry = { appearance, parts: {}, made: new Date().toISOString() };
     record.looks.push(entry);
   }
-  entry.parts[part.material] = { ...(req.base ? { base: weatherBase(req.base) } : {}), ...(own ? { own: own.length } : {}), layers, ...(req.recipe ? { recipe: req.recipe } : {}) };
+  entry.parts[part.material] = { ...(under ? { base: under } : {}), ...(own ? { own: own.length } : {}), layers, ...(req.recipe ? { recipe: req.recipe } : {}) };
   entry.made = new Date().toISOString();
   if (prepared.view && fs.existsSync(prepared.view)) {
     const view = path.join(folder, "view.glb");

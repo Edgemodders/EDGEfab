@@ -87,6 +87,19 @@ try {
   const c = await core.packPreview({ item: renamed.folder, call: bridge.call });
   check("renamed on the Desk: the same files in the game, the new name on the panel", c.entity === a.entity && c.title === "Blue crate");
 
+  // Without collision, but for a test that walks V into the preview where it stands in the world.
+  const kindOf = async (p) => {
+    const rel = p.entity.split("\\").slice(1);
+    const dir = fs.readdirSync(path.join(data, "preview")).map((d) => path.join(data, "preview", d, "source", "archive", "edgefab_preview", ...rel)).find((f) => fs.existsSync(f));
+    return JSON.parse((await bridge.call("cr2w.fileToJson", { file: dir })).json).Data.RootChunk.components.map((q) => q.$type).join();
+  };
+  const plainKind = await kindOf(c);
+  process.env.EDGEFAB_PREVIEW_COLLISION = "physical";
+  const solid = await kindOf(await core.packPreview({ item: renamed.folder, call: bridge.call }));
+  delete process.env.EDGEFAB_PREVIEW_COLLISION;
+  const back = await kindOf(await core.packPreview({ item: renamed.folder, call: bridge.call }));
+  check("no collision in the box; EDGEFAB_PREVIEW_COLLISION gives it Add to Project's", /entPhysicalMesh/.test(solid) && !/Physical|Collider/.test(plainKind) && back === plainKind, `${plainKind} | ${solid}`);
+
   // ---- a weathered look ------------------------------------------------------------------------------------------------
   await core.weatherPart({ item: renamed.folder, part: "body", recipes: ["rusty-edges"], look: "rusty", base: "steel", version: "check" });
   check("its looks, by name", core.previewLooks(renamed.folder).join() === "rusty");

@@ -27,7 +27,7 @@ import { encodePng } from "./pixels";
 import { onDisk } from "./gamePath";
 import { layersOf, putMasksUnder, putNormalUnder } from "./weatherOver";
 import { readWeather } from "./weather";
-import { applyPartMaterials, type AppliedPart } from "./partMaterials";
+import { applyPartMaterials, colorUnderWear, describeParts, type AppliedPart } from "./partMaterials";
 
 /**
  * How the prop is solid. "physical": one entPhysicalMeshComponent, its box in the mesh's physics data
@@ -99,7 +99,7 @@ export interface LayerPartAsk {
   part: string;
   appearance: string;
   /** Layer 0: a game surface, for a part that wears its own texture. Without it, the part's own game surface. */
-  base?: { surface: string };
+  base?: { surface: string; color?: string; newColor?: boolean };
   layers: { surface: string }[];
   /** The .mlmask's game path. */
   mask: string;
@@ -755,6 +755,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   // 5b. Weathered looks (FMa): each part's masks into an .mlmask (REDbridge), its layers through EDGEmat's layerPart as
   // a new appearance, and an entity per look to place it. The prop's own look stays as it is.
   const looks: AddedLook[] = [];
+  let painted: Map<string, string> | undefined;
   for (const look of weathering.looks) {
     const suffix = look.appearance.slice(itemName.length + 1);
     const appearance = `${name}_${suffix}`;
@@ -787,7 +788,17 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
         partFiles.push(onDisk(req.project.archive, mask));
         if (!fs.existsSync(onDisk(req.project.archive, mask))) throw new Error("REDbridge didn't make its .mlmask");
         written.add(rel(onDisk(req.project.archive, mask)));
-        const r = await req.layerPart({ mesh, part: material, appearance, ...(under ? { keep: true } : part.base ? { base: { surface: part.base } } : {}), layers: part.layers.map((l) => ({ surface: l.surface })), mask });
+        let base: LayerPartAsk["base"] = part.base ? { surface: part.base } : undefined;
+        if (part.base) {
+          painted ??= new Map((await describeParts(req.item)).map((p) => [p.material, p.color]));
+          const own = painted.get(material);
+          const c = own ? await colorUnderWear({ surface: part.base, painted: own, call: req.call, log }) : undefined;
+          if (c?.color) {
+            base = { surface: part.base, color: c.color, ...(c.newColor ? { newColor: true } : {}) };
+            if (c.plain) notes.push(`${appearance}: under its weathering ${partName(material)} keeps its own color, ${c.plain}.`);
+          }
+        }
+        const r = await req.layerPart({ mesh, part: material, appearance, ...(under ? { keep: true } : base ? { base } : {}), layers: part.layers.map((l) => ({ surface: l.surface })), mask });
         if (under && r.kept !== under.own) throw new Error(r.kept === undefined ? "this EDGEmat can't keep the layers of its game material yet (EDGEmat 0.4 can)" : `EDGEmat kept ${r.kept} layers of its game material, and its masks are ${under.own}`);
         for (const f of r.written ?? []) written.add(rel(path.isAbsolute(f) ? f : onDisk(req.project.archive, f)));
         // Its seams, bolts and vents: the part's own normal map, which the layers alone have none of.
