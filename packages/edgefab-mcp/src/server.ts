@@ -1260,7 +1260,7 @@ server.registerTool(
         );
         return text({ ...state, notes: p.notes });
       }
-      const state = use(await put(Tool, { entity: p.entity, title: p.title, size: p.size, at }, { files: [p.archive] }));
+      const state = use(await put(Tool, { entity: p.entity, title: p.title, size: p.size, at, ...(a.beside === undefined ? { key: p.key } : {}) }, { files: [p.archive] }));
       return text({ ...state, notes: p.notes });
     } catch (e) {
       return failure(e);

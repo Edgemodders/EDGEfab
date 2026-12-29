@@ -41,6 +41,8 @@ export interface Preview {
   archive: string;
   /** What to spawn. */
   entity: string;
+  /** The prop's name in the box, the same for each of its looks: another look takes its place and keeps the view (EDGEweb's run of SB2, 2026-12-29). */
+  key: string;
   title: string;
   /** Metres, for the box's view. */
   size: { height: number; width: number };
@@ -48,6 +50,9 @@ export interface Preview {
   asMade?: { entity: string; title: string };
   notes: string[];
 }
+
+/** What a Desk item is called in the Shadow Box, whichever of its looks is shown. */
+export const boxKey = (id: string) => `edgefab:${id}`;
 
 /** The looks a Desk item can show: each one's name, after the prop's. */
 export function previewLooks(item: string): string[] {
@@ -131,7 +136,7 @@ export async function packPreview(req: PreviewRequest): Promise<Preview> {
   fs.utimesSync(project.dir, new Date(), new Date());
   prune(project.dir);
   return {
-    archive, entity, notes, ...(asMade ? { asMade } : {}),
+    archive, entity, key: boxKey(asset.id), notes, ...(asMade ? { asMade } : {}),
     title: look ? `${asset.name}, ${look}` : asMade ? `${asset.name}, game materials` : asset.name,
     size: { height: prepared.size.height, width: Math.max(prepared.size.width, prepared.size.depth) },
   };

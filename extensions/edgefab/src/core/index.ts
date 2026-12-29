@@ -42,7 +42,7 @@ export {
   editDirOf, editingDir, editMeshFile, editPartLayers, editSetupFile, openedPartEdit, openPartEdit, readPartEdit, takePartEdit,
   type LayerNow, type PartEdit, type TakenEdit,
 } from "./editPart";
-export { packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
+export { boxKey, packPreview, previewDir, previewLooks, showPartMaterials, type Preview, type PreviewRequest } from "./boxPreview";
 export { fullestWindow, keptPartPictures, partPictures } from "./partPictures";
 export {
   choosePartMaterial, describeParts, drawModel, drawnBeforeLive, isLocked, keepOwnPicture, lockPart, wornMaterials, findPartMaterials, CoverageWords, DefaultMicroblends, WearPatterns, plainChoice, readPartMaterials, partMaterialsView, PartMaterialError,

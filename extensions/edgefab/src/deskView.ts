@@ -17,6 +17,8 @@ const GroupIcons: Record<string, string> = { body: "symbol-structure", glass: "w
 
 export interface DeskEntry {
   folder: string;
+  /** asset.json's id. */
+  id?: string;
   name: string;
   title: string;
   license?: { source: string; plan?: string; note: string };
@@ -82,7 +84,7 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const looks = prepared ? readWeather(raw).looks : [];
       const gameMaterials = prepared ? readPartMaterials(raw).parts : undefined;
       const lockedParts = prepared ? readPartMaterials(raw).locked : undefined;
-      entries.push({ folder, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
+      entries.push({ folder, id: asset.id, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }

@@ -101,6 +101,7 @@ try {
     check("the look: its own entity, its mask and layers in the archive", /_rusty\.ent$/.test(d.entity) && now.includes(last(d.entity)) && now.includes(".mlmask") && now.includes(".mlsetup"), `${d.title}: ${d.entity}`);
     const e = await core.packPreview({ item: renamed.folder, look: "blue_crate_rusty", call: bridge.call, layerPartFor: (p) => core.layerPartFrom(edgemat, bridge.client, p.archive, lib) });
     check("by its whole appearance too", e.entity === d.entity);
+    check("another look has the prop's own name in the box, so the view is kept", !!a.key && d.key === a.key && d.entity !== a.entity, d.key);
   } else console.log("     (no --edgemat: the weathered look not packed)");
 } catch (e) {
   check("ran", false, e.stack);
@@ -138,11 +139,16 @@ try {
   const shown = await ask({ prop: "blue_crate" });
   const show = calls.find((m) => m.call === "show");
   check("show a Desk prop: asked first, then its entity with the preview's archive", !shown.error && calls[0].call === "state" && /^edgefab_preview\\props\\p_/.test(show?.args[0][0].entity) && /edgefab_preview\.archive$/.test(show.args[1].files[0]) && show.args[0][0].title === "Blue crate", shown.error ? shown.said : "");
+  check("the prop's own name in the box, not its file's", /^edgefab:[\w-]+$/.test(show?.args[0][0].key));
   check("by a name the player sees", show?.editor === "EDGEfab MCP" && show.package === "shadow-box");
   calls.length = 0;
   await ask({ mesh: "base\\x\\drum.mesh", appearance: "red", beside: 1.2 });
   const add = calls.find((m) => m.call === "add");
   check("a game mesh beside it: nothing packed", add?.args[0][0].mesh === "base\\x\\drum.mesh" && add.args[0][0].at.x === 1.2 && !add.args[1]?.files);
+  calls.length = 0;
+  await ask({ prop: "blue_crate", beside: 1.2 });
+  const next = calls.find((m) => m.call === "add");
+  check("a Desk prop beside what is there takes no one's place", !!next?.args[0][0].entity && next.args[0][0].key === undefined);
   calls.length = 0;
   await ask({ action: "view", turn: 90, distance: 0.3, brightness: 8000 });
   check("view: only what was given", calls.map((m) => m.call).join() === "turn,look,light,state" && calls[1].args[0].distance === 0.3 && !("around" in calls[1].args[0]) && calls[2].args[0].brightness === 8000, calls.map((m) => m.call).join(", "));

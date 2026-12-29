@@ -8,7 +8,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { callShadowBox, gameIsThere, NoGame, shadowBoxState, showInShadowBox, type BoxObject } from "../../../packages/shadow-box/client/shadowBox";
-import { findLook, packPreview, plainLook, previewLooks, readPartMaterials, type LayerPartCall } from "./core";
+import { boxKey, findLook, packPreview, plainLook, previewLooks, readPartMaterials, type LayerPartCall } from "./core";
 import { entryOf } from "./deskView";
 import { gameMeshOf } from "./gameAssetsView";
 import { projectMeshOf, projectPropOf } from "./projectView";
@@ -51,7 +51,7 @@ function pickOf(item: unknown): Pick | string | undefined {
   const s = entry.prepared.size;
   return {
     // The game's own prop needs no preview to be seen as the game has it; a project's copy of it does.
-    ...(from?.mesh && !from.file ? { object: { mesh: from.mesh, title: entry.title, size: { height: s.height, width: Math.max(s.width, s.depth) } } } : {}),
+    ...(from?.mesh && !from.file ? { object: { mesh: from.mesh, title: entry.title, size: { height: s.height, width: Math.max(s.width, s.depth) }, ...(entry.id ? { key: boxKey(entry.id) } : {}) } } : {}),
     item: { folder: entry.folder, title: entry.title, looks: previewLooks(entry.folder), game: Object.keys(readPartMaterials(path.join(entry.folder, "source", "raw", entry.name)).parts).length > 0 },
   };
 }
@@ -122,7 +122,7 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
         }
         return;
       }
-      object = { entity: preview.entity, title: preview.title, size: preview.size };
+      object = { entity: preview.entity, title: preview.title, size: preview.size, key: preview.key };
       files = [preview.archive];
       notes.push(...preview.notes);
     }

@@ -255,6 +255,10 @@ try {
   await s.add([{ mesh: Drum, key: "panelC", at: { x: -2 }, size: { height: 0.9, width: 0.6 } }], { keepView: true });
   await settle();
   check("add() with keepView: the view stays exactly where it was", JSON.stringify(s.state().view) === viewBefore, `${viewBefore} then ${JSON.stringify(s.state().view)}`);
+  const turned = s.state().yaw, held = JSON.stringify(s.state().view), had = s.state().objects.map((o) => o.key);
+  await s.add([{ entity: "base\\x\\look_two.ent", key: "panelC", at: { x: -2 }, size: { height: 0.9, width: 0.6 } }]);
+  check("another file under the same key takes its place and keeps the view", JSON.stringify(s.state().view) === held && s.state().yaw === turned && s.state().objects.map((o) => o.key).sort().join() === had.sort().join() && s.state().objects.some((o) => o.key === "panelC" && o.entity === "base\\x\\look_two.ent"));
+  await s.add([{ mesh: Drum, key: "panelC", at: { x: -2 }, size: { height: 0.9, width: 0.6 } }]);
   s.look({ object: "panelC", above: 20 });
   await settle();
   const pc = thing(/barrel_drum_a/) && [...g.spawned.values()].find((e) => e.o.mesh === Drum && Math.abs(e.at.x - 98) < 0.01);
