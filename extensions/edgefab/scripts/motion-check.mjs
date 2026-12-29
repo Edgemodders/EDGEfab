@@ -99,14 +99,22 @@ try {
   const back = {};
   for (const [name, game] of Object.entries(entities)) {
     const root = await read(file(game)), all = handles(root), at = (h) => (h?.HandleRefId !== undefined ? all.get(h.HandleRefId) : h?.Data);
-    back[name] = root.components.map((c) => ({ type: c.$type, name: c.name.$value, to: at(c.parentTransform)?.bindName.$value, z: c.localTransform.Position.z.Bits / 131072, anim: c.animations?.[0], items: c.animations?.[0].timeline.items.map((i) => ({ ...i, impl: at(i.impl) })), at }));
+    back[name] = root.components.map((c) => ({ type: c.$type, name: c.name.$value, to: at(c.parentTransform)?.bindName.$value, z: c.localTransform.Position.z.Bits / 131072, still: ["x", "y", "z"].every((k) => c.localTransform.Position[k].Bits === 0), anim: c.animations?.[0], items: c.animations?.[0].timeline.items.map((i) => ({ ...i, impl: at(i.impl) })), at }));
   }
   const find = (p, n) => back[p].find((c) => c.name === n);
+  // The game puts an entity's first component where the entity is and drops its own place (seen in the game, 2026-12-28).
+  const Root = "entPlaceholderComponent";
+  const heights = { windmill: ["blades_motion", 2.2], spin: ["cube_motion", 1], bob: ["gem_motion", 1.2], float: ["gem_motion_1", 1.2], slide: ["block_motion", 1], swing: ["sign_motion", 2] };
+  const low = Object.entries(heights).filter(([p, [n, z]]) => {
+    const [first, ...rest] = back[p];
+    return first.type !== Root || first.name !== Root || first.to || !first.still || rest.some((c) => !c.to) || find(p, n).to !== Root || Math.abs(find(p, n).z - z) > 1e-3;
+  });
+  check("each stands on a still root with no place of its own, and keeps its height", !low.length, low.map(([p]) => p).join(", "));
   const own = Object.values(back).flat().filter((c) => c.anim);
   check("every motion starts by itself and loops", own.length === 7 && own.every((c) => c.type === "gameTransformAnimatorComponent" && c.anim.autoStart === 1 && c.anim.looping === 1), `${own.length} motions`);
   const w = find("windmill", "blades_motion");
-  check("the blades turn about their hub, the tower stands still", w.items[0].impl.axis === "Y" && w.items[0].duration === 8 && Math.abs(w.z - 2.2) < 1e-3 && find("windmill", "blades").to === "blades_motion" && Math.abs(find("windmill", "blades").z + 1) < 0.02 && !find("windmill", "tower").to);
-  check("a floating thing turns while it bobs", find("float", "gem").to === "gem_motion_2" && find("float", "gem_motion_2").to === "gem_motion_1" && !find("float", "gem_motion_1").to);
+  check("the blades turn about their hub, the tower stands still", w.items[0].impl.axis === "Y" && w.items[0].duration === 8 && Math.abs(w.z - 2.2) < 1e-3 && find("windmill", "blades").to === "blades_motion" && Math.abs(find("windmill", "blades").z + 1) < 0.02 && find("windmill", "tower").to === Root);
+  check("a floating thing turns while it bobs", find("float", "gem").to === "gem_motion_2" && find("float", "gem_motion_2").to === "gem_motion_1" && find("float", "gem_motion_1").to === Root);
   const s = find("swing", "sign_motion").items;
   check("a swing goes there and back", s.length === 2 && s[0].impl.startAngle === -30 && s[1].impl.startAngle === 30 && s[1].impl.reverseDirection === 1 && Math.abs(s[0].impl.numberOfFullRotations - 1 / 6) < 1e-5);
   const b = find("bob", "gem_motion"), ends = b.items.map((i) => [b.at(i.impl.startPositionEvaluator).offset.Z, b.at(i.impl.targetPositionEvaluator).offset.Z]);

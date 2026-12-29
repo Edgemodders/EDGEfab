@@ -106,16 +106,16 @@ const bindTo = (name: string, handle: () => string): Json => ({
 
 /**
  * The components of one piece: an animator per motion, each carried by the one before it, and the mesh carried by the
- * last, moved so that its pivot sits on it. `handle` and `id` give numbers unused in the entity; `mesh` makes the
- * entity's kind of mesh component.
+ * last, moved so that its pivot sits on it. What nothing carries is carried by `root`, the entity's still first
+ * component. `handle` and `id` give numbers unused in the entity; `mesh` makes the entity's kind of mesh component.
  */
-export function pieceComponents(piece: Piece, use: { handle: () => string; id: () => string; mesh: (piece: Piece, extra: Json) => Json }): Json[] {
+export function pieceComponents(piece: Piece, use: { root: string; handle: () => string; id: () => string; mesh: (piece: Piece, extra: Json) => Json }): Json[] {
   const at = piece.at ?? [0, 0, 0];
   const pivot = piece.pivot ?? [0, 0, 0];
   const motions = piece.motions ?? [];
-  if (!motions.length) return [use.mesh(piece, { localTransform: placed([at[0] - pivot[0], at[1] - pivot[1], at[2] - pivot[2]]) })];
+  if (!motions.length) return [use.mesh(piece, { localTransform: placed([at[0] - pivot[0], at[1] - pivot[1], at[2] - pivot[2]]), parentTransform: bindTo(use.root, use.handle) })];
   const out: Json[] = [];
-  let carrier: string | undefined;
+  let carrier = use.root;
   motions.forEach((motion, i) => {
     const name = `${piece.name}_motion${motions.length > 1 ? `_${i + 1}` : ""}`;
     out.push({
@@ -129,11 +129,11 @@ export function pieceComponents(piece: Piece, use: { handle: () => string; id: (
       isReplicable: 0,
       localTransform: placed(i ? undefined : at),
       name: cn(name),
-      parentTransform: carrier ? bindTo(carrier, use.handle) : null,
+      parentTransform: bindTo(carrier, use.handle),
     });
     carrier = name;
   });
-  out.push(use.mesh(piece, { localTransform: placed([-pivot[0], -pivot[1], -pivot[2]]), parentTransform: bindTo(carrier!, use.handle) }));
+  out.push(use.mesh(piece, { localTransform: placed([-pivot[0], -pivot[1], -pivot[2]]), parentTransform: bindTo(carrier, use.handle) }));
   return out;
 }
 

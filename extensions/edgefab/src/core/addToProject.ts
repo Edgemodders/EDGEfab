@@ -411,13 +411,20 @@ export function entityJson(mesh: string, name: string, collision: Collision, box
   return entityOf(components, [mesh]);
 }
 
-/** A prop made of several meshes, any of them moving by itself (core/motion.ts). It only draws: no collision. */
+/**
+ * A prop made of several meshes, any of them moving by itself (core/motion.ts). It only draws: no collision.
+ * A still root comes first and carries the rest, as in the game's own holograms: the game puts an entity's first
+ * component where the entity is and drops its own place, so a moving piece put first had its pivot on the ground
+ * (seen in the game, 2026-12-28).
+ */
 export function movingEntityJson(pieces: Piece[]): Json {
   let ids = 0;
   let handles = 0; // 0 is the entity's own
   const id = () => String(++ids);
-  const use = { id, handle: () => String(++handles), mesh: (p: Piece, extra: Json) => meshComponent("entMeshComponent", p.mesh, p.name, id(), extra, p.appearance) };
-  return entityOf(pieces.flatMap((p) => pieceComponents(p, use)), [...new Set(pieces.map((p) => p.mesh))]);
+  const root = "entPlaceholderComponent"; // named by its type, as the game's are
+  const still: Json = { $type: root, id: id(), isReplicable: 0, localTransform: worldTransform0(), name: cn(root), parentTransform: null };
+  const use = { root, id, handle: () => String(++handles), mesh: (p: Piece, extra: Json) => meshComponent("entMeshComponent", p.mesh, p.name, id(), extra, p.appearance) };
+  return entityOf([still, ...pieces.flatMap((p) => pieceComponents(p, use))], [...new Set(pieces.map((p) => p.mesh))]);
 }
 
 function entityOf(components: Json[], meshes: string[]): Json {

@@ -878,7 +878,7 @@ No skeleton, no clip, nothing from REDcode's editor or REDbridge's rig import.
 | Spin | Axis, degrees a second, direction | A turn, repeated |
 | Bob | Metres each way, times a second | A move up and back, eased |
 | Slide | Axis, metres each way, times a second | The same, sideways |
-| Swing | Axis, degrees each way, times a second | A part turn and back. **Unverified:** no game file read swings this way |
+| Swing | Axis, degrees each way, times a second | A part turn and back. No game file read swings this way; seen right in the game 2026-12-28 |
 | Spin and bob together | Both | One animator carries the other |
 | Pulse (EDGEspace has it) | | Nothing found among the animator's items; not offered |
 
@@ -886,7 +886,7 @@ No skeleton, no clip, nothing from REDcode's editor or REDbridge's rig import.
 
 | Stage | What | State |
 |---|---|---|
-| **MOa The check** | Core `motion.ts` writes the components; six simple shapes in a test project, seen in the game | Built 2026-12-23, offline check passed; waits for the game (EF18) |
+| **MOa The check** | Core `motion.ts` writes the components; six simple shapes in a test project, seen in the game | Built 2026-12-23. In the game 2026-12-28 (EDGEweb's run): every motion works, the swing too; shapes that start with a moving piece stood too low, mended with a still root first, to be seen again (EF18) |
 | **MOb In EDGEfab** | **Add Motion...** on a Desk prop or one of its parts: pick the loop, the speed, the direction. The pivot is proposed from the part's shape (a hub's middle, a hinge's edge), moved by the modder. Kept on the Desk, carried by Add to Project (the part split into a mesh of its own), the Library and the Shadow Box. MCP too | After MOa passes |
 | **MOc Seen before the game** | The loop playing in REDcode's 3D view | Needs a small call from REDcode; asked when MOb starts |
 
