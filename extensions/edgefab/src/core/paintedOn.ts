@@ -10,7 +10,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { partPicture, WearBlend } from "./matchBuild";
 import { describeParts, type SwappedDecal } from "./partMaterials";
-import { isWear, maskId, PaintWords, sortPaint, Sorter, SortSize, type PaintKind } from "./paintSort";
+import { isWear, maskId, PaintWords, sortPaint, Sorter, SortSize, type PaintKind, type Where } from "./paintSort";
 import { decode, encodePng, resize } from "./pixels";
 import { itemOf, partOf } from "./weather";
 
@@ -66,8 +66,11 @@ export function writePaintedOn(raw: string, material: string, r: PaintedOn): voi
   fs.writeFileSync(recordFile(raw, material), JSON.stringify(r, null, 2));
 }
 
-/** What is painted on a part: as it is kept, else found now and kept. Undefined for a plain color. `used`: PartLook.used. */
-export function paintedOn(raw: string, material: string, used?: Buffer): PaintedOn | undefined {
+/** A part this much of the prop has sides, which may each be painted another color. */
+const SidesShare = 0.2;
+
+/** What is painted on a part: as it is kept, else found now and kept. Undefined for a plain color. `used`, `share` and `where`: PartLook's. */
+export function paintedOn(raw: string, material: string, used?: Buffer, share = 1, where?: () => Where): PaintedOn | undefined {
   const file = partPicture(raw, material);
   if (!file) return undefined;
   const bytes = fs.readFileSync(file);
@@ -76,7 +79,7 @@ export function paintedOn(raw: string, material: string, used?: Buffer): Painted
   // One sorted before EDGEfab learned better is sorted again, unless someone has corrected it or swapped its drawings.
   const old = !!kept && (kept.sorter ?? 1) < Sorter && !kept.swaps?.length && !kept.things.some((t) => t.found);
   if (kept?.picture === picture && !old && kept.things.every((t) => fs.existsSync(maskFile(raw, t.id)))) return kept;
-  const s = sortPaint(decode(bytes, mimeOf(file)), used && decode(used, "image/png"));
+  const s = sortPaint(decode(bytes, mimeOf(file)), used && decode(used, "image/png"), share >= SidesShare && (where ?? true));
   fs.mkdirSync(paintedDir(raw), { recursive: true });
   const things = s.layers.map((l): PaintedThing => {
     const id = maskId(l.mask);
@@ -93,7 +96,7 @@ export async function lookPainted(item: string, part: string): Promise<{ part: s
   const { raw, prepared } = itemOf(item);
   const { name, material } = partOf(prepared, part);
   const look = (await describeParts(item, { used: true })).find((l) => l.material === material);
-  const painted = paintedOn(raw, material, look?.used);
+  const painted = paintedOn(raw, material, look?.used, look?.share, look?.where);
   return { part: name, material, ...(painted ? { painted } : {}) };
 }
 
@@ -171,7 +174,8 @@ export function regionsOf(raw: string, p: PaintedOn | undefined, words?: string)
   const out: PaintedRegion[] = [{ mask: union(p.things.filter((t, i) => !i || t.kind === "base").map(mask)), painted: "base", kind: "paint", words }];
   const wear = new Map<PaintKind, PaintedThing[]>();
   for (const t of on) {
-    if (t.kind === "paint") out.push({ mask: mask(t), painted: "paint", kind: "paint", words });
+    // One paint fades into the next as wear does, in grain; a floor's straight edge stays one.
+    if (t.kind === "paint") out.push({ mask: thinWear(mask(t)), painted: "paint", kind: "paint", microblend: WearBlend, words });
     else if (isWear(t.kind)) wear.set(t.kind, [...(wear.get(t.kind) ?? []), t]);
   }
   for (const [kind, ts] of wear) out.push({ mask: thinWear(union(ts.map(mask))), painted: kind, kind: "wear", microblend: WearBlend, words: WearWords[kind] ?? words });

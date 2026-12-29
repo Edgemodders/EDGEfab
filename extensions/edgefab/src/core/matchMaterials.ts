@@ -19,7 +19,7 @@ import {
   PartMaterialError, type MatchChoice, type PartLook, type PartMaterials,
 } from "./partMaterials";
 import { drawnNow, paintedOn, regionsOf, thingsOn, type PaintedOn } from "./paintedOn";
-import { maskId } from "./paintSort";
+import { isWear, maskId } from "./paintSort";
 import { decode, resize } from "./pixels";
 import { ensureLibrary } from "./vehicle";
 import { itemOf, partOf } from "./weather";
@@ -39,6 +39,8 @@ export const LitShare = 0.01;
  * 0.34, a keypad 0.43 (cans behind glass 0.33, which light up and are kept for that).
  */
 export const SurfaceVariation = 0.36;
+/** The least of a varied part its main surface may be, for the wear on it to be wear. */
+const LeastSurface = 0.4;
 
 export type MatchState = "waiting" | "working" | "done" | "kept" | "failed" | "stopped";
 
@@ -130,6 +132,9 @@ export function whyKept(look: Pick<PartLook, "variation" | "chosen">, lit: numbe
 /** Whether a varied part is one plain surface with wear, drawings or plain dark pieces on it, which go back on. */
 function plainUnder(p: PaintedOn | undefined): boolean {
   const on = thingsOn(p);
+  // Where no surface is two fifths of the part, its "rust" is a color of the picture: a rack of magazines, not a rusty wall.
+  const share = (is: (t: PaintedOn["things"][number], i: number) => boolean) => p!.things.filter(is).reduce((q, t) => q + t.share, 0);
+  if (p && share((t, i) => !i || t.kind === "base") < LeastSurface && share((t) => isWear(t.kind)) > 0.1) return false;
   return !!p && !p.busy && on.length > 0 && on.every((t) => t.kind !== "paint" || t.solid) && p.baseVariation <= SurfaceVariation;
 }
 
@@ -150,7 +155,7 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
     if (named) return named.has(l.material) ? { ...base, state: hasPicture ? "waiting" : "failed", ...(hasPicture ? {} : { why: whyKept(l, 0, false) }) } : { ...base, state: "kept", why: "not asked for" };
     const glow = prepared.glow.find((g) => g.material === l.material);
     const lit = glow ? (glow.texture && fs.existsSync(glow.texture) ? litShare(glow.texture, l.used) : 1) : 0;
-    const why = whyKept(l, lit, hasPicture, req.replaceAll, () => paintedOn(raw, l.material, l.used));
+    const why = whyKept(l, lit, hasPicture, req.replaceAll, () => paintedOn(raw, l.material, l.used, l.share, l.where));
     return why ? { ...base, state: "kept", why, ...(l.chosen && !req.replaceAll ? { keeps: "material" as const } : {}) } : { ...base, state: "waiting" };
   });
   const tell = (row: MatchRow, change: Partial<MatchRow>) => {
@@ -206,7 +211,7 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
         tell(row, { step: "Looking at what's painted on it" });
         // The step is seen before the picture is read.
         await new Promise((r) => setImmediate(r));
-        const painted = paintedOn(raw, row.material, look.used);
+        const painted = paintedOn(raw, row.material, look.used, look.share, look.where);
         const regions = regionsOf(raw, painted, words), drawn = drawnNow(raw, painted);
         tell(row, { step: "Looking at its colors", painted });
         const built = await buildMatch({

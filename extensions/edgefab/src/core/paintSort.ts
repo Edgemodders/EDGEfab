@@ -47,8 +47,12 @@ export interface PaintSort {
 }
 
 export const SortSize = 1024;
+/** Where each pixel of a part's picture (SortSize square) lies on the model, and which way it faces there: 0 to 5 for +X, -X, +Y, -Y, +Z, -Z; 255 where the part isn't. */
+export interface Where { pos: Float32Array; facing: Uint8Array }
+/** A part's longest side in cells, and how many of them round a place its paint is asked. */
+const Cells = 64, CellsRound = 3;
 /** Raised when the same picture would be sorted another way: a part no one has corrected is then sorted again (paintedOn.ts). */
-export const Sorter = 5;
+export const Sorter = 6;
 /** Under this share of the part a color is noise, and goes to what it is closest to. */
 const Smallest = 0.006;
 /** A drawing may be this small: a sticker, a no smoking sign. */
@@ -74,13 +78,33 @@ const Against = 0.6;
 /** How near a drawing its plate begins, and the most pixels of one: a sign, a label. */
 const PlateNear = 4, PlateMost = 4000;
 /** Wear thins out into the paint: from this far on the way to its color it begins to show, and here it is whole. */
-const WearFrom = 0.25, WearFull = 0.65;
+const WearFrom = 0.2, ThinFrom = 0.12, WearFull = 0.65;
 /** Dirt this solid, this far from its edge in pixels, is a dark thing of its own: a pane, a shutter, a floor. */
 const Solid = 6, SolidShare = 0.4;
 /** An island of the texture smaller than this share of the part is one small thing, such as a window. */
 const SmallIsland = 0.012;
 /** A dark thing on a larger piece is a drawing when smaller than this share of the part, with a frame up to this wide, in pixels. */
 const SmallThing = 0.004, Frame = 16;
+/** The main surface may be this many paints (a building's green side and its beige ones), each at least this much of the part. */
+const MostPaints = 3, LeastPaint = 0.04;
+/** Two paints are at least this far apart in hue and strength, lightness counting a little. Nothing asks for a gap between them: a wall drifts from green to beige. */
+const PaintsApart = 0.013, LightCounts = 0.1;
+/** And this far apart to the eye (OKLab, hue counting double): closer than that, one surface does for both. */
+const Seen = 0.055, SameWall = 0.17;
+/** Darker by this much and greyer with it is a shadow on the same paint, not another; and by this much, whatever its hue, it is light and shade on one thing. */
+const Shaded = 0.04, LitApart = 0.1;
+/** A tone found mostly this near to wear, in pixels, is that wear thinning out. */
+const Fringe = 24, MostlyFringe = 0.6;
+/** This far from every main paint, a piece is something else: a curtain, a counter, plaster in a room. */
+const NotPaint = 0.02;
+/** A piece of the texture smaller than this share of the part, this much of it something else, is that thing whole. */
+const SmallPiece = 0.03, MostlyElse = 0.4;
+/** How far the grain is smoothed out before paints are told apart, in pixels, and how far round it a pixel's paint is asked: paint comes in sides and walls, not in blots. */
+const Broad = 5, Side = 20;
+/** A patch of another paint under this share of the part and this much of its own piece has to be that paint for most of it: a corner of the next side, not a pale spot. */
+const SmallSide = 0.02, OwnPiece = 0.4;
+/** On its way to another main paint: from here it begins to show, here it is all there, and past here it is that paint and no other. */
+const DriftFrom = 0.25, DriftFull = 0.55, DriftWhole = 0.6;
 
 const lin = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 function lab(r: number, g: number, b: number): [number, number, number] {
@@ -105,8 +129,13 @@ function unlike(t: Tone, from: Tone): number {
   return Math.hypot(hue, dl < 0 ? -dl / 0.24 : dl / 0.15);
 }
 
-/** Sorts a part's painted picture. `used`: white where the part uses it (PartLook.used); left out, all of it counts. */
-export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
+/**
+ * Sorts a part's painted picture. `used`: white where the part uses it (PartLook.used); left out, all of it counts.
+ * `sides`: whether its main surface may be more than one paint, as a building's walls are. A small part of a prop (a
+ * shutter, a stool) is one thing, and what looks like a second paint on it is light and shade. Given as where each place
+ * of the picture lies on the model, a wall is asked as it stands, not as its texture is cut up.
+ */
+export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() => Where) = true): PaintSort {
   const S = SortSize, n = S * S;
   const p = resize(picture, S, S), um = used ? resize(used, S, S) : undefined;
   const inside = new Uint8Array(n);
@@ -255,13 +284,29 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
   const busy = share("base") < LeastBase || (share("base") < 0.5 && (share("paint") > 0.25 || [...kinds.values()].filter((k) => k === "paint").length > 1));
   if (busy) for (const s of seen) if (s !== base && kinds.has(s.j)) kinds.set(s.j, s.count > total * 0.05 ? "paint" : "drawing");
 
-  const solids = tones.length;
+  /** Paints of plain pieces, not of a picture's many colors. */
+  const plain = new Set<number>();
   if (!busy) sortSolids();
 
   // A drawing is more than its strongest color: the rest of a pane that fades to grey, the plate a sign is printed on.
   // Without this the main surface covers half a window with a hard edge (EDGEweb's run of GM8, 2026-12-28).
   // Not on a busy picture, whose colors all lie against each other.
   if (!busy && [...kinds.values()].includes("drawing")) growDrawings();
+  /** The main paints' tones, which of the others each pixel of the main surface goes to, and how far. */
+  let paints: Tone[] = [base.tone], firstPaint = 0;
+  /** The other main paints, by their place in `paints`. */
+  const mains = new Map<number, number>();
+  const wears = new Uint8Array(n), drift = new Float32Array(n);
+  if (!busy && sides) {
+    for (const s of seen) {
+      if (kinds.get(s.j) !== "paint" || plain.has(s.j)) continue;
+      // A paint near the main one is another side of the same wall, told apart with the rest below. A color of its own on
+      // so little of the part is a thing on it, not a paint to match.
+      if (toEye(s.tone, base.tone) < SameWall) { kinds.delete(s.j); goes.set(s.j, base.j); }
+      else if (s.count < total * SmallPiece) kinds.set(s.j, "drawing");
+    }
+    splitPaints();
+  }
 
   // Each mask runs a little past the part's own pixels, as a texture's color does, so its edge isn't cut at a seam.
   const past = Int8Array.from(label);
@@ -270,7 +315,7 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
     const next: number[] = [];
     for (const i of rim) {
       const x = i % S;
-      for (const [d, ok] of [[1, x < S - 1], [-1, x > 0], [S, i + S < n], [-S, i >= S]] as [number, boolean][]) if (ok && past[i + d] < 0) { past[i + d] = past[i]; next.push(i + d); }
+      for (const [d, ok] of [[1, x < S - 1], [-1, x > 0], [S, i + S < n], [-S, i >= S]] as [number, boolean][]) if (ok && past[i + d] < 0) { past[i + d] = past[i]; wears[i + d] = wears[i]; drift[i + d] = drift[i]; next.push(i + d); }
     }
     rim = next;
   }
@@ -288,14 +333,17 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
     const m = new Uint8Array(n);
     let count = 0;
     for (let i = 0; i < n; i++) if (past[i] >= 0 && g.of.has(at(past[i]))) { m[i] = 255; if (label[i] >= 0) count++; }
+    // One of the main paints fades into the next, and goes on under the wear.
+    const part = mains.get(g.seen.j);
+    if (part !== undefined) for (let i = 0; i < n; i++) if (past[i] >= 0 && (isMain(i) || isWear(kinds.get(at(past[i])) ?? "base"))) m[i] = wears[i] === part ? Math.round(255 * drift[i]) : 0;
     // The main surface on its way to the wear's color wears it thinly.
-    if (isWear(g.kind)) for (let i = 0; i < n; i++) if (!m[i] && label[i] >= 0 && at(label[i]) === base.j) {
+    if (isWear(g.kind)) for (let i = 0; i < n; i++) if (!m[i] && label[i] >= 0 && isMain(i)) {
       let most = 0;
-      for (const j of g.of) most = Math.max(most, onTheWay({ L: L[i], u: U[i], v: V[i] }, base.tone, seen.find((s) => s.j === j)!.tone));
-      m[i] = Math.round(255 * Math.max(0, Math.min(1, (most - WearFrom) / (WearFull - WearFrom))));
+      for (const j of g.of) most = Math.max(most, onTheWay({ L: L[i], u: U[i], v: V[i] }, toneAt(i), seen.find((s) => s.j === j)!.tone));
+      m[i] = Math.round(255 * Math.max(0, Math.min(1, (most - ThinFrom) / (WearFull - ThinFrom))));
     }
     const { color, hue, chroma, light, ragged, crisp, uneven } = g.seen;
-    return { kind: g.kind, color, share: +(count / total).toFixed(3), mask: png(m), ...(g.seen.j === solids ? { solid: true } : {}), seen: { hue, chroma, light, ragged, crisp, uneven } };
+    return { kind: g.kind, color, share: +(count / total).toFixed(3), mask: png(m), ...(plain.has(g.seen.j) ? { solid: true } : {}), seen: { hue, chroma, light, ragged, crisp, uneven } };
   });
   const sum = [0, 0, 0], sq = [0, 0, 0];
   let count = 0;
@@ -304,6 +352,179 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
     count++;
   }
   const baseVariation = +Math.min(1, Math.sqrt(sq.reduce((q, v, k) => q + v / count - (sum[k] / count) ** 2, 0) / 3) / 64).toFixed(2);
+  /** The paint at a pixel, wear left out: the first one, as far as it has drifted to another. */
+  function toneAt(i: number): Tone {
+    const a = paints[firstPaint], b = paints[wears[i]], t = drift[i];
+    return t ? { L: a.L + (b.L - a.L) * t, u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t } : a;
+  }
+  function isMain(i: number): boolean {
+    const j = at(past[i]);
+    return j === base.j || mains.has(j);
+  }
+  /**
+   * The main surface is not one color because it was the most common one (EDGEweb's third run of GM8, 2026-12-28: a
+   * green wall and a beige one came out as one grey-brown, and half a curtain and half a counter with them). Its paints
+   * are told apart by hue once the grain is smoothed out, and each is matched in its own color. A small thing that is
+   * none of them stays as it is painted, whole, with whatever is on it. Each fades out of the largest; two of the others
+   * meet in a line.
+   */
+  function splitPaints(): void {
+    const greys = seen.filter((s) => isWear(kinds.get(s.j) ?? "base")).map((s) => s.tone);
+    const main = Uint8Array.from(label, (v) => (v >= 0 && at(v) === base.j ? 1 : 0));
+    const fringe = Uint8Array.from(crowd(Uint8Array.from(label, (v) => (v >= 0 && isWear(kinds.get(at(v)) ?? "base") ? 1 : 0)), S, Fringe), (q) => (q > 0.02 ? 1 : 0));
+    const lit = L.map((q) => q * LightCounts);
+    const [u, v, w] = [U, V, lit].map((f) => spread(f, main, S, Broad));
+    type Paint = [u: number, v: number, w: number];
+    const size = 0.004, key = (q: Paint) => q.reduce((k, c) => k * 512 + Math.round(c / size) + 256, 0);
+    const bins = new Map<number, { q: Paint; sum: Paint; count: number; fringe: number }>();
+    let all = 0;
+    for (let i = 0; i < n; i++) if (main[i]) {
+      const q: Paint = [u[i], v[i], w[i]], k = key(q), b = bins.get(k);
+      if (b) { b.count++; b.fringe += fringe[i]; q.forEach((c, x) => { b.sum[x] += c; }); } else bins.set(k, { q: q.map((c) => Math.round(c / size) * size) as Paint, sum: q, count: 1, fringe: fringe[i] });
+      all++;
+    }
+    if (all < 256) return;
+    const high = ([a, b, c]: Paint) => { let q = 0; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) q += bins.get(key([a + x * size, b + y * size, c + z * size]))?.count ?? 0; return q; };
+    const apart = (a: Paint, b: Paint) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const toneOf = (q: Paint): Tone => ({ L: q[2] / LightCounts, u: q[0], v: q[1] });
+    const shade = (q: Paint, of: Paint) => q[2] < of[2] - Shaded * LightCounts && Math.hypot(q[0], q[1]) < Math.hypot(of[0], of[1]);
+    const nearest = (q: Paint, of: Paint[]) => of.reduce((m, o, j) => { const d = apart(q, o); return d < m.d ? { d, j } : m; }, { d: Infinity, j: 0 });
+    const found: Paint[] = [], shades: Paint[] = [];
+    for (const { q, high: h } of [...bins.values()].map(({ q }) => ({ q, high: high(q) })).sort((a, b) => b.high - a.high)) {
+      if (found.length >= MostPaints || h < all * 0.01) break;
+      if (found.some((o) => apart(q, o) < PaintsApart)) continue;
+      if (found.length && found.every((o) => Math.abs(q[2] - o[2]) > LitApart * LightCounts)) { shades.push(q); continue; }
+      // What each would be with this one beside them, in its own average tone.
+      const beside = [...found, q], sums = beside.map(() => ({ sum: [0, 0, 0], count: 0, fringe: 0 }));
+      for (const b of bins.values()) { const m = nearest(b.q, beside), to = sums[m.j]; if (m.d < NotPaint) { b.sum.forEach((c, k) => { to.sum[k] += c; }); to.count += b.count; to.fringe += b.fringe; } }
+      const means = sums.map(({ sum, count }) => sum.map((c) => c / Math.max(1, count)) as Paint), mine = means[found.length], { count, fringe: near } = sums[found.length];
+      if (!found.length || (count > total * LeastPaint && near < count * MostlyFringe && means.slice(0, -1).every((o) => toEye(toneOf(mine), toneOf(o)) > Seen && !shade(mine, o) && !shade(o, mine)))) found.push(q);
+    }
+    // What is none of them, and ends at once or with its piece of the texture: a paint that drifts off by degrees is still that paint.
+    const other = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (main[i]) { const m = nearest([u[i], v[i], w[i]], found); wears[i] = m.j; if (m.d > NotPaint && !shades.some((o) => apart([u[i], v[i], w[i]], o) < NotPaint) && toEye(toneOf([u[i], v[i], w[i]]), toneOf(found[m.j])) > Seen) other[i] = 1; }
+    const drawn = tones.length;
+    let moved = 0;
+    const isDrawn = (i: number) => label[i] === drawn || kinds.get(at(label[i])) === "drawing";
+    const move = (i: number) => { label[i] = drawn; moved++; };
+    for (const q of flood((i) => other[i] === 1)) {
+      if (q.length < total * SmallestDrawn || q.reduce((c, i) => c + fringe[i], 0) > q.length * MostlyFringe) { for (const i of q) other[i] = 0; continue; }
+      let edge = 0, sharp = 0;
+      for (const i of q) for (const d of [1, -1, S, -S]) {
+        const o = i + d;
+        if (o < 0 || o >= n || other[o]) continue;
+        edge++;
+        const a = i - 3 * d, b = o + 3 * d;
+        if (label[o] < 0 || !main[o] || (main[a] && main[b] && Math.hypot(U[a] - U[b], V[a] - V[b]) > NotPaint)) sharp++;
+      }
+      if (sharp < edge * 0.5) for (const i of q) other[i] = 0;
+    }
+    for (const piece of flood((i) => label[i] >= 0)) {
+      const strange = piece.filter((i) => other[i] || isDrawn(i)).length, small = piece.length < total * SmallPiece;
+      // All of it tinted as wear would, with no wear on it to speak of: its own color, not thin wear.
+      const worn = small ? piece.filter((i) => isWear(kinds.get(at(label[i])) ?? "base")).length : 0;
+      const tinted = small && worn < piece.length * 0.03 && piece.filter((i) => main[i] && greys.some((t) => onTheWay({ L: L[i], u: U[i], v: V[i] }, base.tone, t) > WearFrom)).length > piece.length * MostlyElse;
+      if (!strange && !tinted) continue;
+      if (small && (tinted || strange > piece.length * MostlyElse)) { for (const i of piece) if (!isDrawn(i)) move(i); }
+      else for (const i of piece) if (other[i]) move(i);
+    }
+    if (moved) {
+      const those = [...label.keys()].filter((i) => label[i] === drawn), color = hex([0, 1, 2].map((k) => median(those.map((i) => p.data[i * 4 + k]))) as [number, number, number]);
+      seen.push({ j: drawn, count: moved, tone: { L: 0.5, u: 0, v: 0 }, color, hue: 0, chroma: 0, light: 0.5, ragged: 1, crisp: 1, uneven: 0 });
+      kinds.set(drawn, "drawing");
+    }
+    tones.push({ L: 0.5, u: 0, v: 0 });
+    if (found.length < 2) return;
+    // Each main paint in its own tone, wear left out of it.
+    let lists: number[][][], first: number;
+    for (;;) {
+      lists = found.map(() => [[], [], [], [], [], []]);
+      for (let i = 0; i < n; i += 3) if (label[i] >= 0 && at(label[i]) === base.j) [L[i], U[i], V[i], p.data[i * 4], p.data[i * 4 + 1], p.data[i * 4 + 2]].forEach((q, k) => lists[wears[i]][k].push(q));
+      paints = lists.map((l) => { const [a, b, c] = l.map(median); return { L: a, u: b, v: c }; });
+      first = lists.reduce((m, l, j) => (l[0].length > lists[m][0].length ? j : m), 0);
+      // As they came out, two of them may be one after all: the smaller goes into the others.
+      const one = paints.map((_, j) => ({ j, size: lists[j][0].length, near: paints.some((_o, k) => k !== j && (lists[k][0].length > lists[j][0].length || (lists[k][0].length === lists[j][0].length && k < j)) && toEye(paints[j], paints[k]) < Seen) })).filter((q) => q.near).sort((a, b) => a.size - b.size)[0];
+      if (!one) break;
+      found.splice(one.j, 1);
+      for (let i = 0; i < n; i++) if (main[i]) wears[i] = nearest([u[i], v[i], w[i]], found).j;
+    }
+    if (found.length < 2) { wears.fill(0); paints = [base.tone]; return; }
+    const greyest = Float32Array.from(label, (q, i) => (q >= 0 && at(q) === base.j ? Math.max(0, ...greys.map((t) => onTheWay({ L: L[i], u: U[i], v: V[i] }, paints[wears[i]], t))) : 1));
+    // A stain only darkens, and a pale paint stained is an olive one's color: so a place is asked by the lighter half of it, and the paints too.
+    const around = spread(L, Uint8Array.from(greyest, (q) => (q < WearFrom ? 1 : 0)), S, Side);
+    const pure = Float32Array.from(greyest, (q, i) => (q < WearFrom && L[i] >= around[i] ? (1 - q / WearFrom) ** 2 : 0));
+    // How far each place has drifted from the first paint towards the one it goes to, asked widely round it.
+    const spot = paints.map((t, j): Paint => {
+      const of = [...pure.keys()].filter((i) => pure[i] > 0.25 && wears[i] === j);
+      return of.length > 200 ? [median(of.map((i) => U[i])), median(of.map((i) => V[i])), median(of.map((i) => L[i])) * LightCounts] : [t.u, t.v, t.L * LightCounts];
+    }), from = spot[first];
+    const counts = found.map(() => 0), sizeOf = new Uint32Array(n);
+    const lean = (q: Paint) => {
+      let best = { d: Infinity, j: first, t: 0 };
+      spot.forEach((to, j) => {
+        if (j === first) return;
+        const way = to.map((k, x) => k - from[x]), t = Math.max(0, Math.min(1, way.reduce((o, k, x) => o + k * (q[x] - from[x]), 0) / way.reduce((o, k) => o + k * k, 0)));
+        const d = apart(q, from.map((k, x) => k + way[x] * t) as Paint);
+        if (d < best.d) best = { d, j, t };
+      });
+      return best;
+    };
+    const patches = typeof sides === "function" ? onModel(sides()) : onPicture();
+    /** Asked round each place on the model: the pieces of a texture are cut from all over it, and lie by strangers. */
+    function onModel(where: Where): number[][] {
+      const g = wallGrid(where, S), is = (i: number) => label[i] >= 0 && g.cell[i] >= 0;
+      const [a, b, c, known] = g.spread([U, V, lit], pure, is);
+      for (let i = 0; i < n; i++) if (label[i] >= 0) {
+        const q = is(i) ? known(i) : 0, to = lean(q > 0.02 ? [a(i) / q, b(i) / q, c(i) / q] : from);
+        wears[i] = to.j;
+        drift[i] = to.t;
+      }
+      for (const wall of g.together(is)) for (const i of wall) sizeOf[i] = wall.length;
+      return g.together((i) => is(i) && drift[i] > DriftFrom);
+    }
+    /** Asked round each place on its own piece of the picture, when where that lies isn't known. */
+    function onPicture(): number[][] {
+      for (const piece of flood((i) => label[i] >= 0)) {
+        for (const i of piece) sizeOf[i] = piece.length;
+        let x0 = S, y0 = S, x1 = 0, y1 = 0;
+        for (const i of piece) { const x = i % S, y = (i - x) / S; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        const side = Math.max(x1 - x0, y1 - y0) + 1, here = (i: number) => (Math.floor(i / S) - y0) * side + (i % S) - x0;
+        const is = new Float32Array(side * side), of = [U, V, lit].map((f) => { const m = new Float32Array(side * side); for (const i of piece) if (pure[i]) m[here(i)] = f[i]; return m; });
+        for (const i of piece) is[here(i)] = pure[i];
+        const [a, b, c] = of.map((f) => spread(f, is, side, Side)), known = crowd(is, side, Side);
+        for (const i of piece) {
+          const h = here(i), to = lean(known[h] > 0.02 ? [a[h], b[h], c[h]] : from);
+          wears[i] = to.j;
+          drift[i] = to.t;
+        }
+      }
+      return flood((i) => label[i] >= 0 && drift[i] > DriftFrom);
+    }
+    // Another paint is one that is all of it somewhere, and from there it fades out by degrees. A wall that only leans
+    // its way, a little paler in places, wears no dusting of it.
+    for (const patch of patches) {
+      const small = patch.length < total * SmallSide && patch.length < sizeOf[patch[0]] * OwnPiece;
+      if (patch.filter((i) => drift[i] > DriftWhole).length < patch.length * (small ? 0.4 : 0.1)) for (const i of patch) drift[i] = 0;
+    }
+    for (let i = 0; i < n; i++) if (label[i] >= 0) {
+      drift[i] = Math.max(0, Math.min(1, (drift[i] - DriftFrom) / (DriftFull - DriftFrom)));
+      if (at(label[i]) === base.j) counts[drift[i] > 0.5 ? wears[i] : first]++;
+    }
+    firstPaint = first;
+    found.forEach((_, j) => {
+      const t = paints[j], clean = [...lists[j][0].keys()].filter((k) => !greys.some((w) => onTheWay({ L: lists[j][0][k], u: lists[j][1][k], v: lists[j][2][k] }, t, w) > WearFrom / 2));
+      // The paint's own color, without what its faintest stains do to it.
+      const [r, g, b] = lists[j].slice(3).map((l) => median(clean.length > l.length * 0.2 ? clean.map((k) => l[k]) : l)), color = hex([r, g, b]);
+      if (j === first) { base.color = color; return; }
+      const mine = tones.length;
+      for (let i = 0; i < n; i++) if (label[i] >= 0 && at(label[i]) === base.j && wears[i] === j && drift[i] > 0.5) label[i] = mine;
+      tones.push(t);
+      seen.push({ j: mine, count: counts[j], tone: t, color, hue: Math.round((Math.atan2(t.v, t.u) * 180) / Math.PI + 360) % 360, chroma: +Math.hypot(t.u, t.v).toFixed(3), light: +t.L.toFixed(3), ragged: 1, crisp: 1, uneven: 0 });
+      kinds.set(mine, "paint");
+      plain.add(mine);
+      mains.set(mine, j);
+    });
+  }
   /**
    * Dark and solid isn't dirt (EDGEweb's second run of GM8, 2026-12-28: a window came out as torn grime with concrete in
    * its panes). A small island of the texture that is part pane and part frame is one drawn thing, frame and all; the
@@ -365,7 +586,9 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
       if (!count) return;
       const j = k ? drawn : paint, [l, u, v, r, g, b] = sums[k].map((q) => q / count);
       seen.push({ j, count, tone: { L: l, u, v }, color: hex([r, g, b]), hue: Math.round((Math.atan2(v, u) * 180) / Math.PI + 360) % 360, chroma: +Math.hypot(u, v).toFixed(3), light: +l.toFixed(3), ragged: 1, crisp: 1, uneven: 0 });
-      kinds.set(j, k ? "drawing" : "paint");
+      // So little of it is a thing on the part, not its second paint.
+      kinds.set(j, k || count < total * SmallPiece ? "drawing" : "paint");
+      if (kinds.get(j) === "paint") plain.add(j);
       tones[j] = { L: l, u, v };
     });
 
@@ -483,7 +706,7 @@ export function sortPaint(picture: Pixels, used?: Pixels): PaintSort {
 }
 
 /** The share of 1s around each pixel, in a square `r` to each side. */
-function crowd(m: Uint8Array, S: number, r: number): Float32Array {
+function crowd(m: Uint8Array | Float32Array, S: number, r: number): Float32Array {
   const sum = new Uint32Array((S + 1) * (S + 1));
   for (let y = 0; y < S; y++) for (let x = 0, row = 0; x < S; x++) { row += m[y * S + x]; sum[(y + 1) * (S + 1) + x + 1] = sum[y * (S + 1) + x + 1] + row; }
   const out = new Float32Array(S * S);
@@ -492,6 +715,84 @@ function crowd(m: Uint8Array, S: number, r: number): Float32Array {
     out[y * S + x] = (sum[y1 * (S + 1) + x1] - sum[y0 * (S + 1) + x1] - sum[y1 * (S + 1) + x0] + sum[y0 * (S + 1) + x0]) / ((x1 - x0) * (y1 - y0));
   }
   return out;
+}
+
+/** The walls of a model as cells: which one each pixel of the part's picture lies in, a wall's cells apart from those that face another way. */
+function wallGrid(where: Where, S: number) {
+  const { pos, facing } = where, n = S * S, cell = new Int32Array(n).fill(-1);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < n; i++) if (facing[i] < 6) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i * 3 + k]); hi[k] = Math.max(hi[k], pos[i * 3 + k]); }
+  const step = Math.max(1e-6, ...hi.map((h, k) => h - lo[k])) / Cells;
+  const D = hi.map((h, k) => Math.max(1, Math.floor((h - lo[k]) / step) + 3)), of = D[0] * D[1] * D[2], strides = [1, D[0], D[0] * D[1]];
+  const place = (i: number, k: number) => (pos[i * 3 + k] - lo[k]) / step + 1;
+  for (let i = 0; i < n; i++) if (facing[i] < 6) cell[i] = facing[i] * of + strides.reduce((q, s, k) => q + s * Math.min(D[k] - 1, Math.floor(place(i, k))), 0);
+  /** Smoothed along one axis, `r` cells to each side. */
+  const along = (m: Float32Array, k: number, r: number): Float32Array => {
+    const out = new Float32Array(of), s = strides[k];
+    for (let q = 0; q < of; q++) {
+      if (Math.floor(q / s) % D[k]) continue;
+      let sum = 0;
+      for (let x = 0; x < Math.min(r, D[k]); x++) sum += m[q + x * s];
+      for (let x = 0; x < D[k]; x++) { if (x + r < D[k]) sum += m[q + (x + r) * s]; out[q + x * s] = sum; if (x >= r) sum -= m[q + (x - r) * s]; }
+    }
+    return out;
+  };
+  return {
+    cell,
+    /** Each value weighed and smoothed over its wall, and the weights themselves last, to be read at a pixel. */
+    spread(values: Float32Array[], weight: Float32Array, is: (i: number) => boolean): ((i: number) => number)[] {
+      return [...values, undefined].map((f) => {
+        const m = new Float32Array(of * 6);
+        for (let i = 0; i < n; i++) if (weight[i] && is(i)) m[cell[i]] += (f ? f[i] : 1) * weight[i];
+        const sides = [0, 1, 2, 3, 4, 5].map((d) => {
+          let q: Float32Array = m.subarray(d * of, (d + 1) * of);
+          // Along the wall, hardly through it: another wall behind it is another wall.
+          for (let twice = 0; twice < 2; twice++) for (let k = 0; k < 3; k++) if (k !== d >> 1) q = along(q, k, CellsRound);
+          return along(q, d >> 1, 1);
+        });
+        return (i) => {
+          const q = sides[facing[i]], at = [0, 1, 2].map((k) => { const v = place(i, k) - 0.5, x = Math.max(0, Math.min(D[k] - 2, Math.floor(v))); return { x, t: Math.max(0, Math.min(1, v - x)) }; });
+          let sum = 0;
+          for (let c = 0; c < 8; c++) { let w = 1, o = 0; for (let k = 0; k < 3; k++) { const up = (c >> k) & 1; if (D[k] < 2 && up) w = 0; w *= up ? at[k].t : 1 - at[k].t; o += (at[k].x + up) * strides[k]; } if (w) sum += w * q[o]; }
+          return sum;
+        };
+      });
+    },
+    /** The pixels `is` picks, those on one wall and next to each other together. */
+    together(is: (i: number) => boolean): number[][] {
+      const held = new Map<number, number[]>(), out: number[][] = [];
+      for (let i = 0; i < n; i++) if (is(i)) { const h = held.get(cell[i]); if (h) h.push(i); else held.set(cell[i], [i]); }
+      const near: number[] = [];
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) near.push(x * strides[0] + y * strides[1] + z * strides[2]);
+      for (const start of [...held.keys()]) {
+        if (!held.has(start)) continue;
+        const wall: number[][] = [], next = [start];
+        while (next.length) { const q = next.pop()!, h = held.get(q); if (!h) continue; held.delete(q); wall.push(h); for (const o of near) if (held.has(q + o)) next.push(q + o); }
+        out.push(wall.flat());
+      }
+      return out;
+    },
+  };
+}
+
+/** A value smoothed over where `is` picks (or as much as it weighs), in a square `r` to each side, twice; 0 far from it. */
+function spread(f: Float32Array, is: Uint8Array | Float32Array, S: number, r: number): Float32Array {
+  const once = (m: Float32Array): Float32Array => {
+    const sum = new Float64Array((S + 1) * (S + 1)), out = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) for (let x = 0, row = 0; x < S; x++) { row += m[y * S + x]; sum[(y + 1) * (S + 1) + x + 1] = sum[y * (S + 1) + x + 1] + row; }
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(S, x + r + 1), y1 = Math.min(S, y + r + 1);
+      out[y * S + x] = sum[y1 * (S + 1) + x1] - sum[y0 * (S + 1) + x1] - sum[y1 * (S + 1) + x0] + sum[y0 * (S + 1) + x0];
+    }
+    return out;
+  };
+  const top = once(once(f.map((v, i) => v * is[i]))), of = once(once(Float32Array.from(is)));
+  return top.map((v, i) => (of[i] > 0.5 ? v / of[i] : 0));
+}
+
+/** How far apart two tones are to the eye (OKLab, hue counting double). */
+function toEye(a: Tone, b: Tone): number {
+  return Math.hypot(a.L - b.L, 2 * (a.u * a.L - b.u * b.L), 2 * (a.v * a.L - b.v * b.L));
 }
 
 /** How far a tone is on the way from one to another, 0 to 1; 0 when it isn't on the way. */

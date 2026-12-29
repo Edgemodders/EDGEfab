@@ -60,6 +60,7 @@ check("a camouflage has no wear and no drawings on it", !camo.layers.some((l) =>
 
 // EDGEweb's run on the building, 2026-12-28: a window was cut in half where it faded, a sign kept only its ring, streaks went.
 const maskAt = (s, kind) => { const l = s.layers.find((q) => q.kind === kind); const m = l && PNG.sync.read(l.mask); return (x, y) => (m ? m.data[(Math.floor(y * m.height) * m.width + Math.floor(x * m.width)) * 4] : 0); };
+const maskOf = (l) => { const m = PNG.sync.read(l.mask); return (x, y) => m.data[(Math.floor(y * m.height) * m.width + Math.floor(x * m.width)) * 4]; };
 const wall = (x, y) => paint(x, y, [140, 135, 118]);
 const mix = (a, b, k) => a.map((v, i) => v * (1 - k) + b[i] * k);
 const pane = core.sortPaint(picture((x, y) => (x > 0.3 && x < 0.55 && y > 0.3 && y < 0.6 ? (x < 0.315 || x > 0.535 || y < 0.315 || y > 0.585 ? [96, 92, 80] : mix([36, 62, 110], [128, 124, 112], Math.max(0, (y - 0.42) / 0.18)).map((v) => v + (hash(x * 999, y * 777) - 0.5) * 6)) : wall(x, y))));
@@ -83,6 +84,46 @@ const asKept = (q) => ({ format: 1, picture: "", busy: q.busy, baseVariation: q.
 check("a wall with a dark floor is still matched, a camouflage still kept as its picture", !core.whyKept({ variation: 0.5 }, 0, true, false, () => asKept(dark)) && /it's a picture/.test(core.whyKept({ variation: 0.5 }, 0, true, false, () => asKept(camo))));
 const shade = core.sortPaint(picture((x, y) => mix(wall(x, y), [52, 50, 48], Math.max(0, 1 - Math.hypot(x - 0.5, y - 0.5) / 0.25))));
 check("a soft shadow is no floor", !shade.layers.some((l) => l.kind === "paint" || l.kind === "drawing"), say(shade));
+// Its third run: a pale green side and a beige one came out as one grey-brown, a curtain and a counter half gone with them.
+// Pieces of a texture, as Tripo lays them out: a green wall drifting to a pale one with rust on it, a beige wall, a curtain, plain plaster.
+const pieces = [[0.03, 0.03, 0.97, 0.45], [0.03, 0.5, 0.6, 0.75], [0.65, 0.5, 0.8, 0.65], [0.85, 0.5, 0.97, 0.62]];
+const pieceAt = (x, y) => pieces.findIndex((q) => inBox(x, y, ...q));
+const walls = core.sortPaint(picture((x, y) => {
+  const k = pieceAt(x, y);
+  if (k === 0) return grain(mix(mix([119, 117, 104], [140, 146, 136], Math.max(0, Math.min(1, (x - 0.4) / 0.2))), [92, 58, 38], Math.max(0, Math.min(1, (cloud(x * 4 + 7, y * 2) - 0.62) / 0.06)) * (x > 0.6 ? 1 : 0)), x, y);
+  return k === 1 ? grain([112, 102, 80], x, y) : k === 2 ? grain([150, 120, 128], x, y) : k === 3 ? grain([88, 76, 66], x, y) : [0, 0, 0];
+}), picture((x, y) => (pieceAt(x, y) < 0 ? [0, 0, 0] : [255, 255, 255])));
+const wallAt = walls.layers.filter((l) => l.kind === "paint").map((l) => ({ color: l.color, at: maskOf(l) })), drawnOn = maskAt(walls, "drawing"), rustOn = maskAt(walls, "rust");
+const main = walls.layers[0];
+const wears = (x, y) => { const on = wallAt.filter((w) => w.at(x, y) > 128); return on.length ? on[0].color : main.color; };
+const green = wears(0.1, 0.2), pale = wears(0.8, 0.44), beige = wears(0.3, 0.65);
+const mid = Math.max(...wallAt.map((w) => { const a = [...Array(20)].map((_, i) => w.at(0.3 + i * 0.02, 0.2)); return a.filter((v) => v > 20 && v < 235).length; }));
+check("a wall in several paints is each of them, one fading into the next, with the rust over both", new Set([green, pale, beige]).size === 3 && mid > 1 && share(walls, "rust") > 0.01, `green ${green}, pale ${pale}, beige ${beige}, ${mid} steps between; ${say(walls)}`);
+check("a curtain and a plain piece near the rust's color stay as painted, whole", [[0.66, 0.51], [0.72, 0.57], [0.79, 0.64], [0.86, 0.51], [0.91, 0.56]].every(([x, y]) => drawnOn(x, y) > 128) && drawnOn(0.3, 0.65) === 0 && drawnOn(0.1, 0.2) === 0 && !rustOn(0.91, 0.56), say(walls));
+const near = core.sortPaint(picture((x, y) => grain(x < 0.5 ? [122, 121, 113] : [116, 115, 120], x, y)));
+const stool = core.sortPaint(picture((x, y) => grain(mix([78, 63, 50], [128, 119, 109], Math.max(0, Math.min(1, (cloud(x * 2, y * 2) - 0.45) / 0.05))), x, y)));
+const shutter = core.sortPaint(picture((x, y) => grain(x < 0.5 ? [105, 98, 95] : [89, 78, 76], x, y)), undefined, false);
+// One wall 3 m by 1.5 m, its texture cut in two halves and a small square from the middle of the first: that square is paler, the wall round it isn't.
+const cut = [[0.02, 0.02, 0.48, 0.48], [0.52, 0.02, 0.98, 0.48], [0.1, 0.6, 0.18, 0.68]], cutAt = (x, y) => cut.findIndex((q) => inBox(x, y, ...q)), N = core.SortSize;
+const wallPos = new Float32Array(N * N * 3), wallFace = new Uint8Array(N * N).fill(255);
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+  const [u, v] = [(x + 0.5) / N, (y + 0.5) / N], k = cutAt(u, v), i = y * N + x;
+  if (k < 0) continue;
+  wallFace[i] = 4;
+  wallPos.set(k === 2 ? [0.6 + (u - 0.1) * 3.2, 0.6 + (v - 0.6) * 3.2, 0] : [k * 1.5 + (u - cut[k][0]) * 3.26, (v - 0.02) * 3.26, 0], i * 3);
+}
+const cutPicture = picture((x, y) => { const k = cutAt(x, y); return k < 0 ? [0, 0, 0] : grain(k === 0 ? [119, 117, 104] : k === 1 ? [140, 146, 136] : [133, 137, 126], x, y); });
+const cutUsed = picture((x, y) => (cutAt(x, y) < 0 ? [0, 0, 0] : [255, 255, 255]));
+const paleAt = (q) => { const ms = q.layers.filter((l) => l.kind === "paint").map(maskOf); return (x, y) => (ms.some((m) => m(x, y) > 128) ? 1 : 0) ^ (q.layers[0].light > 0.6 ? 1 : 0); };
+const flat = paleAt(core.sortPaint(cutPicture, cutUsed)), stood = paleAt(core.sortPaint(cutPicture, cutUsed, () => ({ pos: wallPos, facing: wallFace })));
+check("a paler square cut from the middle of a wall goes with the wall it stands in", stood(0.14, 0.64) === stood(0.1, 0.1) && stood(0.9, 0.3) !== stood(0.1, 0.1) && flat(0.14, 0.64) !== flat(0.1, 0.1), `by its texture ${flat(0.14, 0.64)}, by the wall ${stood(0.14, 0.64)}; the wall ${stood(0.1, 0.1)}, the pale one ${stood(0.9, 0.3)}`);
+check("a small part of a prop is one thing in one paint", !shutter.layers.some((l) => l.kind === "paint" && l.solid), say(shutter));
+check("light and shade on one thing is no second paint", !stool.layers.some((l) => l.kind === "paint" && l.solid), say(stool));
+check("two paints no one could tell apart are one", near.layers.length === 1, say(near));
+check("such a wall is still matched", !core.whyKept({ variation: 0.5 }, 0, true, false, () => asKept(walls)), `base variation ${walls.baseVariation}; ${say(walls)}`);
+const things = (...q) => ({ format: 1, picture: "", busy: false, baseVariation: 0.25, things: q.map(([kind, share]) => ({ id: "", kind, color: "#777777", share, solid: true })) });
+check("a rack of magazines, whose rust is only its covers' color, stays a picture; a rusty wall doesn't", /it's a picture/.test(core.whyKept({ variation: 0.5 }, 0, true, false, () => things(["base", 0.35], ["rust", 0.18], ["paint", 0.18], ["paint", 0.17], ["drawing", 0.12])))
+  && !core.whyKept({ variation: 0.5 }, 0, true, false, () => things(["base", 0.64], ["rust", 0.36])));
 const faint = core.sortPaint(picture((x, y) => mix(wall(x, y), [92, 58, 38], Math.max(0, Math.min(1, (cloud(x * 2, y) - 0.45) / 0.2)))));
 const rusted = maskAt(faint, "rust");
 let soft = 0;

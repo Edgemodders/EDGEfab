@@ -74,6 +74,15 @@ export class PartEdits implements vscode.Disposable {
     return [...new Set(this.tabs().flatMap(({ dir }) => { const e = readPartEdit(dir); return e && same(e.item) ? [e.part] : []; }))];
   }
 
+  /** The materials of a prop with edits its open 3D view already shows and no save has. */
+  unsaved(item: string): Set<string> {
+    const same = (a: string) => path.resolve(a).toLowerCase() === path.resolve(item).toLowerCase();
+    return new Set(this.tabs().flatMap(({ dir, tab }) => {
+      const e = tab.isDirty && this.shown.has(dir) ? readPartEdit(dir) : undefined;
+      return e && same(e.item) ? [e.material] : [];
+    }));
+  }
+
   /** Opens a part's material, or brings its tab forward when it is open and still what the part wears. */
   async open(item: string, part: string): Promise<void> {
     const held = openedPartEdit(item, part);
@@ -140,7 +149,8 @@ export class PartEdits implements vscode.Disposable {
         const taken = await this.hooks.withBridge(`EDGEfab: ${edit.part}'s edits`, true, (call, step) =>
           takePartEdit({ dir, call, beforeView: () => this.hooks.release(edit.item), log: step }));
         if (!taken.changed) return;
-        this.shown.delete(dir);
+        // Changed again since the save, the model goes on showing that.
+        if (!this.tabs().some((t) => t.dir === dir && t.tab.isDirty)) this.shown.delete(dir);
         this.hooks.log(`${taken.part} wears ${taken.plain}`);
         for (const n of taken.notes) this.hooks.log(`  Note: ${n}`);
         await this.hooks.changed(taken.item, taken);

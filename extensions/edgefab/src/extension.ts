@@ -1470,7 +1470,9 @@ async function refreshLive(entry: DeskEntry, materials = true): Promise<void> {
   if (!materials) return;
   try {
     const worn = await wornMaterials(rawOf(entry));
-    await api.setModelMaterials(file, Object.fromEntries(state.parts.map((p) => [p.material, worn[p.material] ?? null])));
+    // A part with edits not saved yet keeps showing them: put back to what was saved, it would flash.
+    const unsaved = partEdits?.unsaved(entry.folder);
+    await api.setModelMaterials(file, Object.fromEntries(state.parts.filter((p) => !unsaved?.has(p.material)).map((p) => [p.material, worn[p.material] ?? null])));
     await refreshPictures(entry, api, file, worn);
     if (drawnBeforeLive(rawOf(entry))) void drawSharper(entry);
   } catch (e) {

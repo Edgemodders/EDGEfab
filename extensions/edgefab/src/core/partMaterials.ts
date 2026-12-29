@@ -23,7 +23,7 @@ import {
 import { isGameItem } from "./gameRecord";
 import type { DrawnDecal } from "./drawnDecals";
 import { withDrawing } from "./drawings";
-import type { PaintKind } from "./paintSort";
+import { SortSize, type PaintKind, type Where } from "./paintSort";
 import { dropOldLive, keepLive, liveOf, readLive, withLive } from "./liveMaterial";
 import { crop, decode, encodePng, resize, type Pixels } from "./pixels";
 import { quiet } from "./quiet";
@@ -759,6 +759,8 @@ export interface PartLook {
   texture?: Buffer;
   /** Where the part uses its texture, white on black, 512 square (only when asked): EDGEmat's `used`. */
   used?: Buffer;
+  /** Where each place of its texture lies on the model (only when asked, with `used`), worked out when called. */
+  where?: () => Where;
   /** What it wears now; undefined: the model's own texture. */
   chosen?: PartChoice;
   /** The modder locked it: what it wears stays. */
@@ -864,6 +866,29 @@ function uvMask(tris: number[][], size: number): Uint8Array {
     }
   }
   return mask;
+}
+
+/** Where each pixel of a part's texture lies on the model, for sortPaint. */
+function whereOn(tris: Tri[]): Where {
+  const S = SortSize, pos = new Float32Array(S * S * 3), facing = new Uint8Array(S * S).fill(255);
+  for (const { p, uv } of tris) {
+    if (!uv) continue;
+    const [e, f] = [3, 6].map((o) => [0, 1, 2].map((k) => p[o + k] - p[k])), c = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+    const k = c.reduce((m, v, x) => (Math.abs(v) > Math.abs(c[m]) ? x : m), 0), way = k * 2 + (c[k] < 0 ? 1 : 0);
+    const q = uv.map((v) => v * S), d = (q[3] - q[5]) * (q[0] - q[4]) + (q[4] - q[2]) * (q[1] - q[5]);
+    if (Math.abs(d) < 1e-9) continue;
+    const span = (o: number) => [Math.max(0, Math.floor(Math.min(q[o], q[o + 2], q[o + 4])) - 1), Math.min(S - 1, Math.ceil(Math.max(q[o], q[o + 2], q[o + 4])) + 1)];
+    const [x0, x1] = span(0), [y0, y1] = span(1), slack = 1 / Math.sqrt(Math.abs(d));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const a = ((q[3] - q[5]) * (x + 0.5 - q[4]) + (q[4] - q[2]) * (y + 0.5 - q[5])) / d, b = ((q[5] - q[1]) * (x + 0.5 - q[4]) + (q[0] - q[4]) * (y + 0.5 - q[5])) / d, r = 1 - a - b;
+      const i = y * S + x;
+      // One it lies in goes before one it only touches.
+      if (Math.min(a, b, r) < (facing[i] < 6 ? 0 : -slack)) continue;
+      for (let o = 0; o < 3; o++) pos[i * 3 + o] = a * p[o] + b * p[3 + o] + r * p[6 + o];
+      facing[i] = way;
+    }
+  }
+  return { pos, facing };
 }
 
 /** A mask as a picture, white where it is 1. */
@@ -1013,7 +1038,7 @@ export async function describeParts(item: string, opts: { pictures?: boolean; pi
       roughness = +mat.getRoughnessFactor().toFixed(2);
       metal = +mat.getMetallicFactor().toFixed(2);
     }
-    out.push({ name, material, share: info?.share, triangles, size: box, color, variation, metal, roughness, ...(picture ? { picture } : {}), ...(texture ? { texture } : {}), ...(used ? { used } : {}), ...(choices[material] ? { chosen: choices[material] } : {}), ...(isLocked(readPartMaterials(raw), material) ? { locked: true } : {}) });
+    out.push({ name, material, share: info?.share, triangles, size: box, color, variation, metal, roughness, ...(picture ? { picture } : {}), ...(texture ? { texture } : {}), ...(used ? { used, where: () => whereOn(geo) } : {}), ...(choices[material] ? { chosen: choices[material] } : {}), ...(isLocked(readPartMaterials(raw), material) ? { locked: true } : {}) });
   }
   return out;
 }
