@@ -156,6 +156,10 @@ export interface AddResult {
   looks: AddedLook[];
   /** What moves by itself in the game (MOb), in plain words; empty when nothing does. */
   motion?: string[];
+  /** What to know about it: what isn't solid, a part that couldn't move and why. In notes too. */
+  motionNotes?: string[];
+  /** Whether it stops V, all of it or what stands still of it. */
+  solid?: boolean;
   notes: string[];
 }
 
@@ -684,8 +688,9 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const submeshes = glbMaterials?.length === submeshMaterials.length ? glbMaterials : submeshMaterials;
   const entries = decalEntries.size ? [...prepared.materials, ...decalEntries.keys(), OffEntry] : prepared.materials;
   // What moves by itself (MOb): which submeshes, about which points, and the box round what stands still.
+  const motionNotes: string[] = [];
   const plan = hasMotion(itemRaw)
-    ? await planMotion({ raw: itemRaw, glb: prepared.glb, height: prepared.size.height, name, chunks: submeshes.map((m) => patchOn.get(m) ?? m), partName: (m) => prepared.parts?.find((p) => p.material === m)?.name ?? m })
+    ? await planMotion({ raw: itemRaw, glb: prepared.glb, height: prepared.size.height, name, chunks: submeshes.map((m) => patchOn.get(m) ?? m), partName: (m) => prepared.parts?.find((p) => p.material === m)?.name ?? m, notes: motionNotes })
     : undefined;
   const fitted = fitMesh(json, entries, submeshes, collision, plan?.solid);
   if (decalEntries.size) fitDecals(json, decalEntries, [...drawings, ...swaps].map((d) => d.entry));
@@ -797,7 +802,8 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   await req.call("cr2w.fromJson", { outFile: entityFile, json: JSON.stringify(propEntityJson(mesh, name, collision, fitted.box, "default", plan)) });
   written.add(rel(entityFile));
   if (collision === "none") notes.push("It has no collision: V walks through it.");
-  if (plan) notes.push(...plan.words.map((w) => `In the game ${w}.`), ...plan.notes, ...(collision === "none" ? [] : plan.solid ? ["What moves isn't solid: V walks through it. The rest is."] : ["It moves, so it isn't solid: V walks through it."]));
+  if (plan && collision !== "none") motionNotes.push(plan.solid ? "What moves isn't solid: V walks through it. The rest is." : "It moves, so it isn't solid: V walks through it.");
+  notes.push(...(plan?.words ?? []).map((w) => `In the game ${w}.`), ...motionNotes);
 
   // 5b. Weathered looks (FMa): each part's masks into an .mlmask (REDbridge), its layers through EDGEmat's layerPart as
   // a new appearance, and an entity per look to place it. The prop's own look stays as it is.
@@ -904,11 +910,12 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     gameMaterials: game.applied,
     looks: looks.filter((l) => l.parts.length || l.decals.length).map((l) => ({ appearance: l.appearance, entity: l.entity, parts: l.parts, decals: l.decals })),
     ...(plan ? { motion: plan.words } : {}),
+    ...(motionNotes.length ? { motionNotes } : {}),
     added: new Date().toISOString(),
     files: [...written],
   };
   fs.writeFileSync(record, JSON.stringify(out, null, 2));
   if (asset.license?.source === "tripo" && asset.license.plan === "free") notes.push("Made on Tripo's free plan: the model is Tripo's, so it can't go in a released mod.");
 
-  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, gameMaterials: game.applied, looks, motion: plan?.words ?? [], notes };
+  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, gameMaterials: game.applied, looks, motion: plan?.words ?? [], motionNotes, solid: collision !== "none" && (!plan || !!plan.solid), notes };
 }

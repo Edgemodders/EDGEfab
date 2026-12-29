@@ -286,19 +286,19 @@ export interface MotionPlan {
   parts: { name: string; chunks: string; motions: PlacedMotion[] }[];
   /** What moves, in plain words. */
   words: string[];
-  notes: string[];
 }
 
 const AllChunks = (1n << 64n) - 1n;
 
 /**
  * The plan for a prop's entity. `chunks` is each submesh's part (its material), in the mesh's order, every level of
- * detail; a decal's submesh has the part it lies on, so it moves along.
+ * detail; a decal's submesh has the part it lies on, so it moves along. `notes` takes what the modder should know, also
+ * when nothing can move and there is no plan.
  */
-export async function planMotion(req: { raw: string; glb: string; height: number; name: string; chunks: string[]; partName: (material: string) => string }): Promise<MotionPlan | undefined> {
+export async function planMotion(req: { raw: string; glb: string; height: number; name: string; chunks: string[]; partName: (material: string) => string; notes: string[] }): Promise<MotionPlan | undefined> {
   const r = atHeight(readMotions(req.raw), req.height);
   const found = await shapes(req.glb);
-  const notes: string[] = [];
+  const notes = req.notes;
   const put = (s: Shape, list: PropMotion[]): PlacedMotion[] => list.map((m) => ({ motion: m, at: pivotPoint(s, m.pivot ?? "middle") }));
   const whole = put(together([...found.values()]), r.whole);
   const words = whole.length ? [`it ${r.whole.map(motionWords).join(" and ")}`] : [];
@@ -332,5 +332,5 @@ export async function planMotion(req: { raw: string; glb: string; height: number
   }
   const low = r.whole.find((m) => m.kind === "bob" && (m.axis ?? "Z") === "Z");
   if (low?.amount) notes.push(`It dips ${Math.round(low.amount * 100)} cm below where you place it, so place it that much higher.`);
-  return { whole, ...(rest.length ? { still: still.toString() } : {}), ...(solid ? { solid } : {}), parts, words, notes };
+  return { whole, ...(rest.length ? { still: still.toString() } : {}), ...(solid ? { solid } : {}), parts, words };
 }

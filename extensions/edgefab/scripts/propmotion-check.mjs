@@ -146,6 +146,8 @@ try {
   const record = JSON.parse(fs.readFileSync(added.record, "utf8"));
   check("what moves is in the record and the answer", record.motion.length === 2 && added.motion.length === 2 && added.notes.some((n) => /isn't solid/.test(n)), added.motion.join("; "));
 
+  check("the answer says what isn't solid, for the message", added.solid === true && added.motionNotes.join(" ") === "What moves isn't solid: V walks through it. The rest is.", added.motionNotes.join(" "));
+
   // ---- the whole prop moving, and a part of it by itself as well ------------------------------------------------------------------
   const cubes = await model("idol", [["base", boxFaces([0.6, 0.2, 0.6], [0, 0.1, 0]), [0.2, 0.2, 0.25]], ["head", boxFaces([0.35, 0.5, 0.2], [0.05, 0.45, 0]), [0.05, 0.3, 0.8]]]);
   await core.addMotion({ item: cubes, motion: { kind: "bob", amount: 0.15 }, ...V });
@@ -156,6 +158,8 @@ try {
   check("the whole floats and carries its turning head", by("idol_moving_1").to === "idol_moving_1_motion" && by("idol_moving_1_motion").to === "idol_motion" && by("idol").to === "idol_motion" && by("idol_motion").to === "entPlaceholderComponent");
   check("each still in its own place at rest", i.list.filter((c) => c.mesh).every((c) => i.rest(c).every((v) => near(v, 0, 1e-3))));
   check("a prop that moves whole isn't solid, and says so", i.list.every((c) => !/Physical|Collider/.test(c.type)) && idol.notes.some((n) => /isn't solid/.test(n)) && idol.notes.some((n) => /dips 15 cm/.test(n)));
+
+  check("a prop that moves whole is answered as not solid", idol.solid === false && idol.motionNotes.length === 2, idol.motionNotes.join(" "));
 
   // ---- the box collision, and motion taken off ---------------------------------------------------------------------------------------
   const crate = await model("ventbox", [["case", boxFaces([0.8, 0.8, 0.4], [0, 0.4, 0]), [0.4, 0.42, 0.45]], ["fan", shift([0, 1, 2, 3].flatMap((n) => boxFaces([0.12, 0.34, 0.03], [0, 0.17, 0], (n * Math.PI) / 2)), [0, 0.4, 0.23]), [0.7, 0.72, 0.75]]]);
@@ -191,6 +195,21 @@ try {
     } finally {
       await client.close();
     }
+    // The fan's part gone from the model (renamed in Blender, say): nothing moves, and that is said.
+    const kept = path.join(rawOf(crate), "motion.json"), was = fs.readFileSync(kept, "utf8");
+    fs.writeFileSync(kept, was.replaceAll("ventbox_fan", "ventbox_gone"));
+    const lost = await core.addToProject({ item: crate, project, mod: Mod, call: bridge.call });
+    check("a motion on a part that is gone is said, also when nothing else moves", !lost.motion.length && lost.solid && lost.motionNotes.some((n) => /no such part now/.test(n)) && lost.notes.some((n) => /no such part now/.test(n)), lost.motionNotes.join(" "));
+    fs.writeFileSync(kept, was);
+
+    // The Library carries it, and its Add to Project says so as the Desk's does.
+    const root = path.join(data, "library"), other = path.join(data, "other");
+    for (const d of [root, path.join(other, "source", "archive"), path.join(other, "source", "raw")]) fs.mkdirSync(d, { recursive: true });
+    fs.copyFileSync(path.join(dir, `${Mod}.cpmodproj`), path.join(other, "other.cpmodproj"));
+    const stored = await core.addToLibrary({ item: crate, root, modder: "checker", call: bridge.call, tool: "EDGEfab check" });
+    const copied = core.addFromLibrary(core.readAsset(root, stored.folder), core.projectFolders(other), root);
+    check("from the Library: what moves is in the answer", copied.motion.length === 1 && /^fan spins/.test(copied.motion[0]) && copied.motionNotes.length === 1, copied.motion.join("; "));
+
     core.removeMotion({ item: crate, part: "fan", ...V });
     const plain = await entity((await core.addToProject({ item: crate, project, mod: Mod, call: bridge.call })).entity);
     check("with no motion it is the plain prop again", !core.hasMotion(rawOf(crate)) && plain.list.length === 1 && plain.list[0].type === "entPhysicalMeshComponent");

@@ -67,10 +67,12 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
   // What moves by itself (MOb): the mesh's submeshes by the entry each wears in its first appearance.
   const parts = readPrepared(itemRaw);
   const chunks = ((root.appearances?.[0]?.Data?.chunkMaterials ?? []) as unknown[]).map((c) => String((c as { $value?: string })?.$value ?? c));
+  const motionNotes: string[] = [];
   const plan = parts && hasMotion(itemRaw)
-    ? await planMotion({ raw: itemRaw, glb: parts.glb, height: parts.size.height, name, chunks, partName: (m) => game.parts.find((p) => p.material === m)?.name ?? m })
+    ? await planMotion({ raw: itemRaw, glb: parts.glb, height: parts.size.height, name, chunks, partName: (m) => game.parts.find((p) => p.material === m)?.name ?? m, notes: motionNotes })
     : undefined;
-  if (plan) notes.push(...plan.words.map((w) => `In the game ${w}.`), ...plan.notes, plan.solid ? "What moves isn't solid, but the game's own collision still stands where it rests." : "It moves, so it isn't solid: V walks through it.");
+  if (plan && collision !== "none") motionNotes.push(plan.solid ? "What moves isn't solid, but the game's own collision still stands where it rests." : "It moves, so it isn't solid: V walks through it.");
+  notes.push(...(plan?.words ?? []).map((w) => `In the game ${w}.`), ...motionNotes);
 
   // 2. The prop in its own look.
   const entityFile = onDisk(req.project.archive, entity);
@@ -159,9 +161,10 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
     swapped: [],
     looks: looks.filter((l) => l.parts.length).map((l) => ({ appearance: l.appearance, entity: l.entity, parts: l.parts, decals: [] })),
     ...(plan ? { motion: plan.words } : {}),
+    ...(motionNotes.length ? { motionNotes } : {}),
     added: new Date().toISOString(),
     files: [...written],
   };
   fs.writeFileSync(record, JSON.stringify(out, null, 2));
-  return { mesh, entity, raw: "", record, collision, materials: [], files: [...written], replaced, kept: [], swapped: [], looks, motion: plan?.words ?? [], notes };
+  return { mesh, entity, raw: "", record, collision, materials: [], files: [...written], replaced, kept: [], swapped: [], looks, motion: plan?.words ?? [], motionNotes, solid: collision !== "none" && (!plan || !!plan.solid), notes };
 }

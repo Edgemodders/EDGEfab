@@ -502,6 +502,19 @@ export interface FromLibraryResult {
   entry: NoteItem;
   /** Its weathered looks, from its record: each look's name (without the prop's) and its entity's game path. */
   looks: { name: string; entity: string }[];
+  /** What moves by itself in the game (MOb), and what to know about it, from its record. */
+  motion: string[];
+  motionNotes: string[];
+}
+
+/** A prop's motion as its record has it. */
+function recordMotion(recordFile: string | undefined): { motion: string[]; motionNotes: string[] } {
+  try {
+    const r = recordFile ? (JSON.parse(fs.readFileSync(recordFile, "utf8")) as { motion?: string[]; motionNotes?: string[] }) : {};
+    return { motion: r.motion ?? [], motionNotes: r.motionNotes ?? [] };
+  } catch {
+    return { motion: [], motionNotes: [] };
+  }
 }
 
 /** A prop's looks as its record names them. */
@@ -570,8 +583,9 @@ export function addFromLibrary(prop: LibraryAsset, project: ProjectFolders, root
   const entry: NoteItem = { id: prop.id, kind: "prop", path: prop.rel, version: prop.version ?? 1, added: new Date().toISOString(), by: "edgefab", files };
   note.items = [...note.items.filter((i) => !(i.by === "edgefab" && i.id === prop.id)), entry];
   writeNote(projectDir, note);
-  const looks = recordLooks(recordRel && path.join(projectDir, ...recordRel.split("/")));
-  return { entity: prop.asset.main ?? prop.main!, version: entry.version!, files, replaced: old.size > 0, entry, looks };
+  const recordFile = recordRel && path.join(projectDir, ...recordRel.split("/"));
+  const looks = recordLooks(recordFile);
+  return { entity: prop.asset.main ?? prop.main!, version: entry.version!, files, replaced: old.size > 0, entry, looks, ...recordMotion(recordFile) };
 }
 
 // ---- Refresh from Library -----------------------------------------------------------------------------

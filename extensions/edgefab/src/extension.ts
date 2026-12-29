@@ -2191,6 +2191,13 @@ async function edgematLayers(projectDir: string): Promise<LayerPartCall | undefi
  * Add to Project. `startOver`: every texture made again and every part back on the model's own textures.
  * `thenEdgemat`: the mesh opens in EDGEmat as soon as it is in the project.
  */
+/** What moves by itself in a prop just added (MOb), for its message; the solid part is said once, by `how` or the note. */
+function motionSaid(r: { motion?: string[]; motionNotes?: string[]; solid?: boolean }): string {
+  const moves = r.motion?.length ? ` In the game ${r.motion.join("; ")}.` : "";
+  const notes = (r.motionNotes ?? []).filter((n) => !(r.solid === false && n.startsWith("It moves, so it isn't solid")));
+  return `${moves}${notes.map((n) => ` ${n}`).join("")}`;
+}
+
 async function addItemToProject(folder: string, title: string, startOver = false, picked?: Awaited<ReturnType<typeof pickProject>>, thenEdgemat = false): Promise<void> {
   const project = picked ?? (await pickProject());
   if (!project) return;
@@ -2203,7 +2210,7 @@ async function addItemToProject(folder: string, title: string, startOver = false
     log(`Added ${title} to ${project.name}${result.replaced ? " (replacing the earlier one)" : ""}: ${result.entity}`);
     for (const f of result.files) log(`  ${f}`);
     for (const n of result.notes) log(`  Note: ${n}`);
-    const how = collision === "physical" ? "solid (a physical mesh with a box)" : collision === "box" ? "solid (a box collider)" : "with no collision";
+    const how = collision !== "none" && result.solid === false ? "not solid, since it moves" : collision === "physical" ? "solid (a physical mesh with a box)" : collision === "box" ? "solid (a box collider)" : "with no collision";
     // Adding it again: what was kept, in plain words, and a way to start over.
     const propName = path.win32.basename(result.mesh, ".mesh");
     // A part's name: the item's own (a game prop's materials are the game's entries), else its material's without the prop's name.
@@ -2227,7 +2234,7 @@ async function addItemToProject(folder: string, title: string, startOver = false
     const reveal = revealLabel();
     const actions = [...(hasEdgemat() && !thenEdgemat ? ["Open in EDGEmat"] : []), ...(packAndPlay() ? ["Pack and Play"] : []), reveal, ...again];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${lookWords}${gameWords}`,
+      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${motionSaid(result)}${lookWords}${gameWords}`,
       ...actions,
     );
     if (pick === "Start Over...") {
@@ -2453,7 +2460,7 @@ async function libraryToProject(a: LibraryAsset): Promise<void> {
     const reveal = revealLabel();
     const actions = [...(packAndPlay() ? ["Pack and Play"] : []), reveal];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab ${r.replaced ? "updated" : "added"} ${a.title} (version ${r.version}) from the Library into ${project.name}. Place ${path.win32.basename(r.entity)} with EDGEbuilder, or spawn it.${r.looks.map((l) => ` The look ${l.name} is ${path.win32.basename(l.entity)}.`).join("")}`,
+      `EDGEfab ${r.replaced ? "updated" : "added"} ${a.title} (version ${r.version}) from the Library into ${project.name}. Place ${path.win32.basename(r.entity)} with EDGEbuilder, or spawn it.${motionSaid(r)}${r.looks.map((l) => ` The look ${l.name} is ${path.win32.basename(l.entity)}.`).join("")}`,
       ...actions,
     );
     if (pick === "Pack and Play") await packAndPlay()?.();
