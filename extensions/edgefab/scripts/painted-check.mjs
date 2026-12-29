@@ -102,11 +102,13 @@ check("a wall in several paints is each of them, one fading into the next, with 
 check("a curtain and a plain piece near the rust's color stay as painted, whole", [[0.66, 0.51], [0.72, 0.57], [0.79, 0.64], [0.86, 0.51], [0.91, 0.56]].every(([x, y]) => drawnOn(x, y) > 128) && drawnOn(0.3, 0.65) === 0 && drawnOn(0.1, 0.2) === 0 && !rustOn(0.91, 0.56), say(walls));
 // A clean object in small pieces: a red panel, whole pieces of a dark paint, one of them with the red beside it, and slivers thinner than the mask of what is used sees.
 const slivers = [...Array(12)].map((_, i) => [0.62 + i * 0.03, 0.72, 0.62 + i * 0.03 + 0.0012, 0.92]);
-const bits = [[0.02, 0.02, 0.55, 0.9], [0.6, 0.02, 0.78, 0.2], [0.6, 0.24, 0.78, 0.42], [0.82, 0.02, 0.98, 0.3], ...slivers], bitAt = (x, y) => bits.findIndex((q) => inBox(x, y, ...q));
+// The red panel's own thin tail, two pixels from a dark piece.
+const tail = [0.785, 0.24, 0.788, 0.42];
+const bits = [[0.02, 0.02, 0.55, 0.9], [0.6, 0.02, 0.78, 0.2], [0.6, 0.24, 0.783, 0.42], [0.82, 0.02, 0.98, 0.3], ...slivers, tail], bitAt = (x, y) => bits.findIndex((q) => inBox(x, y, ...q));
 const Fine = 2048, tidyPicture = new PNG({ width: Fine, height: Fine });
 for (let y = 0; y < Fine; y++) for (let x = 0; x < Fine; x++) {
   const [u, v] = [(x + 0.5) / Fine, (y + 0.5) / Fine], k = bitAt(u, v);
-  tidyPicture.data.set([...(k < 0 ? [0, 0, 0] : k > 3 ? [54, 54, 54] : k === 0 && v < 0.75 ? [200, 38, 42] : [58, 28, 28]), 255], (y * Fine + x) * 4);
+  tidyPicture.data.set([...(k < 0 ? [0, 0, 0] : k > 3 && k < bits.length - 1 ? [54, 54, 54] : k === bits.length - 1 || (k === 0 && v < 0.75) ? [200, 38, 42] : [58, 28, 28]), 255], (y * Fine + x) * 4);
 }
 const tidyUsed = picture((x, y) => { const k = bitAt(x, y); return k >= 0 && k < 4 ? [255, 255, 255] : [0, 0, 0]; });
 const tidyOn = { pos: new Float32Array(N0 * N0 * 3), facing: new Uint8Array(N0 * N0).fill(255), uv: new Float32Array(N0 * N0 * 2), on: new Uint8Array(N0 * N0), piece: new Int32Array(N0 * N0) };
@@ -115,13 +117,14 @@ bits.forEach(([x0, y0, x1, y1], k) => {
     const i = y * N0 + x, u = Math.max(x0, Math.min(x1, (x + 0.5) / N0)), v = Math.max(y0, Math.min(y1, (y + 0.5) / N0));
     tidyOn.on[i] = inBox((x + 0.5) / N0, (y + 0.5) / N0, x0, y0, x1, y1) ? 2 : 1;
     tidyOn.facing[i] = 4;
-    tidyOn.piece[i] = k;
+    tidyOn.piece[i] = k === bits.length - 1 ? 0 : k;
     tidyOn.uv.set([u, v], i * 2);
   }
 });
 const tidy = core.sortPaint(tidyPicture, tidyUsed, true, tidyOn), second = tidy.layers.find((l) => l.kind === "paint"), kept = maskAt(tidy, "drawing");
 check("a clean object's other plain color is a paint of the same surface, not a drawing or dirt", second?.same === true && far(second.color, "#3a1c1c") < 6 && maskOf(second)(0.7, 0.1) > 128 && maskOf(second)(0.9, 0.15) > 128 && maskOf(second)(0.3, 0.3) === 0 && !tidy.layers.some((l) => l.kind === "grime"), say(tidy));
 check("pieces too thin to be sorted stay as they are painted, none left to the main surface", !!kept && slivers.every(([x0, y0, x1]) => kept((x0 + x1) / 2, y0 + 0.1) > 128), say(tidy));
+check("a red piece's thin tail beside a dark piece stays red, and the dark piece dark", [0.26, 0.3, 0.35, 0.4].every((y) => maskOf(second)(0.7865, y) < 128 && maskOf(second)(0.77, y) > 128), [0.26, 0.4].map((y) => maskOf(second)(0.7865, y)).join());
 const near = core.sortPaint(picture((x, y) => grain(x < 0.5 ? [122, 121, 113] : [116, 115, 120], x, y)));
 const stool = core.sortPaint(picture((x, y) => grain(mix([78, 63, 50], [128, 119, 109], Math.max(0, Math.min(1, (cloud(x * 2, y * 2) - 0.45) / 0.05))), x, y)));
 const shutter = core.sortPaint(picture((x, y) => grain(x < 0.5 ? [105, 98, 95] : [89, 78, 76], x, y)), undefined, false);

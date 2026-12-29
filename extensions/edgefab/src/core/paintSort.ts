@@ -54,7 +54,7 @@ export interface Where { pos: Float32Array; facing: Uint8Array; /** The place in
 /** A part's longest side in cells, and how many of them round a place its paint is asked. */
 const Cells = 64, CellsRound = 3;
 /** Raised when the same picture would be sorted another way: a part no one has corrected is then sorted again (paintedOn.ts). */
-export const Sorter = 7;
+export const Sorter = 8;
 /** Under this share of the part a color is noise, and goes to what it is closest to. */
 const Smallest = 0.006;
 /** A drawing may be this small: a sticker, a no smoking sign. */
@@ -109,6 +109,8 @@ const SmallSide = 0.02, OwnPiece = 0.4;
 const DriftFrom = 0.25, DriftFull = 0.55, DriftWhole = 0.6;
 /** A small piece left over this unlike the main surface shows on it. */
 const Shows = 0.12;
+/** A pixel at the edge of its piece is another paint when it is this much nearer to that. */
+const Clearly = 0.5;
 /** A piece of the texture this much of one tone is plain; this much of it one kind, it is that whole. */
 const PlainPiece = 0.85, OneTone = 0.4, WholePiece = 0.9;
 /** A pixel this like a plain paint is that paint, on a piece that has at least this much of it. */
@@ -319,12 +321,21 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
 
   if (!busy) sortPieces();
   keepLeftovers();
+  if (touched && !busy) keepEdges(touched);
   // A thin piece is as large as the pixels whose middles it has, not all it touches.
   const shows = (i: number) => label[i] >= 0 && (inside[i] || !touched || touched.on[i] > 1);
   const shown = label.reduce((c, _, i) => c + (shows(i) ? 1 : 0), 0);
 
   // Each mask runs a little past the part's own pixels, as a texture's color does, so its edge isn't cut at a seam.
   const past = Int8Array.from(label);
+  // Within its own piece first: the next piece of the texture may be a pixel away, and from anywhere on the model.
+  if (touched) for (let step = 0; step < 2; step++) {
+    const from = Int8Array.from(past);
+    for (let i = 0; i < n; i++) if (from[i] < 0 && touched.on[i]) for (const d of [1, -1, S, -S, S + 1, S - 1, 1 - S, -1 - S]) {
+      const o = i + d;
+      if (o >= 0 && o < n && from[o] >= 0 && touched.on[o] && touched.piece[o] === touched.piece[i]) { past[i] = from[o]; wears[i] = wears[o]; drift[i] = drift[o]; break; }
+    }
+  }
   let rim = [...Array(n).keys()].filter((i) => past[i] >= 0);
   for (let step = 0; step < 6; step++) {
     const next: number[] = [];
@@ -679,19 +690,49 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
     for (let i = 0; i < n; i++) if (label[i] >= 0) { const k = nameOf(at(label[i])); if (k) size.set(k, (size.get(k) ?? 0) + 1); }
     const has = Uint8Array.from(label, (v) => { const k = v >= 0 ? nameOf(at(v)) : undefined; return k && (k === "base" || (size.get(k) ?? 0) >= total * (k === "drawing" ? SmallestDrawn : Smallest)) ? 1 : 0; });
     const lost: number[] = [];
-    // Two pieces may lie a pixel apart, so they are told by the model where it is known.
-    const pieces = new Map<number, number[]>();
-    if (touched) for (let i = 0; i < n; i++) if (touched.on[i]) { const q = pieces.get(touched.piece[i]); if (q) q.push(i); else pieces.set(touched.piece[i], [i]); }
-    for (const of of touched ? pieces.values() : flood((i) => label[i] >= 0 || (um !== undefined && um.data[i * 4] > 20))) {
+    for (const of of touched ? piecesOf(touched) : flood((i) => label[i] >= 0 || (um !== undefined && um.data[i * 4] > 20))) {
       const left = of.filter((i) => !has[i]);
       if (left.length <= of.length / 2) continue;
-      // Seen in the picture itself, where the part has it: around a thin piece lies what no one sees.
-      const spots = left.map((i) => { if (!touched?.on[i]) return { of: p, i }; const [x, y] = [0, 1].map((k) => touched.uv[i * 2 + k]); return { of: picture, i: Math.min(picture.height - 1, Math.floor(y * picture.height)) * picture.width + Math.min(picture.width - 1, Math.floor(x * picture.width)) }; });
-      const [r, g, b] = [0, 1, 2].map((k) => median(spots.map((q) => q.of.data[q.i * 4 + k]))), [l, x, y] = lab(r, g, b);
-      if (toEye({ L: l, u: x / Math.max(0.12, l), v: y / Math.max(0.12, l) }, base.tone) > Shows) lost.push(...left);
+      if (toEye(ownTone(left), base.tone) > Shows) lost.push(...left);
     }
-    const drawn = seen.find((s) => kinds.get(s.j) === "drawing" && has.some((v, i) => v && at(label[i]) === s.j));
-    if (drawn) { for (const i of lost) label[i] = drawn.j; } else if (lost.length >= total * SmallestDrawn) add([lost], "drawing");
+    const drawn = mostDrawn();
+    if (drawn && has.some((v, i) => v && at(label[i]) === drawn.j)) { for (const i of lost) label[i] = drawn.j; } else if (lost.length >= total * SmallestDrawn) add([lost], "drawing");
+  }
+  function mostDrawn() {
+    const count = new Map<number, number>();
+    for (const v of label) if (v >= 0) count.set(at(v), (count.get(at(v)) ?? 0) + 1);
+    return seen.filter((s) => kinds.get(s.j) === "drawing" && count.has(s.j)).sort((a, b) => count.get(b.j)! - count.get(a.j)!)[0];
+  }
+  /** Two pieces of the texture may lie a pixel apart, so they are told by the model where it is known. */
+  function piecesOf(where: Where): Iterable<number[]> {
+    const pieces = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) if (where.on[i]) { const q = pieces.get(where.piece[i]); if (q) q.push(i); else pieces.set(where.piece[i], [i]); }
+    return pieces.values();
+  }
+  /** The middle tone of some of the part, seen in the picture itself where the part has it: around a thin piece lies what no one sees. */
+  function ownTone(of: number[]): Tone {
+    const spots = of.map((i) => { if (!touched?.on[i]) return { of: p, i }; const [x, y] = [0, 1].map((k) => touched.uv[i * 2 + k]); return { of: picture, i: Math.min(picture.height - 1, Math.floor(y * picture.height)) * picture.width + Math.min(picture.width - 1, Math.floor(x * picture.width)) }; });
+    const [r, g, b] = [0, 1, 2].map((k) => median(spots.map((q) => q.of.data[q.i * 4 + k]))), [l, x, y] = lab(r, g, b);
+    return { L: l, u: x / Math.max(0.12, l), v: y / Math.max(0.12, l) };
+  }
+  /**
+   * The edge of a piece, and all of its thin tail, took on the color of the piece beside it, which on the model is
+   * somewhere else (EDGEweb's second run of GM8 step 10, 2026-12-29: a black wedge on a red side). Each place there is
+   * the paint its own color says, when that is clearly another than it was taken for, and as it is painted where it is
+   * none of them. A drawing shows its own colors anyway.
+   */
+  function keepEdges(where: Where): void {
+    const tone = new Map(seen.map((s) => [s.j, s.tone])), drawn = mostDrawn();
+    const paint = [base, ...seen.filter((s) => kinds.get(s.j) === "paint" && !mains.has(s.j))];
+    for (let i = 0; i < n; i++) {
+      if (!where.on[i]) continue;
+      const j = label[i] < 0 ? undefined : at(label[i]);
+      if (j === base.j || (j !== undefined && (mains.has(j) || kinds.get(j) === "drawing"))) continue;
+      if (j !== undefined && [1, -1, S, -S].every((d) => { const o = i + d; return o >= 0 && o < n && where.on[o] === 2 && where.piece[o] === where.piece[i]; })) continue;
+      const own = ownTone([i]), to = paint.reduce((m, q) => { const d = toEye(own, q.tone); return d < m.d ? { d, j: q.j } : m; }, { d: Infinity, j: base.j });
+      if (to.d < Shows && (j === undefined || to.d < toEye(own, tone.get(j) ?? base.tone) * Clearly)) { label[i] = to.j; drift[i] = 0; }
+      else if (j === undefined && drawn && to.d >= Shows) label[i] = drawn.j;
+    }
   }
   /** The pieces of what `is` picks, each its pixels. */
   function flood(is: (i: number) => boolean): number[][] {
