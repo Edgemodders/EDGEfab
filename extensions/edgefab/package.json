@@ -56,6 +56,15 @@
     "onCommand:edgefab.openFromEditor"
   ],
   "contributes": {
+    "icons": {
+      "edgefab-search-filled": {
+        "description": "A search is on",
+        "default": {
+          "fontPath": "./media/edge-search-filled.ttf",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -497,6 +506,12 @@
         "icon": "$(search)"
       },
       {
+        "command": "edgefab.gameAssets.searchChange",
+        "title": "Search...",
+        "category": "EDGEfab",
+        "icon": "$(edgefab-search-filled)"
+      },
+      {
         "command": "edgefab.gameAssets.clearSearch",
         "title": "Clear the Search",
         "category": "EDGEfab Game Assets",
@@ -547,6 +562,12 @@
         "title": "Search...",
         "category": "EDGEfab",
         "icon": "$(search)"
+      },
+      {
+        "command": "edgefab.desk.searchChange",
+        "title": "Search...",
+        "category": "EDGEfab",
+        "icon": "$(edgefab-search-filled)"
       },
       {
         "command": "edgefab.desk.clearSearch",
@@ -615,6 +636,12 @@
         "icon": "$(search)"
       },
       {
+        "command": "edgefab.library.searchChange",
+        "title": "Search...",
+        "category": "EDGEfab",
+        "icon": "$(edgefab-search-filled)"
+      },
+      {
         "command": "edgefab.library.clearSearch",
         "title": "Clear the Search",
         "category": "EDGEfab Library",
@@ -675,7 +702,12 @@
         },
         {
           "command": "edgefab.gameAssets.search",
-          "when": "view == edgefab.gameAssets",
+          "when": "view == edgefab.gameAssets && !edgefab.gameAssetsSearched",
+          "group": "navigation@1"
+        },
+        {
+          "command": "edgefab.gameAssets.searchChange",
+          "when": "view == edgefab.gameAssets && edgefab.gameAssetsSearched",
           "group": "navigation@1"
         },
         {
@@ -730,7 +762,12 @@
         },
         {
           "command": "edgefab.desk.search",
-          "when": "view == edgefab.desk",
+          "when": "view == edgefab.desk && !edgefab.deskSearched",
+          "group": "navigation@4"
+        },
+        {
+          "command": "edgefab.desk.searchChange",
+          "when": "view == edgefab.desk && edgefab.deskSearched",
           "group": "navigation@4"
         },
         {
@@ -785,7 +822,12 @@
         },
         {
           "command": "edgefab.library.search",
-          "when": "view == edgefab.library",
+          "when": "view == edgefab.library && !edgefab.librarySearched",
+          "group": "navigation@3"
+        },
+        {
+          "command": "edgefab.library.searchChange",
+          "when": "view == edgefab.library && edgefab.librarySearched",
           "group": "navigation@3"
         },
         {
@@ -1291,6 +1333,10 @@
           "when": "false"
         },
         {
+          "command": "edgefab.gameAssets.searchChange",
+          "when": "false"
+        },
+        {
           "command": "edgefab.gameAssets.clearSearch",
           "when": "edgefab.gameAssetsSearched"
         },
@@ -1415,6 +1461,10 @@
           "when": "false"
         },
         {
+          "command": "edgefab.desk.searchChange",
+          "when": "false"
+        },
+        {
           "command": "edgefab.desk.clearSearch",
           "when": "edgefab.deskSearched"
         },
@@ -1456,6 +1506,10 @@
         },
         {
           "command": "edgefab.library.search",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.library.searchChange",
           "when": "false"
         },
         {

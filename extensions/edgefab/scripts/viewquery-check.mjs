@@ -142,6 +142,14 @@ for (const v of ["desk", "project", "library", "gameAssets"]) {
   check(`${v}: once in the command palette`, pkg.menus.commandPalette.find((m) => m.command === on.command)?.when === "false");
 }
 
+// The magnifier too, while a search is on (the owner, 2026-12-28): VS Code has no filled one, so it comes from a font.
+const own = pkg.icons?.["edgefab-search-filled"]?.default;
+check("the filled magnifier's font is in the extension", !!own && own.fontCharacter === "\\E001" && fs.existsSync(path.join(here, "..", own.fontPath)));
+for (const v of ["desk", "library", "gameAssets"]) {
+  const off = button(`edgefab.${v}.search`), on = button(`edgefab.${v}.searchChange`);
+  check(`${v}: the magnifier is filled while a search is on, and only then`, icon(off.command) === "$(search)" && icon(on.command) === "$(edgefab-search-filled)" && off.group === on.group && off.when === `view == edgefab.${v} && !edgefab.${v}Searched` && on.when === `view == edgefab.${v} && edgefab.${v}Searched` && pkg.menus.commandPalette.find((m) => m.command === on.command)?.when === "false");
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);
