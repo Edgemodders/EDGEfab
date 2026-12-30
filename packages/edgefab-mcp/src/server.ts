@@ -27,7 +27,7 @@ import {
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
   findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps, packPreview,
-  describeLook, findLook, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
+  describeLook, findLook, describeKit, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
   lookPainted, plainThing, sayPainted, thingsOn,
@@ -975,6 +975,60 @@ function vehicleFolder(car: string): string {
   readVehicleItem(folder); // says so when it isn't one
   return folder;
 }
+
+server.registerTool(
+  "fab_building",
+  {
+    annotations: OnThisPc,
+    description:
+      "The game's building kits (the extension's Building Kits..., the first stage of buildings): about 22 styles the city is put together from, each read into an index of its pieces. " +
+      "The game's files are only read; nothing goes into a project. Putting a building together from a kit is the next stage, not built yet. " +
+      "action 'kits': the styles, with what each looks like. " +
+      "action 'kit': one style (`kit`: its id, title or words such as 'kabuki f'): how many pieces of each kind, its storey height, its looks (the pieces that have each, and how often its places in the city use it). About 10 seconds the first time, then kept until the game updates (`rebuild` reads it again). " +
+      "action 'pieces': its pieces, narrowed by `kind`, `storey`, `corner`, `width`, `look`, `used`: each one's mesh, size in metres, looks, and `with`, the panes of glass the city puts in it. " +
+      "How a piece sits: its pivot is the bottom corner at one end, it runs along -X by its width, its outside faces +Y (so the pivots' line is the building's outline), and storeys are 4 m apart. " +
+      "action 'show': its pieces side by side in rows by kind as `view`, a GLB for REDcode's 3D view, in a `look` it has, or only some `kinds`; about two minutes the first time, then seconds. The colors are close to the game's, not exact. " +
+      "Needs REDbridge (the game's files, not the game running), but for 'kits'.",
+    inputSchema: {
+      action: z.enum(["kits", "kit", "pieces", "show"]).default("kits"),
+      kit: z.string().optional().describe("The style: its id (wat_kab_building_f), its title (Kabuki F) or words of it."),
+      kind: z.enum(PieceKinds as [PieceKind, ...PieceKind[]]).optional().describe("For 'pieces': one kind."),
+      kinds: z.array(z.enum(PieceKinds as [PieceKind, ...PieceKind[]])).optional().describe("For 'show': only these kinds."),
+      storey: z.enum(["ground", "upper", "top"]).optional().describe("For 'pieces': what fits that storey; pieces for any storey count too."),
+      corner: z.enum(["outer", "inner", "none"]).optional().describe("For 'pieces': corner pieces of that sort, or none of them."),
+      width: z.number().optional().describe("For 'pieces': metres along the wall."),
+      look: z.string().optional().describe("For 'pieces' and 'show': one of the kit's looks."),
+      used: z.boolean().optional().describe("For 'pieces': only those the style's places in the city use."),
+      broken: z.boolean().optional().describe("For 'pieces': the broken and ruined ones, otherwise left out."),
+      rebuild: z.boolean().optional().describe("Read the kit from the game again."),
+    },
+  },
+  async ({ action, kit: words, kind, kinds, storey, corner, width, look, used, broken, rebuild }) => {
+    try {
+      if (action === "kits") return text({ count: KitStyles.length, kits: KitStyles.map((s) => ({ kit: s.id, title: s.title, looksLike: s.words })) });
+      if (!words) throw new Error("Pass kit: a style from action 'kits', such as Kabuki F.");
+      const style = findStyle(words);
+      if (!style) throw new Error(`No building kit is called "${words}". The kits: ${KitStyles.map((s) => s.title).join(", ")}.`);
+      const { call } = await getBridge();
+      const kit = await readKit(call, style.id, { rebuild, log });
+      if (action === "show") return text({ kit: kit.id, title: kit.title, ...(await drawKit(call, kit, { look, kinds, log })) });
+      if (action === "pieces") {
+        const found = findPieces(kit, { kind, storey, corner, width, look, used, broken });
+        return text({
+          kit: kit.id, title: kit.title, count: found.length,
+          pieces: found.map(({ box: _box, ...p }) => p),
+          ...(found.length ? {} : { note: "No piece answers all of that: ask for less, or see action 'kit' for what it has." }),
+        });
+      }
+      return text({
+        kit: kit.id, title: kit.title, looksLike: kit.words, storey: kit.storey, has: describeKit(kit),
+        pieces: kit.pieces.length, used: kit.pieces.filter((p) => p.used).length, broken: kit.pieces.filter((p) => p.broken).length, looks: kit.looks,
+      });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
 
 server.registerTool(
   "fab_vehicle",

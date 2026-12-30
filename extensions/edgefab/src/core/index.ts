@@ -37,6 +37,11 @@ export { layerPartFrom } from "./layers";
 export { projectCarLooks, projectMeshes, projectProps, propRecords, ProjectPropsWhere, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./projectProps";
 export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, searchWords, SearchMinLetters, type MeshNode } from "./gameAssets";
 export { compileFilter } from "./treeFilter";
+export {
+  describeKit, drawKit, findPieces, findStyle, keptKit, kitsDir, pieceOf, readKit, KitError, KitStyles, PieceKinds,
+  type Kit, type KitPiece, type KitSheet, type KitStyle, type PieceKind, type PieceQuery, type PieceWith,
+} from "./kit";
+export { drawPlaced, type DrawPlacedRequest, type DrawPlacedResult, type PlacedThing } from "./placed";
 export { canUndoMatch, matchMaterials, undoMatch, whyKept, LitShare, PictureVariation, type MatchPassRequest, type MatchPassResult, type MatchRow, type MatchState } from "./matchMaterials";
 export { benchNormal, canMatch, kindsFor, NeedsMatch } from "./matchBuild";
 export {

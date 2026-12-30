@@ -456,6 +456,11 @@
         "icon": "$(dashboard)"
       },
       {
+        "command": "edgefab.buildingKits",
+        "title": "Building Kits...",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.switchLook",
         "title": "Switch Look...",
         "category": "EDGEfab",
@@ -680,6 +685,11 @@
           "command": "edgefab.openGameCar",
           "when": "view == edgefab.desk",
           "group": "1_open@2"
+        },
+        {
+          "command": "edgefab.buildingKits",
+          "when": "view == edgefab.desk",
+          "group": "1_open@3"
         },
         {
           "command": "edgefab.refresh",

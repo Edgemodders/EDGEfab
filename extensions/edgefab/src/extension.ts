@@ -34,6 +34,7 @@ import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks
 import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
 import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
+import { browseKits } from "./buildingKits";
 import { PartEdits, tidyEditing } from "./partEdits";
 import { motionOnDesk, type MotionView } from "./motionPick";
 import { liveApi, LiveButtons, LivePass, replaceAllButton, restingSection, type LiveApi, type LiveEvent, type PropState, type Told } from "./matchLive";
@@ -1770,6 +1771,13 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
   }
 }
 
+/** A model that isn't a Desk item's (a building kit's pieces) in REDcode's 3D view, its tab under `title`. */
+async function openTitled(glb: string, title: string): Promise<void> {
+  const api = vscode.extensions.getExtension(RedcodeId) ? redcode() : undefined;
+  if (typeof api?.openModel === "function") await api.openModel(glb, { title });
+  else await openIn3D(glb);
+}
+
 /**
  * Brings forward a tab already showing `target` (a file on disk, or a game path in REDcode's own scheme), in the pane it
  * is in. Opened again without its pane, VS Code puts a custom editor in the pane in use and closes the other (the
@@ -2722,6 +2730,17 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.openFromEditor", (uri?: unknown) => openFromEditor(uri, deskView)),
     vscode.commands.registerCommand("edgefab.openGameProp", () => openGameProp(deskView)),
     vscode.commands.registerCommand("edgefab.openGameCar", () => openGameCar(deskView)),
+    vscode.commands.registerCommand("edgefab.buildingKits", () =>
+      browseKits({
+        withBridge,
+        log,
+        open: openTitled,
+        failed: async (what, e) => {
+          log(`${what} failed: ${message(e)}`);
+          if ((await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log")) === "Show Log") output.show();
+        },
+      }),
+    ),
     vscode.commands.registerCommand("edgefab.switchLook", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.vehicle) await switchCarLook(entry.folder, deskView);

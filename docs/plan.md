@@ -630,6 +630,8 @@ Without the environment call (or until it comes): the shell alone, which SB0 tri
 | **GM8b Drawings kept as decals** | Graffiti, labels and signs come back as the game does it: the part's own triangles under the drawing, lifted 2 mm, with the part's own picture cut out by the mask (EDGEmat's `meshDecal`, #23), in every level of detail. **Swap for Game Decals...** in Painted On opens the **Drawings** tab: each drawing by itself, and the game's own graffiti, signs and logos (331, the most like it first, or by words) to put in its place, at the size of the drawing, on every side it is painted on; smaller, larger, left out, or its own picture back. `fab_material` `drawings` and `swap` do the same for an assistant | **Built 2026-12-25**, the swap too (EDGEmat #33). Not yet seen in the game |
 | **GM8c A clean object to begin with** | For a prop made from a prompt, a choice at Generate: ask for a clean object, and add wear and graffiti after with Weather a Part and Put a Decal On. **Clean** after the words in Generate from Words, a **Clean** box on the Pictures tab, `clean` in `fab_picture` and `fab_make`. Weather a Part on a part with a game material puts the weathering on top of it (**Keep its game material**), all its layers and its seams kept | **Built 2026-12-25** ([Tests](testing.html#gm8-whats-painted-on-a-part)). What GPT Image and Tripo make of it, and the game, not yet seen |
 
+**From EDGEmat, to use when its core 0.6 is out** (told 2026-12-30, its main `b2a13a5`): a match on a given mask also answers `alsoCovers` (the color in hex and in words, and its share) when the mask covers lettering of another color, so Painted On can say a paint has writing on it that the sort missed.
+
 It guesses from color and shape, so it can be wrong: a brown sticker may be taken for rust. The owner's rule for a match stands: the surface's texture first, then the color.
 
 **EDGEfab in REDcode's 3D view (the owner's idea, 2026-12-22):** EDGEfab gets its own section there. REDcode #62 asks for it in the described form agreed for the sector view (REDcode's `sector-plugins.md`): EDGEfab hands over data, the view draws it, events come back. Read the same day: when a model's file changes, the view is mounted again and the camera goes back to the start, so watching materials change needs them set in place.
@@ -663,11 +665,23 @@ Read through REDbridge. Only file names so far; the files themselves are read wh
 | Looks | Layered materials per style with mask sets and color variants (`ml_wat_kab_building_f_upper_floor_magenta.mi`, `_pink`, `_green`; `ml_wat_kab_building_f_masksset_upperfloor_white_destro.mlmask`); damaged variants end in `destro` or `broken` |
 | In the world | Buildings are world nodes in streaming sectors, not entities: EDGEbuilder's side. Unverified until FS: how a sector holds a building's pieces (one node per piece, or instanced), their collision and their far versions (proxies) |
 
-### Proposed stages (Claude, 2026-12-07; to agree when FS starts)
+### What the files and the city say (read 2026-12-30, FSa, game 2.51)
+
+| What | Found |
+|---|---|
+| Kits | About 30 styles named by a building or house letter, of 2 to 250 meshes each, placed 400,000 times in the city's most detailed sectors (every one of the 6,600 read once, in 100 seconds). EDGEfab knows 22 of them; the others are small or ruins |
+| How a piece sits | The same in nearly every style. The pivot is the bottom corner at one end; the piece runs along -X by its width; its outside faces +Y, so the pivots' line is the building's outline; a storey is 4 m, two in one piece 8 m. A ground floor's piece goes 0.2 to 1 m into the pavement |
+| Corners | An L with both outsides out, or a thin post that fills the gap where two walls meet |
+| Windows | A wall with a hole and its glass as a mesh of its own (1.1 m up in Kabuki F), or both in one mesh (`_merged`). Which pane goes in which wall is read from the city: 99% to 100% of Kabuki F's windows have the same one |
+| Looks | Mesh appearances with the same names across a style (`Tiles_green`, `clean`, `_variant_color_b`), on up to all of its pieces |
+| In the world | `worldInstancedMeshNode` (many copies of a piece in one node) for three quarters of the copies, `worldCookedStaticMeshNode` for most of the rest. Six in ten copies stand upright and about half are at their own size; the others are the city's builders using a piece as raw material (tilted, stretched to fill a gap, shrunk to a tenth), which the kit read leaves aside. One piece in nine has collision in its mesh, so FSd has to see to it |
+| Into the world, FSd | EDGEbuilder's scene format and bake for generated scenes (its docs/generated-scenes.md) already take meshes with a look, a place and collision |
+
+### Stages (Claude, 2026-12-07; **FS started 2026-12-30**, the owner's yes to FSa)
 
 | Stage | Builds |
 |---|---|
-| **FSa A kit read** | Each style's pieces read from the game into a kit index: piece, kind (ground floor, floor, window, balcony, corner, roof, ledge), size on the grid, its looks. Field names and values only, never the game's files |
+| **FSa A kit read** | **Built 2026-12-30.** Each style's pieces read from the game into a kit index on the modder's PC: kind, storey, corner, size, looks, how often the city uses it, and the glass that goes in it. **Building Kits...** on the Desk's **...** menu shows a style's pieces side by side in 3D, in any look or one kind at a time; MCP `fab_building` (`kits`, `kit`, `pieces`, `show`). The index is made from the game on the PC and never kept here |
 | **FSb A shell from words** | "A three-storey Kabuki apartment block with a noodle bar on the ground floor": a layout on the grid (width, depth, storeys, the corner and roof pieces, the ground floor's front), picked from one style's kit, put together as one building on the Desk. Seen in REDcode's 3D view; the layout changed by words or by hand |
 | **FSc Looks** | The style's own color variants, then FM's weathering on the whole building as a new look |
 | **FSd Into the world** | Handed to EDGEbuilder as a set of world nodes at the place the modder picks; collision as the game's pieces have it |

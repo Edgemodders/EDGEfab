@@ -651,7 +651,7 @@ export const plainLook = (l: VehicleLook) => l.made?.title ?? l.appLook.replace(
 // ---- the view -------------------------------------------------------------------------------------------------
 
 /** Plain colors by the material's kind, when the game's can't be rendered. */
-function plainKind(base: string, entry: string): { color: [number, number, number, number]; metal: number; rough: number; blend?: boolean } {
+export function plainKind(base: string, entry: string): { color: [number, number, number, number]; metal: number; rough: number; blend?: boolean } {
   const s = `${base} ${entry}`.toLowerCase();
   if (/glass|window/.test(s)) return { color: [0.15, 0.18, 0.2, 0.35], metal: 0, rough: 0.05, blend: true };
   if (/light|diode|emissive/.test(s)) return { color: [0.9, 0.88, 0.8, 1], metal: 0, rough: 0.2 };
@@ -662,14 +662,14 @@ function plainKind(base: string, entry: string): { color: [number, number, numbe
   return { color: [0.55, 0.56, 0.58, 1], metal: 0.4, rough: 0.4 };
 }
 
-interface MeshInfo {
+export interface MeshInfo {
   /** Each appearance's material per submesh. */
   appearances: Map<string, string[]>;
   /** Each material entry's base. */
   bases: Map<string, string>;
 }
 
-function meshInfo(root: Json): MeshInfo {
+export function meshInfo(root: Json): MeshInfo {
   const appearances = new Map<string, string[]>();
   for (const a of (root.appearances ?? []) as Json[]) {
     const d = a.Data ?? a;
@@ -731,8 +731,8 @@ export async function ensureLibrary(
 }
 
 /** The game's coordinates (Z up, Y forward) to glTF's (Y up, -Z forward), as WolvenKit exports meshes. */
-const toGltfP = (p: Vec3): Vec3 => [p[0], p[2], -p[1]];
-const toGltfQ = (q: Quat): Quat => [q[0], q[2], -q[1], q[3]];
+export const toGltfP = (p: Vec3): Vec3 => [p[0], p[2], -p[1]];
+export const toGltfQ = (q: Quat): Quat => [q[0], q[2], -q[1], q[3]];
 
 /** The bit for submesh n in a chunk mask. */
 const shows = (mask: string | undefined, n: number) => mask === undefined || ((BigInt(mask) >> BigInt(n)) & 1n) === 1n;

@@ -48,7 +48,7 @@ export interface GameViewResult {
 }
 
 /** glTF's one picture for shine: roughness in green, metal in blue. */
-function shineMap(r: RenderedMaterial): Buffer | undefined {
+export function shineMap(r: Pick<RenderedMaterial, "roughness" | "metalness">): Buffer | undefined {
   const rough = r.roughness ? decode(r.roughness, "image/png") : undefined;
   const metal = r.metalness ? decode(r.metalness, "image/png") : undefined;
   const size = rough ?? metal;

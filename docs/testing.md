@@ -12,7 +12,7 @@ F1's tests come first, then F0's checks.
 
 ## At a glance
 
-Last updated 2026-12-30. Each row links to its test. **Still open of what the next release needs:** GM1's part C steps 2 to 4 and GM6's step 10 (the owner's), Connect an Assistant's part C (the owner's), and one sitting in the game, F3's and FM's phase tests with step 3 of A model split into parts keeps them (EDGEweb's run, once its mod is deployed with the owner's yes). Linux's part B waits for the Linux builds and holds nothing up, since nothing is published for Linux.
+Last updated 2026-12-30. Each row links to its test. **Still open of what the next release needs:** GM1's part C step 2 (the owner's), Connect an Assistant's part C (the owner's), and one sitting in the game, F3's and FM's phase tests with step 3 of A model split into parts keeps them (EDGEweb's run, once its mod is deployed with the owner's yes). Linux's part B waits for the Linux builds and holds nothing up, since nothing is published for Linux.
 
 Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ran offline through REDbridge. A prop's decals are submeshes of its own mesh, EDGEfab's own mask goes into an `.mlmask` and back, and REDcode's 3D view draws layered materials through EDGEmat. One round in the game waits for FMe. **FMa Weathering on a part built the same day:** part A passed offline (34 checks), its six VS Code steps wait (by script or the owner); the game material waits for EDGEmat #22. **A model without normals comes out smooth, and a dense one is simplified, not refused** (2026-12-02): its own offline check passed, with the smoke test, and its three VS Code steps passed by script the same night (EDGEweb, on `7e67fde`). **F3c's steps 3 and 4 and F3d's save warning seen in VS Code 2026-11-30** (EDGEweb, by script), as expected; two small findings fixed 2026-12-01 with a new offline check, `names-check.mjs`, and seen fixed in VS Code the same day (EDGEweb, on `266349b`). **F3d Assistants in Blender built 2026-11-30** (the owner's go the same day): part A passed offline (24 checks, a stand-in assistant in Blender's window); part B needs a Blender MCP server, installed by the owner. F3c's check 53 of 53 with it. **F3c Edit in Blender built 2026-11-29:** part A passed offline (51 checks, and Blender's window by timer; 52 since 2026-11-30). Its VS Code steps 1 to 5 ran by script on 2026-11-29, as expected, with two small findings fixed on 2026-11-30; step 6 is the owner's. **F3b Fix Mesh built 2026-11-28:** part A passed offline (35 checks since 2026-11-29). Its VS Code steps 1 to 4 ran by script, as expected (step 1's per-level message on 2026-11-29); step 5 is the owner's. **F3a:** step 2 seen again on 2026-11-28 with the part names and the turn forward, as expected; only step 5, the owner's, is left. **F3 started 2026-11-26:** F3a (Blender files onto the Desk) passed part A offline. Its VS Code steps 1 to 4 ran by script on 2026-11-27 and found the parts unnamed, fixed on 2026-11-28 (part A 37 checks, the smoke test passed). The same day, at the owner's word, Blender models and GLBs from anywhere are turned to face forward (part A 47 checks with `--add`, the facing check 3 of 3, the smoke test passed). **0.2.1, 2026-11-25:** the release tests passed on its build (the core package, the smoke test, the typecheck, both keys checks, the bridge check and the package check: 11 files, no PowerShell, the fix in the bundled server), and the one test since 0.2.0 passed (EDGEFAB_REDBRIDGE reaches the game bridge). **0.2.0, 2026-11-22:** the release tests passed on its build (the core package, the smoke test, the typecheck, both keys checks and the package check: 11 files, no PowerShell), and every test since 0.1.0 has passed (the keys test, all 6 steps). **Every test for 0.1.0 has passed; the release waits for part materials in EDGEmat's UI** (EDGEmat #12; the owner, 2026-11-18). The Pictures tab passed (offline, and the owner's 11 VS Code steps), and the three release tests (the smoke test, the core package, the keys test's package check) passed again on main `af59fb8` on 2026-11-18 (after Add to Project learned to keep what didn't change), with that change's own check, Rename's check and the Pictures tab's offline check. They run once more on the build that is released. A failed rename's message naming another window's 3D view, and its closed tabs put back, was seen in VS Code on 2026-11-25 (the Pictures tab's Run 3, scripted by the EDGEweb session on 0.2.1): passed.
 
@@ -20,6 +20,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [FSa: A kit read](#fsa-a-kit-read) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (26 checks). Part B (4 steps) **not run** |
 | [Connect an Assistant](#connect-an-assistant) | Offline by Claude (a scratch home folder, stand-in commands); VS Code by EDGEweb's script; the owner's own assistants (EF21) | The EDGE tools' convention | 2026-12-28 | Part A **pass** (12 tests, one skipped where Windows makes no links). Part B **pass** (EDGEweb by script, 2026-12-28, all 7 steps; the app rows' words shortened after). Part C (the owner's, EF21) not run: Claude Desktop, 3 steps; the other apps skipped, not tried (the owner has none) |
 | [EDGEfab on Linux](#edgefab-on-linux) | Offline by Claude (WSL's Ubuntu, REDbridge's first Linux build, the game's files); by hand on the owner's Linux laptop | #14, with EDGEkit #11 | 2026-12-24 | Part A **pass** but for pictures, which that REDbridge can't make on Linux. Part B (L1 to L6) **not run**: needs REDbridge's `linux-native` build, REDcode's and EDGEmat's Linux packages and a build-only run of EDGEfab's Release workflow |
 | [F3 and FM: the phase tests](#f3-and-fm-the-phase-tests) | The mod made offline by Claude (`scripts/phase-mod.mjs`); in the game, with EDGEbuilder: EDGEweb's run, or the owner | F3, FM | 2026-12-30 | The mod is made, its 11 checks **pass**. In the game **not run**: EDGEweb deploys it with the owner's yes (2026-12-30) and runs the 5 steps in the next game session. Found missing 2026-12-30: each stage of F3 passed, the phase's own test never ran |
@@ -85,6 +86,34 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 | [Check: A GLB imported over a game prop](#f0-check-a-glb-imported-over-a-game-prop) | With REDbridge | F0 | 2026-11-01 | Pass |
 | [Check: Which collision is solid in the game](#f0-check-which-collision-is-solid-in-the-game) | In the game | F0 | 2026-11-09 | Settled by the vending machines: both solid |
 | [Check: A game animation through REDbridge](#f5a-check-a-game-animation-through-redbridge) | With REDbridge | F5a | 2026-11-04 | Export passed; import refused (REDbridge #14). Not a release test |
+
+## FSa: A kit read
+
+The first stage of Buildings ([plan](plan.html#buildings-the-owner-2026-12-07)), built 2026-12-30 on the owner's yes the same day. **Building Kits...** on the Desk's **...** menu, core `kit.ts` and `placed.ts`, MCP `fab_building`.
+
+| Question | How it is answered |
+|---|---|
+| Which meshes are a style's | Its name starts them (`wat_kab_building_f_...`); far stand-ins, merged blocks and helpers are left out |
+| What each is | Its name's words and its box: kind, storey, corner, size. A few it can't tell (a barrier, a sheet) are "other" |
+| What goes in it, and what is used | The city: each style names 2 to 4 squares of 120 m where it stands, and the most detailed sectors there are read (by map cell, 64 m, not by how far they stream in) |
+| Where it is kept | `kits\` in EDGEfab's data folder, read again when the game's files change. Nothing of it is in this repo |
+
+**Part A, offline (Claude):** in `extensions/edgefab`, after `npm run build:edgemat`: `node scripts/kit-check.mjs` (about a minute); with `--draw`, the sheet in the game's materials (about three). It reads the game's files on a scratch data folder.
+
+**Expected:** names sorted into kinds; Kabuki F's pieces read, none unsorted, its windows with their pane 1.1 m up, everything a two-storey shell needs, every straight piece placed by the one rule; the kept kit at once; a sheet with its pieces and glass.
+
+**Part B, in VS Code** (EDGEweb's script; REDcode's build with `openModel`; no game running):
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | The Desk's **...**, **Building Kits...** | 22 styles, each with a few words on what it looks like |
+| 2 | Pick **Kabuki F** | A progress line for about two minutes the first time, then a 3D tab named **Kabuki F**: teal walls, louvred windows, cream ground-floor pieces, balconies and tiled roofs in rows, their outsides to the front. A message counts its pieces by kind |
+| 3 | On the message, **One Kind...**, **Window** | A second tab, **Kabuki F: window**, with windows only, glass in them |
+| 4 | On its message, **Another Look...**, **Tiles green** | A third tab: the pieces that have the look are tiled green, the others as before. **Look:** can you tell what each piece is for? |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1, part A | 2026-12-30 | main, as built | **Pass**: 25 checks in 37 s, 26 with `--draw` in 2 min 49 s (Kabuki F: 153 pieces read in 27 s, 48 on the sheet in 53 materials of the game's, 2 plain; a kept kit comes back in 3 ms). All 22 styles read and drawn once the same day, nothing left out of any sheet; the words for each are written from its picture. `fab_building` tried through the built server, `annotations-check.mjs` passes with it |
 
 ## EDGEfab on Linux
 

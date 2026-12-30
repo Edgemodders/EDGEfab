@@ -1,0 +1,259 @@
+// Many game meshes placed together, drawn as one GLB for REDcode's 3D view: a building kit's pieces laid out (FSa),
+// and a building put together from them (FSb). Each mesh is exported once and each of its materials rendered once by
+// EDGEmat's core, kept in EDGEfab's data folder (kits\meshes, kits\textures) for the next view; copies of a piece share
+// its geometry in the file. The colors are close to the game's, not exact. No VS Code imports.
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { createHash } from "node:crypto";
+import { Document, NodeIO, type Material, type Mesh, type Primitive, type Texture } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { copyToDocument, prune, unpartition } from "@gltf-transform/functions";
+import { bridgeOver, renderMaterials, type BridgeCall, type Library } from "@edgemodders/edgemat-core";
+import { slug } from "./config";
+import { onDisk } from "./gamePath";
+import { shineMap } from "./gameView";
+import { quiet } from "./quiet";
+import { ensureLibrary, meshInfo, plainKind, toGltfP, type MeshInfo } from "./vehicle";
+
+export interface PlacedThing {
+  mesh: string;
+  look: string;
+  /** The game's metres: X right, Y forward, Z up. */
+  at: [number, number, number];
+  /** Degrees about up. */
+  turn?: number;
+  /** Its node's name in the view. */
+  name: string;
+}
+
+export interface DrawPlacedRequest {
+  call: BridgeCall;
+  things: PlacedThing[];
+  /** Where exported meshes and rendered materials are kept. */
+  store: string;
+  out: string;
+  title: string;
+  /** False: plain colors. */
+  render?: boolean;
+  log?: (line: string) => void;
+}
+
+export interface DrawPlacedResult {
+  view: string;
+  drawn: number;
+  meshes: number;
+  /** Materials drawn with the game's own look, and those left a plain color. */
+  rendered: number;
+  plain: number;
+  notes: string[];
+}
+
+interface Pictures {
+  color: string;
+  normal?: string;
+  shine?: string;
+}
+
+export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResult> {
+  const log = req.log ?? (() => undefined);
+  const meshesDir = path.join(req.store, "meshes"), texturesDir = path.join(req.store, "textures");
+  const work = path.join(req.store, `work-${process.pid}-${Date.now().toString(36)}`);
+  const notes: string[] = [];
+  const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
+  try {
+    // 1. Each mesh once.
+    const infos = new Map<string, MeshInfo>();
+    const glbOf = (m: string) => onDisk(meshesDir, m.replace(/\.mesh$/i, ".glb"));
+    const infoOf = (m: string) => onDisk(meshesDir, m.replace(/\.mesh$/i, ".json"));
+    const wanted = [...new Set(req.things.map((t) => t.mesh))];
+    const archive = path.join(work, "archive"), exported = path.join(work, "raw");
+    let n = 0;
+    for (const mesh of wanted) {
+      n++;
+      if (fs.existsSync(glbOf(mesh)) && fs.existsSync(infoOf(mesh))) {
+        const j = JSON.parse(fs.readFileSync(infoOf(mesh), "utf8"));
+        infos.set(mesh, { appearances: new Map(j.appearances), bases: new Map(j.bases) });
+        continue;
+      }
+      if (n % 10 === 1) log(`reading piece ${n} of ${wanted.length}`);
+      const file = onDisk(archive, mesh);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      try {
+        await req.call("archive.extract", { path: mesh, outFile: file });
+        const read = (await req.call("cr2w.fileToJson", { file })) as { json: string | null };
+        if (!read.json) throw new Error("unreadable");
+        const info = meshInfo(JSON.parse(read.json).Data.RootChunk);
+        await req.call("project.export", { file, archiveDir: archive, rawDir: exported, options: { meshBinary: true, meshMaterials: false, meshLodFilter: true } });
+        const out = onDisk(exported, mesh.replace(/\.mesh$/i, ".glb"));
+        if (!fs.existsSync(out)) throw new Error("no model exported");
+        fs.mkdirSync(path.dirname(glbOf(mesh)), { recursive: true });
+        fs.copyFileSync(out, glbOf(mesh));
+        fs.writeFileSync(infoOf(mesh), JSON.stringify({ appearances: [...info.appearances], bases: [...info.bases] }));
+        infos.set(mesh, info);
+      } catch (e) {
+        notes.push(`${path.win32.basename(mesh)} couldn't be read (${e instanceof Error ? e.message : String(e)}): left out of the view.`);
+      }
+    }
+    const chunksOf = (mesh: string, look: string) => {
+      const a = infos.get(mesh)!.appearances;
+      return a.get(look) ?? a.get("default") ?? [...a.values()][0] ?? [];
+    };
+    // A material two pieces share (an .mi of the style's) is one material; a mesh's own is its own.
+    const keyOf = (mesh: string, entry: string) => {
+      const base = infos.get(mesh)!.bases.get(entry) ?? "";
+      return /\.mi$/i.test(base) ? base.toLowerCase() : `${mesh.toLowerCase()}@${entry}`;
+    };
+
+    // 2. Each material once.
+    const pictures = new Map<string, Pictures>();
+    if (req.render !== false) {
+      const bridge = bridgeOver(req.call);
+      const got = await ensureLibrary(bridge, log);
+      const lib: Library | undefined = got.lib;
+      if (!lib) notes.push(`EDGEmat's material library couldn't be built (${got.error}), so layered paint shows plain.`);
+      const kept = (key: string) => path.join(texturesDir, `${slug(path.win32.basename(key).replace(/\.mi$/, ""), "material")}_${createHash("sha1").update(key).digest("hex").slice(0, 10)}.json`);
+      const keep = (bytes: Uint8Array) => {
+        const f = `${createHash("sha1").update(bytes).digest("hex").slice(0, 16)}.png`;
+        fs.mkdirSync(texturesDir, { recursive: true });
+        if (!fs.existsSync(path.join(texturesDir, f))) fs.writeFileSync(path.join(texturesDir, f), bytes);
+        return f;
+      };
+      const tried = new Set<string>();
+      const ready = (key: string) => {
+        if (tried.has(key) || pictures.has(key)) return true;
+        try {
+          const j = JSON.parse(fs.readFileSync(kept(key), "utf8")) as { library?: string; pictures: Pictures | null };
+          if (j.library !== lib?.key) return false;
+          if (j.pictures) pictures.set(key, j.pictures);
+          tried.add(key);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const pairs = [...new Set(req.things.filter((t) => infos.has(t.mesh)).map((t) => `${t.mesh}@${t.look}`))];
+      let at = 0;
+      for (const pair of pairs) {
+        at++;
+        const cut = pair.indexOf("@");
+        const mesh = pair.slice(0, cut), look = pair.slice(cut + 1);
+        const entries = [...new Set(chunksOf(mesh, look))];
+        if (entries.every((e) => ready(keyOf(mesh, e)))) continue;
+        log(`drawing the materials, ${at} of ${pairs.length}`);
+        let made: Awaited<ReturnType<typeof renderMaterials>> = {};
+        const problems: string[] = [];
+        try {
+          const appearance = infos.get(mesh)!.appearances.has(look) ? look : "default";
+          made = await renderMaterials(bridge, lib, path.join(work, "materials"), { mesh, appearance }, (l) => {
+            problems.push(l);
+            log(`  ${path.win32.basename(mesh)}: ${l}`);
+          });
+        } catch (e) {
+          problems.push(e instanceof Error ? e.message : String(e));
+          log(`  ${path.win32.basename(mesh)}: not drawn (${problems.at(-1)})`);
+        }
+        for (const entry of entries) {
+          const key = keyOf(mesh, entry);
+          if (tried.has(key)) continue;
+          tried.add(key);
+          const r = made[entry];
+          let p: Pictures | null = null;
+          if (r?.baseColor) {
+            const shine = shineMap(r);
+            p = { color: keep(r.baseColor), ...(r.normal ? { normal: keep(r.normal) } : {}), ...(shine ? { shine: keep(shine) } : {}) };
+            pictures.set(key, p);
+          }
+          if (lib && !problems.length) {
+            fs.mkdirSync(texturesDir, { recursive: true });
+            fs.writeFileSync(kept(key), JSON.stringify({ library: lib.key, material: key, pictures: p }));
+          }
+        }
+      }
+    }
+
+    // 3. All of it in one file: a glTF mesh per piece and look, a node per copy.
+    log("putting it together");
+    const doc = new Document().setLogger(quiet);
+    doc.createBuffer();
+    const root = doc.createNode(req.title);
+    doc.createScene(req.title).addChild(root);
+    const prims = new Map<string, Map<number, Primitive[]>>();
+    const materials = new Map<string, Material>();
+    const textures = new Map<string, Texture>();
+    const made = new Map<string, Mesh>();
+    const rendered = new Set<string>(), plain = new Set<string>();
+    const picture = (f: string) => {
+      const t = textures.get(f) ?? doc.createTexture(path.basename(f, ".png")).setImage(new Uint8Array(fs.readFileSync(path.join(texturesDir, f)))).setMimeType("image/png");
+      textures.set(f, t);
+      return t;
+    };
+    let drawn = 0;
+    for (const t of req.things) {
+      const info = infos.get(t.mesh);
+      if (!info) continue;
+      const key = `${t.mesh}@${t.look}`;
+      let mesh = made.get(key);
+      if (!mesh) {
+        let byChunk = prims.get(t.mesh);
+        if (!byChunk) {
+          const src = await io.read(glbOf(t.mesh));
+          byChunk = new Map();
+          for (const node of src.getRoot().listNodes()) {
+            const m = node.getMesh();
+            const named = m ? /^submesh_(\d+)_LOD_(\d+)$/i.exec(m.getName() || node.getName()) : null;
+            if (!m || !named) continue;
+            const list = m.listPrimitives();
+            const map = copyToDocument(doc, src, list);
+            byChunk.set(Number(named[1]), list.map((p) => map.get(p) as Primitive));
+          }
+          prims.set(t.mesh, byChunk);
+        }
+        const chunks = chunksOf(t.mesh, t.look);
+        mesh = doc.createMesh(path.win32.basename(t.mesh, ".mesh"));
+        for (const [i, list] of byChunk) {
+          const entry = chunks[i] ?? "";
+          const base = info.bases.get(entry) ?? "";
+          if (/chunk_invisible/i.test(base)) continue;
+          const matKey = keyOf(t.mesh, entry);
+          let mat = materials.get(matKey);
+          if (!mat) {
+            const p = pictures.get(matKey);
+            const kind = plainKind(base, entry);
+            const decal = /decal/i.test(`${base} ${entry}`);
+            mat = doc.createMaterial(entry || "default").setMetallicFactor(kind.metal).setRoughnessFactor(kind.rough);
+            if (p) {
+              rendered.add(matKey);
+              mat.setBaseColorTexture(picture(p.color));
+              if (p.normal) mat.setNormalTexture(picture(p.normal));
+              if (p.shine) mat.setMetallicRoughnessTexture(picture(p.shine)).setRoughnessFactor(1).setMetallicFactor(1);
+              if (decal) mat.setAlphaMode("BLEND");
+            } else {
+              plain.add(matKey);
+              mat.setBaseColorFactor(kind.color);
+              if (kind.blend) mat.setAlphaMode("BLEND").setDoubleSided(true);
+            }
+            materials.set(matKey, mat);
+          }
+          for (const p of list) {
+            const c = p.clone().setMaterial(mat);
+            c.setAttribute("COLOR_0", null); // the game's vertex colors are its shaders' data, not colors
+            mesh.addPrimitive(c);
+          }
+        }
+        made.set(key, mesh);
+      }
+      if (!mesh.listPrimitives().length) continue;
+      const half = ((t.turn ?? 0) * Math.PI) / 360;
+      root.addChild(doc.createNode(t.name).setMesh(mesh).setTranslation(toGltfP(t.at)).setRotation([0, Math.sin(half), 0, Math.cos(half)]));
+      drawn++;
+    }
+    if (!drawn) throw new Error(`Nothing of ${req.title} could be drawn.${notes.length ? ` ${notes[0]}` : ""}`);
+    await doc.transform(unpartition(), prune({ keepAttributes: true }));
+    fs.mkdirSync(path.dirname(req.out), { recursive: true });
+    await io.write(req.out, doc);
+    return { view: req.out, drawn, meshes: made.size, rendered: rendered.size, plain: plain.size, notes };
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
