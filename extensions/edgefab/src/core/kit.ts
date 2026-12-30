@@ -94,7 +94,8 @@ export interface Kit {
   leftOut: number;
 }
 
-const KitVersion = 1;
+/** Raised when the same files would sort differently: 2, a wall with a window in it is a window, not its glass. */
+const KitVersion = 2;
 
 /** The styles EDGEfab knows: where each stands was found by reading every sector of the city once (2026-12-30). */
 export const KitStyles: KitStyle[] = [
@@ -135,7 +136,7 @@ export function pieceOf(style: string, mesh: string, box: { min: Vec3; max: Vec3
   const n = `_${name}_`;
   const width = r2(box.max[0] - box.min[0]), depth = r2(box.max[1] - box.min[1]), height = r2(box.max[2] - box.min[2]);
   let kind: PieceKind;
-  if (has(n, /_glass|window_plane|_window_int/) || (has(n, /window/) && height < 3 && depth < 0.2) || has(n, /[a-z]_[a-z]{2}_window_/)) kind = "glass";
+  if (has(n, /_glass|window_plane|_window_int/) || (has(n, /window/) && height < 3 && depth < 0.2) || (has(n, /[a-z]_[a-z]{2}_window_/) && height < 2.8)) kind = "glass";
   else if (has(n, /basement|foundation|_base_/)) kind = "base";
   else if (has(n, /stair/)) kind = "stairs";
   else if (has(n, /balcony|gallery|porch/)) kind = "balcony";

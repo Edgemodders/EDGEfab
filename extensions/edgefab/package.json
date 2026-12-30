@@ -456,6 +456,23 @@
         "icon": "$(dashboard)"
       },
       {
+        "command": "edgefab.makeBuilding",
+        "title": "Make a Building...",
+        "category": "EDGEfab"
+      },
+      {
+        "command": "edgefab.changeBuilding",
+        "title": "Change Building...",
+        "category": "EDGEfab",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "edgefab.undoBuilding",
+        "title": "Undo Building Change",
+        "category": "EDGEfab",
+        "icon": "$(discard)"
+      },
+      {
         "command": "edgefab.buildingKits",
         "title": "Building Kits...",
         "category": "EDGEfab"
@@ -687,9 +704,14 @@
           "group": "1_open@2"
         },
         {
+          "command": "edgefab.makeBuilding",
+          "when": "view == edgefab.desk",
+          "group": "2_building@1"
+        },
+        {
           "command": "edgefab.buildingKits",
           "when": "view == edgefab.desk",
-          "group": "1_open@3"
+          "group": "2_building@2"
         },
         {
           "command": "edgefab.refresh",
@@ -855,13 +877,28 @@
       "view/item/context": [
         {
           "command": "edgefab.view",
-          "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle|building)/",
           "group": "inline"
         },
         {
           "command": "edgefab.shadowBox",
           "when": "view == edgefab.desk && viewItem =~ /^(vehicle$|desk)/",
           "group": "inline"
+        },
+        {
+          "command": "edgefab.changeBuilding",
+          "when": "view == edgefab.desk && viewItem =~ /^building/",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.changeBuilding",
+          "when": "view == edgefab.desk && viewItem =~ /^building/",
+          "group": "1@1"
+        },
+        {
+          "command": "edgefab.undoBuilding",
+          "when": "view == edgefab.desk && viewItem =~ /^building.*undo/",
+          "group": "1@3"
         },
         {
           "command": "edgefab.switchLook",
@@ -1005,7 +1042,7 @@
         },
         {
           "command": "edgefab.view",
-          "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|vehicle|building)/",
           "group": "1@0"
         },
         {
@@ -1015,7 +1052,7 @@
         },
         {
           "command": "edgefab.reveal",
-          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle|building)/",
           "group": "1@2"
         },
         {
@@ -1035,7 +1072,7 @@
         },
         {
           "command": "edgefab.delete",
-          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle)/",
+          "when": "view == edgefab.desk && viewItem =~ /^(desk|picture|vehicle|building)/",
           "group": "2@1"
         },
         {
@@ -1264,6 +1301,14 @@
         },
         {
           "command": "edgefab.view",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.changeBuilding",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.undoBuilding",
           "when": "false"
         },
         {

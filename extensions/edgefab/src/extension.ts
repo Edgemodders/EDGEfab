@@ -35,6 +35,7 @@ import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blend
 import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
 import { browseKits } from "./buildingKits";
+import { changeBuildingDesk, makeBuildingDesk, swapPieceDesk, undoBuildingDesk, type BuildingHooks } from "./buildingDesk";
 import { PartEdits, tidyEditing } from "./partEdits";
 import { motionOnDesk, type MotionView } from "./motionPick";
 import { liveApi, LiveButtons, LivePass, replaceAllButton, restingSection, type LiveApi, type LiveEvent, type PropState, type Told } from "./matchLive";
@@ -1758,6 +1759,11 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
     if (await revealOpenTab(glb)) return;
     // A car or a game prop on the Desk: its tab says its name (and the car's look) too, not view.glb.
     const other = typeof api?.openModel === "function" ? listDesk().find((e) => isInside(glb!, e.folder)) : undefined;
+    if (other?.building && api) {
+      listenForParts(api);
+      await api.openModel!(glb, { title: other.title, partActions: BuildingPartActions });
+      return;
+    }
     if (other) {
       const v = other.vehicle ? readVehicleItem(other.folder) : undefined, look = v && findLook(v, v.shown);
       await api!.openModel!(glb, { title: look ? `${other.title}: ${plainLook(look)}` : viewTitle(other, glb) });
@@ -1826,6 +1832,8 @@ async function openGameMeshInRedcode(from: MeshTarget, view?: string): Promise<v
 
 const GameMaterialAction = "edgefab.gameMaterial";
 const DeskPartActions = [{ id: GameMaterialAction, label: "Use a Game Material..." }];
+const SwapPieceAction = "edgefab.swapPiece";
+const BuildingPartActions = [{ id: SwapPieceAction, label: "Swap This Piece..." }];
 
 /**
  * A made prop's 3D tabs after a window reload (REDcode #66, the owner's finding of 2026-12-25): REDcode brings the tab
@@ -1842,6 +1850,11 @@ async function keepModelTabs(): Promise<void> {
     const prop = deskPropOf(file);
     if (!prop) {
       const game = listDesk().find((e) => !e.vehicle && isInside(file, e.folder));
+      if (game?.building) {
+        listenForParts(api);
+        await api.openModel!(file, { title: game.title, reveal: false, partActions: BuildingPartActions });
+        return;
+      }
       if (game) showMotions(game.folder); // a game prop's view takes no part actions, and moves as well
       return;
     }
@@ -1917,10 +1930,17 @@ function motionView(entry: DeskEntry): MotionView | undefined {
 
 /** REDcode's part picks, heard once per window: Use a Game Material... on the part clicked. */
 let partListener: vscode.Disposable | undefined;
+/** For a building's part picks: what its commands need, set as EDGEfab starts. */
+let buildingHooks: BuildingHooks | undefined;
 let partSubscriptions: vscode.Disposable[] | undefined;
 function listenForParts(api: REDcodeApi): void {
   if (partListener || typeof api.onPartAction !== "function") return;
   partListener = api.onPartAction((e) => {
+    if (e.action === SwapPieceAction) {
+      const building = listDesk().find((x) => x.building && isInside(e.file, x.folder));
+      if (building && buildingHooks) void swapPieceDesk(buildingHooks, building.folder, e.material);
+      return;
+    }
     if (e.action !== GameMaterialAction) return;
     const prop = deskPropOf(e.file);
     if (!prop || !deskView) return;
@@ -2622,6 +2642,8 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   deskView = view;
+  const buildings: BuildingHooks = { withBridge, log, open: (glb) => openIn3D(glb), failed: carFailed, version, refresh: () => view.refresh(), release: releaseFolder };
+  buildingHooks = buildings;
   context.subscriptions.push(followMotions());
   void keepModelTabs().catch((e) => log(`3D tabs after a reload: ${message(e)}`));
   libraryView = new LibraryView();
@@ -2730,17 +2752,16 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.openFromEditor", (uri?: unknown) => openFromEditor(uri, deskView)),
     vscode.commands.registerCommand("edgefab.openGameProp", () => openGameProp(deskView)),
     vscode.commands.registerCommand("edgefab.openGameCar", () => openGameCar(deskView)),
-    vscode.commands.registerCommand("edgefab.buildingKits", () =>
-      browseKits({
-        withBridge,
-        log,
-        open: openTitled,
-        failed: async (what, e) => {
-          log(`${what} failed: ${message(e)}`);
-          if ((await vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`, "Show Log")) === "Show Log") output.show();
-        },
-      }),
-    ),
+    vscode.commands.registerCommand("edgefab.buildingKits", () => browseKits({ withBridge, log, open: openTitled, failed: carFailed })),
+    vscode.commands.registerCommand("edgefab.makeBuilding", () => makeBuildingDesk(buildings)),
+    vscode.commands.registerCommand("edgefab.changeBuilding", (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.building) return changeBuildingDesk(buildings, entry.folder);
+    }),
+    vscode.commands.registerCommand("edgefab.undoBuilding", (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.building) return undoBuildingDesk(buildings, entry.folder);
+    }),
     vscode.commands.registerCommand("edgefab.switchLook", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.vehicle) await switchCarLook(entry.folder, deskView);

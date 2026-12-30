@@ -27,7 +27,7 @@ import {
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
   findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps, packPreview,
-  describeLook, findLook, describeKit, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
+  describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, readBuilding, swapsFor, undoBuilding, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
   lookPainted, plainThing, sayPainted, thingsOn,
@@ -425,6 +425,14 @@ server.registerTool(
               return s?.record?.saves ? { saves: s.record.saves, last: s.record.date, blend: s.blend, undo: s.edited ? "fab_edit with action 'undo'" : undefined, open: editing.has(folder.toLowerCase()) } : undefined;
             })(),
           };
+        }),
+        buildings: (fs.existsSync(base) ? fs.readdirSync(base).filter((d) => d.endsWith(".building.asset")) : []).flatMap((dir) => {
+          try {
+            const folder = path.join(base, dir), b = readBuilding(folder), name = dir.slice(0, -".building.asset".length);
+            return [{ name, folder, is: describePlan(b.plan), words: b.words, view: path.join(folder, "source", "raw", name, "view.glb"), more: "fab_building with action 'describe'" }];
+          } catch {
+            return [];
+          }
         }),
         cars: (fs.existsSync(base) ? fs.readdirSync(base).filter((d) => d.endsWith(".vehicle.asset")) : []).flatMap((dir) => {
           try {
@@ -981,8 +989,12 @@ server.registerTool(
   {
     annotations: OnThisPc,
     description:
-      "The game's building kits (the extension's Building Kits..., the first stage of buildings): about 22 styles the city is put together from, each read into an index of its pieces. " +
-      "The game's files are only read; nothing goes into a project. Putting a building together from a kit is the next stage, not built yet. " +
+      "Buildings from words (the extension's Make a Building... and Change Building...), and the game's building kits they are put together from (Building Kits...): about 22 styles, each read into an index of its pieces. " +
+      "The game's files are only read. A building is its outside only (walls, windows, doors, shop fronts, corners, balconies, a roof), kept on the Desk as a <name>.building.asset item; putting it into a project or the world is a later stage, not built yet. " +
+      "action 'make': `words` (such as 'a four-storey Kabuki corner block with a shop on the ground floor'), read by simple rules, and `plan` for what you want exactly, which wins over the words: prefer `plan` for anything the words might not carry. Returns `view`, a GLB for REDcode's 3D view, the plan it got (sizes are rounded to whole pieces) and notes. The first building of a style takes one to three minutes, later ones seconds to a minute. " +
+      "action 'change': `building` (its Desk name or folder) with `words` ('two more floors', 'no balconies', 'another version') or `plan` fields; the rest stays. " +
+      "action 'describe': `building`: its plan and every piece by slot; with `slot`, the pieces that fit there instead. A slot is '<side> <row>-<piece>', such as 'front 2-3' (row 1 is the ground floor, piece 0 the corner); swap with action 'change' and plan.swaps { 'front 2-3': '<piece name>' }. " +
+      "action 'undo': `building`: its last change undone (again: put back). " +
       "action 'kits': the styles, with what each looks like. " +
       "action 'kit': one style (`kit`: its id, title or words such as 'kabuki f'): how many pieces of each kind, its storey height, its looks (the pieces that have each, and how often its places in the city use it). About 10 seconds the first time, then kept until the game updates (`rebuild` reads it again). " +
       "action 'pieces': its pieces, narrowed by `kind`, `storey`, `corner`, `width`, `look`, `used`: each one's mesh, size in metres, looks, and `with`, the panes of glass the city puts in it. " +
@@ -990,7 +1002,29 @@ server.registerTool(
       "action 'show': its pieces side by side, kind after kind, as `view`, a GLB for REDcode's 3D view, in a `look` it has, or only some `kinds`; about two minutes the first time, then seconds. The colors are close to the game's, not exact. " +
       "Needs REDbridge (the game's files, not the game running), but for 'kits'.",
     inputSchema: {
-      action: z.enum(["kits", "kit", "pieces", "show"]).default("kits"),
+      action: z.enum(["kits", "kit", "pieces", "show", "make", "change", "describe", "undo"]).default("kits"),
+      words: z.string().optional().describe("For 'make' and 'change': the building, or the change, in words."),
+      plan: z
+        .object({
+          kit: z.string().optional().describe("The style: an id or title from 'kits'."),
+          look: z.string().optional().describe("One of the kit's looks (action 'kit'), or default."),
+          width: z.number().optional().describe("Metres along the front."),
+          depth: z.number().optional().describe("Metres back from it."),
+          storeys: z.number().int().optional(),
+          sides: z.object(Object.fromEntries(["front", "right", "back", "left"].map((s) => [s, z.enum(["street", "windows", "plain"]).optional()])) as Record<"front" | "right" | "back" | "left", z.ZodOptional<z.ZodEnum<["street", "windows", "plain"]>>>).optional().describe("Each side: on the street (shops may stand there), windows only, or a plain wall. The front is -Y; right is on the right as you face the front."),
+          shops: z.enum(["none", "one", "all"]).optional().describe("Shop fronts on the street's ground floor."),
+          windows: z.enum(["none", "few", "some", "many"]).optional(),
+          balconies: z.enum(["none", "few", "some", "many"]).optional(),
+          edge: z.boolean().optional().describe("An edge or ledge round the roof."),
+          seed: z.number().int().optional().describe("Another number, other pieces of the style for the same plan."),
+          swaps: z.record(z.string(), z.string()).optional().describe("Pieces put in slots by hand: slot to piece name."),
+        })
+        .strict()
+        .optional()
+        .describe("For 'make' and 'change': the plan's fields set exactly, over the words."),
+      building: z.string().optional().describe("For 'change', 'describe' and 'undo': the building on the Desk, its name or folder."),
+      slot: z.string().optional().describe("For 'describe': one place, to see what fits there."),
+      name: z.string().optional().describe("For 'make': its name on the Desk; default the style's."),
       kit: z.string().optional().describe("The style: its id (wat_kab_building_f), its title (Kabuki F) or words of it."),
       kind: z.enum(PieceKinds as [PieceKind, ...PieceKind[]]).optional().describe("For 'pieces': one kind."),
       kinds: z.array(z.enum(PieceKinds as [PieceKind, ...PieceKind[]])).optional().describe("For 'show': only these kinds."),
@@ -1003,8 +1037,27 @@ server.registerTool(
       rebuild: z.boolean().optional().describe("Read the kit from the game again."),
     },
   },
-  async ({ action, kit: words, kind, kinds, storey, corner, width, look, used, broken, rebuild }) => {
+  async ({ action, kit: words, kind, kinds, storey, corner, width, look, used, broken, rebuild, words: said, plan, building, slot, name }) => {
     try {
+      const made = (r: BuildingResult) => text({ building: r.name, folder: r.folder, title: r.title, view: r.view, is: describePlan(r.building.plan), did: r.said, plan: r.building.plan, height: r.building.height, pieces: r.drawn, notes: r.notes, undo: r.building.before ? "action 'undo'" : undefined });
+      if (action === "make") return made(await makeBuilding({ words: said, plan: plan as PlanFields | undefined, name, call: (await getBridge()).call, version: __VERSION__, base: deskDir(), log }));
+      if (action === "change" || action === "describe" || action === "undo") {
+        if (!building) throw new Error("Pass building: the building's name on the Desk (fab_desk lists them).");
+        const folder = isBuildingItem(building) && path.isAbsolute(building) ? building : path.join(deskDir(), `${building.replace(/\.building\.asset$/, "")}.building.asset`);
+        const b = readBuilding(folder); // says so when it isn't one
+        if (action === "change") {
+          if (!said && !plan) throw new Error("Pass words or plan: what to change.");
+          return made(await changeBuilding({ folder, words: said, plan: plan as PlanFields | undefined, call: (await getBridge()).call, log }));
+        }
+        if (action === "undo") return made(await undoBuilding({ folder, call: (await getBridge()).call, log }));
+        if (slot) {
+          const fits = swapsFor(await readKit((await getBridge()).call, b.plan.kit, { log }), b, slot);
+          if (!fits.length) throw new Error(`Nothing to swap at "${slot}": only walls, windows, doors, shop fronts and corners are, by slots as action 'describe' lists them.`);
+          return text({ slot, fits: fits.map((f) => ({ piece: f.piece.name, kind: f.piece.kind, now: f.now || undefined, used: f.piece.used, broken: f.piece.broken })) });
+        }
+        const at = (role: string) => b.parts.filter((p) => p.role === role).map((p) => ({ slot: p.slot, piece: p.name.slice(p.slot.length + 1) }));
+        return text({ building, folder, is: describePlan(b.plan), plan: b.plan, height: b.height, words: b.words, notes: b.notes, slots: Object.fromEntries(["corner", "wall", "window", "door", "shop", "balcony"].map((r) => [r, at(r)]).filter(([, l]) => l.length)), roof: b.parts.filter((p) => p.role === "roof").length, edge: b.parts.filter((p) => p.role === "edge").length });
+      }
       if (action === "kits") return text({ count: KitStyles.length, kits: KitStyles.map((s) => ({ kit: s.id, title: s.title, looksLike: s.words })) });
       if (!words) throw new Error("Pass kit: a style from action 'kits', such as Kabuki F.");
       const style = findStyle(words);

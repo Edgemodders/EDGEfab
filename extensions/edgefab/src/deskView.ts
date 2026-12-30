@@ -9,6 +9,7 @@ import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
   partMaterialsView, plainChoice, readPartMaterials, canUndoMatch, motionWords, readMotions,
+  buildingName, buildingRaw, describePlan, KitStyles, readBuilding, type BuildingRecord,
   type EditRecord, type MotionRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
 import { readRecord } from "./core/record";
@@ -51,6 +52,8 @@ export interface DeskEntry {
   lockedParts?: string[];
   /** A game car (FVa), a <name>.vehicle.asset item: its looks and parts. */
   vehicle?: VehicleRecord;
+  /** A building put together from a game kit (FSb), a <name>.building.asset item. */
+  building?: BuildingRecord;
 }
 
 /** Reads the asset folders on the Desk, newest first. */
@@ -65,6 +68,18 @@ export function listDesk(base = deskDir()): DeskEntry[] {
         const vehicle = readVehicleItem(folder);
         const view = path.join(vehicleRaw(folder), "view.glb");
         entries.push({ folder, name: vehicleName(folder), title: asset.name ?? vehicle.title, license: asset.license, madeFrom: asset.madeFrom, vehicle, model: fs.existsSync(view) ? view : undefined, at: fs.statSync(folder).mtimeMs });
+      } catch {
+        // half written
+      }
+      continue;
+    }
+    if (dir.endsWith(".building.asset")) {
+      const folder = path.join(base, dir);
+      try {
+        const asset = readRecord<any>(folder);
+        const building = readBuilding(folder);
+        const view = path.join(buildingRaw(folder), "view.glb");
+        entries.push({ folder, id: asset.id, name: buildingName(folder), title: asset.name ?? buildingName(folder), license: asset.license, madeFrom: asset.madeFrom, building, model: fs.existsSync(view) ? view : undefined, at: fs.statSync(buildingRaw(folder)).mtimeMs });
       } catch {
         // half written
       }
@@ -123,7 +138,7 @@ export function sourceWords(v: unknown, key = ""): string[] {
 
 /** What the Desk's Search looks through for a prop or car: more than its name. */
 function searchTexts(e: DeskEntry): string[] {
-  const gameProp = !e.vehicle && !!e.madeFrom && "game" in e.madeFrom;
+  const gameProp = !e.vehicle && !e.building && !!e.madeFrom && "game" in e.madeFrom;
   return [
     e.title, e.name,
     ...sourceWords(e.madeFrom),
@@ -132,6 +147,7 @@ function searchTexts(e: DeskEntry): string[] {
     ...(e.looks ?? []).map((l) => l.appearance),
     ...Object.values(e.gameMaterials ?? {}).map(plainChoice),
     e.license?.source,
+    ...(e.building ? ["building", describePlan(e.building.plan), ...e.building.words] : []),
     ...(e.vehicle ? ["car", e.vehicle.title, ...e.vehicle.looks.map((l) => l.name)] : []),
     gameProp ? "game prop" : undefined,
   ].filter((t): t is string => typeof t === "string" && !!t);
@@ -169,6 +185,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
     if (item.kind !== "desk") return [];
     const { entry } = item;
     const lines: Item[] = [];
+    if (entry.building) return [...this.buildingLines(entry.building), ...this.licenseLine(entry)];
     if (entry.vehicle) return [...this.vehicleLines(entry, entry.vehicle), ...this.licenseLine(entry)];
     const p = entry.prepared;
     // A model says the picture it was made from (its record), not the newest one drawn since.
@@ -306,6 +323,26 @@ Add to Library again updates it there, one version up.` });
     return lines;
   }
 
+  /** A building (FSb): its size, style and what it is put together from. */
+  private buildingLines(b: BuildingRecord): Item[] {
+    const p = b.plan, m = (v: number) => String(Math.round(v * 10) / 10);
+    const style = KitStyles.find((s) => s.id === p.kit);
+    const pieces = b.parts.filter((x) => x.role !== "glass" && x.role !== "behind");
+    const count = (role: string, one: string, many: string) => {
+      const n = pieces.filter((x) => x.role === role).length;
+      return n ? [`${n} ${n === 1 ? one : many}`] : [];
+    };
+    const swaps = Object.keys(p.swaps).length;
+    return [
+      { kind: "line", label: `${p.storeys} ${p.storeys === 1 ? "storey" : "storeys"}, ${m(p.width)} × ${m(p.depth)} m`, detail: `${m(b.height)} m to the roof`, icon: "symbol-ruler", tooltip: describePlan(p) },
+      { kind: "line", label: `${style?.title ?? p.kit}${p.look === "default" ? "" : `, ${p.look.replace(/_/g, " ")}`}`, detail: style?.words, icon: "home", tooltip: `Every piece is one of the game's own, from its ${style?.title ?? p.kit} building kit.` },
+      { kind: "line", label: `${pieces.length} pieces`, detail: [...count("window", "window", "windows"), ...count("wall", "wall", "walls"), ...count("shop", "shop front", "shop fronts"), ...count("door", "door", "doors"), ...count("balcony", "balcony", "balconies"), ...(swaps ? [`${swaps} swapped by hand`] : [])].join(", "), icon: "symbol-structure", tooltip: "Right-click a piece in the 3D view to swap it for another that fits." },
+      ...(b.words.length ? [{ kind: "line" as const, label: b.words.length === 1 ? "From your words" : `From your words, ${b.words.length - 1} ${b.words.length === 2 ? "change" : "changes"}`, detail: b.words.at(-1), icon: "quote", tooltip: b.words.map((w) => `"${w}"`).join("\n") }] : []),
+      ...b.notes.map((n): Item => ({ kind: "line", label: n, icon: "info", tooltip: n })),
+      { kind: "line", label: "On the Desk only for now", detail: "putting it in the world comes later", icon: "info", tooltip: "Placing a building in the game is a later stage of EDGEfab's buildings." },
+    ];
+  }
+
   getTreeItem(item: Item): vscode.TreeItem {
     if (item.kind === "parts") {
       const t = new vscode.TreeItem(item.label, this.open.state(item, vscode.TreeItemCollapsibleState.Collapsed));
@@ -343,6 +380,15 @@ Add to Library again updates it there, one version up.` });
       t.iconPath = new vscode.ThemeIcon("dashboard");
       t.tooltip = new vscode.MarkdownString(`**${entry.title}**\n\n${entry.vehicle.looks.length} looks\n\n${entry.folder}`);
       t.contextValue = "vehicle";
+      t.resourceUri = vscode.Uri.file(entry.folder);
+      if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
+      return t;
+    }
+    if (entry.building) {
+      // "building": put together from a kit, with its own commands; none of a prop's. .undo while its last change can be undone.
+      t.iconPath = new vscode.ThemeIcon("home");
+      t.tooltip = new vscode.MarkdownString(`**${entry.title}**\n\n${describePlan(entry.building.plan)}\n\n${entry.folder}`);
+      t.contextValue = `building${entry.building.before ? ".undo" : ""}`;
       t.resourceUri = vscode.Uri.file(entry.folder);
       if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
       return t;

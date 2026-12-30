@@ -41,7 +41,10 @@ export {
   describeKit, drawKit, findPieces, findStyle, keptKit, kitsDir, pieceOf, readKit, KitError, KitStyles, PieceKinds,
   type Kit, type KitPiece, type KitSheet, type KitStyle, type PieceKind, type PieceQuery, type PieceWith,
 } from "./kit";
-export { drawPlaced, type DrawPlacedRequest, type DrawPlacedResult, type PlacedThing } from "./placed";
+export { cornerShape, facadePieces, readFaces, roofTiles, type CornerShape, type Face } from "./kitFaces";
+export * from "./building";
+export * from "./buildingItem";
+export { drawPlaced, keepMeshes, trianglesOf, type DrawPlacedRequest, type DrawPlacedResult, type PlacedThing } from "./placed";
 export { canUndoMatch, matchMaterials, undoMatch, whyKept, LitShare, PictureVariation, type MatchPassRequest, type MatchPassResult, type MatchRow, type MatchState } from "./matchMaterials";
 export { benchNormal, canMatch, kindsFor, NeedsMatch } from "./matchBuild";
 export {

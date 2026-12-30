@@ -23,6 +23,8 @@ export interface PlacedThing {
   at: [number, number, number];
   /** Degrees about up. */
   turn?: number;
+  /** Stretched along its own X, Y and Z. */
+  scale?: [number, number, number];
   /** Its name in the view: its node's, and its rows' in the 3D view's Submeshes list, so a click says what it is. */
   name: string;
 }
@@ -68,46 +70,80 @@ interface Pictures {
   shine?: string;
 }
 
+const glbIn = (store: string, mesh: string) => onDisk(path.join(store, "meshes"), mesh.replace(/\.mesh$/i, ".glb"));
+
+/** Each mesh exported once into `store`, with its appearances and materials' bases; one that can't be read is a note. */
+export async function keepMeshes(call: BridgeCall, wanted: string[], store: string, opts: { log?: (line: string) => void; notes?: string[] } = {}): Promise<Map<string, MeshInfo>> {
+  const log = opts.log ?? (() => undefined);
+  const infoOf = (m: string) => onDisk(path.join(store, "meshes"), m.replace(/\.mesh$/i, ".json"));
+  const infos = new Map<string, MeshInfo>();
+  const work = path.join(store, `reading-${process.pid}-${Date.now().toString(36)}`);
+  const archive = path.join(work, "archive"), exported = path.join(work, "raw");
+  const missing: string[] = [];
+  for (const mesh of new Set(wanted)) {
+    const known = fs.existsSync(glbIn(store, mesh)) ? keptInfo(infoOf(mesh)) : undefined;
+    if (known) infos.set(mesh, known);
+    else missing.push(mesh);
+  }
+  try {
+    for (const [n, mesh] of missing.entries()) {
+      if (n % 10 === 0) log(`reading piece ${n + 1} of ${missing.length}`);
+      const file = onDisk(archive, mesh);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      try {
+        await call("archive.extract", { path: mesh, outFile: file });
+        const read = (await call("cr2w.fileToJson", { file })) as { json: string | null };
+        if (!read.json) throw new Error("unreadable");
+        const info = meshInfo(JSON.parse(read.json).Data.RootChunk);
+        await call("project.export", { file, archiveDir: archive, rawDir: exported, options: { meshBinary: true, meshMaterials: false, meshLodFilter: true } });
+        const out = onDisk(exported, mesh.replace(/\.mesh$/i, ".glb"));
+        if (!fs.existsSync(out)) throw new Error("no model exported");
+        fs.mkdirSync(path.dirname(glbIn(store, mesh)), { recursive: true });
+        fs.copyFileSync(out, glbIn(store, mesh));
+        fs.writeFileSync(infoOf(mesh), JSON.stringify({ version: InfoVersion, appearances: [...info.appearances], bases: [...info.bases] }));
+        infos.set(mesh, info);
+      } catch (e) {
+        opts.notes?.push(`${path.win32.basename(mesh)} couldn't be read (${e instanceof Error ? e.message : String(e)}): left out of the view.`);
+      }
+    }
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+  return infos;
+}
+
+/** A kept mesh's first level of detail: its triangles in the game's metres (X right, Y forward, Z up), by submesh. */
+export async function trianglesOf(store: string, mesh: string): Promise<{ chunk: number; points: Float32Array }[]> {
+  const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(glbIn(store, mesh));
+  const out: { chunk: number; points: Float32Array }[] = [];
+  for (const node of doc.getRoot().listNodes()) {
+    const m = node.getMesh();
+    const named = m ? /^submesh_(\d+)_LOD_(\d+)$/i.exec(m.getName() || node.getName()) : null;
+    if (!m || !named) continue;
+    for (const p of m.listPrimitives()) {
+      const at = p.getAttribute("POSITION"), idx = p.getIndices();
+      if (!at) continue;
+      const n = idx ? idx.getCount() : at.getCount();
+      const points = new Float32Array(n * 3), v = [0, 0, 0];
+      for (let i = 0; i < n; i++) {
+        at.getElement(idx ? idx.getScalar(i) : i, v);
+        points.set([v[0], -v[2], v[1]], i * 3);
+      }
+      out.push({ chunk: Number(named[1]), points });
+    }
+  }
+  return out;
+}
+
 export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResult> {
   const log = req.log ?? (() => undefined);
-  const meshesDir = path.join(req.store, "meshes"), texturesDir = path.join(req.store, "textures");
+  const texturesDir = path.join(req.store, "textures");
   const work = path.join(req.store, `work-${process.pid}-${Date.now().toString(36)}`);
   const notes: string[] = [];
   const io = new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS);
   try {
     // 1. Each mesh once.
-    const infos = new Map<string, MeshInfo>();
-    const glbOf = (m: string) => onDisk(meshesDir, m.replace(/\.mesh$/i, ".glb"));
-    const infoOf = (m: string) => onDisk(meshesDir, m.replace(/\.mesh$/i, ".json"));
-    const wanted = [...new Set(req.things.map((t) => t.mesh))];
-    const archive = path.join(work, "archive"), exported = path.join(work, "raw");
-    let n = 0;
-    for (const mesh of wanted) {
-      n++;
-      const known = fs.existsSync(glbOf(mesh)) ? keptInfo(infoOf(mesh)) : undefined;
-      if (known) {
-        infos.set(mesh, known);
-        continue;
-      }
-      if (n % 10 === 1) log(`reading piece ${n} of ${wanted.length}`);
-      const file = onDisk(archive, mesh);
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      try {
-        await req.call("archive.extract", { path: mesh, outFile: file });
-        const read = (await req.call("cr2w.fileToJson", { file })) as { json: string | null };
-        if (!read.json) throw new Error("unreadable");
-        const info = meshInfo(JSON.parse(read.json).Data.RootChunk);
-        await req.call("project.export", { file, archiveDir: archive, rawDir: exported, options: { meshBinary: true, meshMaterials: false, meshLodFilter: true } });
-        const out = onDisk(exported, mesh.replace(/\.mesh$/i, ".glb"));
-        if (!fs.existsSync(out)) throw new Error("no model exported");
-        fs.mkdirSync(path.dirname(glbOf(mesh)), { recursive: true });
-        fs.copyFileSync(out, glbOf(mesh));
-        fs.writeFileSync(infoOf(mesh), JSON.stringify({ version: InfoVersion, appearances: [...info.appearances], bases: [...info.bases] }));
-        infos.set(mesh, info);
-      } catch (e) {
-        notes.push(`${path.win32.basename(mesh)} couldn't be read (${e instanceof Error ? e.message : String(e)}): left out of the view.`);
-      }
-    }
+    const infos = await keepMeshes(req.call, req.things.map((t) => t.mesh), req.store, { log, notes });
     const chunksOf = (mesh: string, look: string) => {
       const a = infos.get(mesh)!.appearances;
       return a.get(look) ?? a.get("default") ?? [...a.values()][0] ?? [];
@@ -210,7 +246,7 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
       if (!mesh) {
         let byChunk = prims.get(t.mesh);
         if (!byChunk) {
-          const src = await io.read(glbOf(t.mesh));
+          const src = await io.read(glbIn(req.store, t.mesh));
           byChunk = new Map();
           for (const node of src.getRoot().listNodes()) {
             const m = node.getMesh();
@@ -260,7 +296,9 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
       }
       if (!mesh.listPrimitives().length) continue;
       const half = ((t.turn ?? 0) * Math.PI) / 360;
-      root.addChild(doc.createNode(t.name).setMesh(mesh).setTranslation(toGltfP(t.at)).setRotation([0, Math.sin(half), 0, Math.cos(half)]));
+      const node = doc.createNode(t.name).setMesh(mesh).setTranslation(toGltfP(t.at)).setRotation([0, Math.sin(half), 0, Math.cos(half)]);
+      if (t.scale) node.setScale([t.scale[0], t.scale[2], t.scale[1]]);
+      root.addChild(node);
       drawn++;
     }
     if (!drawn) throw new Error(`Nothing of ${req.title} could be drawn.${notes.length ? ` ${notes[0]}` : ""}`);
