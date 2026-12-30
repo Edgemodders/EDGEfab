@@ -26,6 +26,7 @@ import { deskDir, readSettings, renameFolder, slug, writeSettings } from "./conf
 import { EditScratch } from "./edit";
 import { BeforeFix } from "./fix";
 import type { AssetRecord } from "./make";
+import { readRecord } from "./record";
 
 export class LibraryError extends Error {}
 
@@ -172,7 +173,7 @@ export function readAsset(root: string, folder: string): LibraryAsset | undefine
   if (!m) return undefined;
   let asset: Partial<AssetRecord> & Record<string, unknown> = {};
   try {
-    asset = JSON.parse(fs.readFileSync(path.join(folder, "asset.json"), "utf8"));
+    asset = readRecord(folder);
   } catch {
     // An item with no readable asset.json still shows, by its folder name.
   }
@@ -410,7 +411,7 @@ export async function addToLibrary(req: LibraryAddRequest): Promise<LibraryAddRe
 
     // The Desk item remembers where it went, so Add to Library again updates it there.
     const rel = toRel(root, target);
-    const desk = JSON.parse(fs.readFileSync(path.join(req.item, "asset.json"), "utf8")) as AssetRecord;
+    const desk = readRecord<AssetRecord>(req.item);
     fs.writeFileSync(path.join(req.item, "asset.json"), JSON.stringify({ ...desk, main: built.entity, version, history: [...desk.history, entry], library: { path: rel, version, date: entry.date } }, null, 2));
     return { folder: target, rel, id: asset.id, version, main, updated: !!existing, files, looks: built.looks, notes: built.notes };
   } finally {

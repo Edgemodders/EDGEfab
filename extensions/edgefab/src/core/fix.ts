@@ -20,6 +20,7 @@ import { BlenderError, findBlender } from "./blender";
 import { keepPaintedGlow } from "./glow";
 import { renameInside, type AssetRecord } from "./make";
 import { prepareModel, readPrepared, whoMade, type PrepareResult } from "./prepare";
+import { readRecord } from "./record";
 
 /** The ripple angle F1's check settled on: the back panel's ripple bands gone, real shapes kept. */
 export const DefaultFixAngle = 15;
@@ -518,7 +519,7 @@ export function preparedFiles(raw: string, p: PrepareResult): string[] {
 
 export function addHistory(folder: string, did: string, version: string): void {
   const f = path.join(folder, "asset.json");
-  const asset = JSON.parse(fs.readFileSync(f, "utf8")) as AssetRecord;
+  const asset = readRecord<AssetRecord>(folder);
   asset.history = [...(asset.history ?? []), { tool: `EDGEfab ${version}`, did, date: new Date().toISOString() }];
   fs.writeFileSync(f, JSON.stringify(asset, null, 2));
 }

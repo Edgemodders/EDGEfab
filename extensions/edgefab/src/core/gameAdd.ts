@@ -22,6 +22,7 @@ import type { AssetRecord } from "./make";
 import { readPrepared } from "./prepare";
 import { hasMotion, planMotion } from "./propMotion";
 import { boxOf, propEntityJson, onDisk, toGame, AddError, DefaultCollision, type AddRequest, type AddResult, type AddedLook } from "./addToProject";
+import { readRecord } from "./record";
 
 export async function addGameProp(req: AddRequest): Promise<AddResult> {
   const log = req.log ?? (() => undefined);
@@ -30,7 +31,7 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
   const itemRaw = path.join(req.item, "source", "raw", itemName);
   const game = readGame(itemRaw);
   if (!game) throw new AddError(`${itemName} has no game.json: open it from the game again.`);
-  const asset = JSON.parse(fs.readFileSync(path.join(req.item, "asset.json"), "utf8")) as AssetRecord;
+  const asset = readRecord<AssetRecord>(req.item);
   const name = slug(req.name ?? itemName, "prop");
   const mod = slug(req.mod ?? req.project.name, "mod");
   const folder = toGame(mod, "props", name);
@@ -49,7 +50,7 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
   log(`Copying ${game.mesh} from the game`);
   fs.mkdirSync(path.dirname(meshFile), { recursive: true });
   // A project's own mesh, one the game doesn't have, is copied from the project it was opened from.
-  const own = (asset.from as { game?: { file?: string } }).game?.file;
+  const own = (asset.madeFrom as { game?: { file?: string } }).game?.file;
   await req.call("archive.extract", { path: game.mesh, outFile: meshFile }).catch((e) => {
     if (!own || !fs.existsSync(own)) throw e;
     fs.copyFileSync(own, meshFile);
@@ -152,7 +153,7 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
   written.add(rel(record));
   const out = {
     name,
-    asset: { id: asset.id, name: asset.name, from: asset.from, license: asset.license },
+    asset: { id: asset.id, name: asset.name, from: asset.from, madeFrom: asset.madeFrom, license: asset.license },
     game: game.mesh,
     mesh,
     entity,

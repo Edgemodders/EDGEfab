@@ -90,7 +90,8 @@ A folder that describes itself, laid out like a small project:
 | `kind` | The same as in the folder name. If the two differ, the folder name wins and the tool fixes the file |
 | `main` | The game path of the file a tool opens or places (a prop's `.ent`, a mesh's `.mesh`) |
 | `version` | A whole number, raised by each change |
-| `from` | Where it started: a game path and game version, a file, a Tripo task (id, prompt, plan), another asset |
+| `from` | Only for a copy of a game file: its game path, a plain string, the same in every EDGE tool (EDGEbuilder's [shared rules](https://github.com/Edgemodders/EDGEbuilder/blob/main/docs/library.md), draft 7) |
+| `madeFrom` | EDGEfab's own: where it started, in full: a file, a picture's words, a Tripo task (id, prompt, model), a game mesh or car. Until 2026-12-30 EDGEfab kept this in `from`; such an item still opens, and is put right when anything is written to it |
 | `license` | The terms it carries: the game's (for modding), Tripo's (paid plan: the modder's own; free plan: Tripo's), the modder's own work, a Fab listing |
 | `history` | One line per change: the tool, what it did, the date |
 | `tools` | The game, REDbridge and tool versions of the last build |

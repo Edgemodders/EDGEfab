@@ -1925,7 +1925,7 @@ function listenForParts(api: REDcodeApi): void {
 
 /** A Desk item as a click shows it: a game prop's own mesh, any other's model. */
 const showEntry = (entry: DeskEntry): Promise<void> => {
-  const game = !entry.vehicle ? (entry.from as { game?: { mesh?: string; file?: string } } | undefined)?.game : undefined;
+  const game = !entry.vehicle ? (entry.madeFrom as { game?: { mesh?: string; file?: string } } | undefined)?.game : undefined;
   return game?.mesh ? openGameMeshInRedcode({ mesh: game.mesh, file: game.file }, entry.model) : openIn3D(entry.model, entry.preview);
 };
 

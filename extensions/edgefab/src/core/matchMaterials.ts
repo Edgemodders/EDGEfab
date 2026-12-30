@@ -23,6 +23,7 @@ import { isWear, maskId } from "./paintSort";
 import { decode, resize } from "./pixels";
 import { ensureLibrary } from "./vehicle";
 import { itemOf, partOf } from "./weather";
+import { readRecord } from "./record";
 
 /**
  * How varied a part's painting is before it counts as a picture (PartLook.variation). Measured 2026-12-22 on the one
@@ -171,8 +172,8 @@ export async function matchMaterials(req: MatchPassRequest): Promise<MatchPassRe
   const perPart = new Map(Object.entries(req.partWords ?? {}).map(([p, w]) => [partOf(prepared, p).material, w]));
   const asked = [name, ...(readPictures(raw)?.takes ?? []).map((t) => t.words)];
   try {
-    const asset = JSON.parse(fs.readFileSync(path.join(req.item, "asset.json"), "utf8")) as { name?: string; from?: { tripo?: { prompt?: string } } };
-    asked.push(asset.name ?? "", asset.from?.tripo?.prompt ?? "");
+    const asset = readRecord<{ name?: string; madeFrom?: { tripo?: { prompt?: string } } }>(req.item);
+    asked.push(asset.name ?? "", asset.madeFrom?.tripo?.prompt ?? "");
   } catch {
     // its name will do
   }

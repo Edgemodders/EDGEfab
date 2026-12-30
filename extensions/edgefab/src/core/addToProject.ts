@@ -29,6 +29,7 @@ import { onDisk } from "./gamePath";
 import { layersOf, putMasksUnder, putNormalUnder } from "./weatherOver";
 import { readWeather } from "./weather";
 import { applyPartMaterials, colorUnderWear, describeParts, type AppliedPart } from "./partMaterials";
+import { readRecord } from "./record";
 
 /**
  * How the prop is solid. "physical": one entPhysicalMeshComponent, its box in the mesh's physics data
@@ -513,7 +514,7 @@ export function readItem(item: string): { name: string; asset: AssetRecord; prep
   const raw = path.join(item, "source", "raw", name);
   let asset: AssetRecord;
   try {
-    asset = JSON.parse(fs.readFileSync(path.join(item, "asset.json"), "utf8"));
+    asset = readRecord<AssetRecord>(item);
   } catch {
     throw new AddError(`${name} isn't prepared yet: it has no asset.json.`);
   }
@@ -712,7 +713,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   // 4. Materials from the model's own textures (EDGEmat's core): view.glb has the textures and factors.
   //    Only the ones not kept are made; with every material kept, EDGEmat isn't asked at all.
   const toMake = req.modelTextures === false ? [] : prepared.materials.filter((m) => !keptNames.includes(m));
-  const made = { from: asset.from, license: asset.license, id: asset.id, by: "EDGEfab" };
+  const made = { from: asset.madeFrom, license: asset.license, id: asset.id, by: "EDGEfab" };
   let result: FromModelMaterial[] = [];
   let texturesKept = 0;
   if (toMake.length) {
@@ -919,7 +920,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   written.add(rel(record));
   const out = {
     name,
-    asset: { id: asset.id, name: asset.name, from: asset.from, license: asset.license },
+    asset: { id: asset.id, name: asset.name, from: asset.from, madeFrom: asset.madeFrom, license: asset.license },
     mesh,
     entity,
     collision,

@@ -17,6 +17,7 @@ import { readPng, writePng, type Image } from "@edgemodders/edgemat-core";
 import * as jpeg from "jpeg-js";
 import type { AssetRecord } from "./make";
 import type { PreparedGlow, PrepareResult } from "./prepare";
+import { readRecord } from "./record";
 
 export class GlowError extends Error {}
 
@@ -108,7 +109,7 @@ function save(item: Item, did: string, version: string): void {
   fs.writeFileSync(item.file, JSON.stringify(item.prepared, null, 2));
   try {
     const f = path.join(item.folder, "asset.json");
-    const asset = JSON.parse(fs.readFileSync(f, "utf8")) as AssetRecord;
+    const asset = readRecord<AssetRecord>(item.folder);
     asset.history = [...(asset.history ?? []), { tool: `EDGEfab ${version}`, did, date: new Date().toISOString() }];
     fs.writeFileSync(f, JSON.stringify(asset, null, 2));
   } catch {

@@ -53,6 +53,7 @@ With the rename, write the section's **Nexus summary** under its heading: an HTM
 - **A part too detailed for the game is named, in plain words.** A model with a part over the game's 65,535 vertices used to be refused with `submesh_00_LOD_1 has 99946 vertices after tangents`. Now it says which part is too detailed, by how much, and how to make it lighter (a lower subdivision level, or Blender's Decimate modifier). The Desk's note on a part simplified to fit names the part too ("Part front was simplified from 150,216 to 69,238 triangles..."), where it said "Part 1" and wrote its numbers without separators.
 
 - **Codex runs EDGEfab's reads and local work without asking** (EDGEfab #12). Every tool of the MCP server now says what it does (MCP tool annotations): `fab_desk` and `fab_library` only read; the tools that change the Desk, a project or the Library stay on this PC; `fab_picture`, `fab_make` and `fab_tripo` can reach OpenAI or Tripo, billed to your key, so Codex asks before each of those.
+- **An item's record says where it came from as the other EDGE tools' do:** `from` in `asset.json` is the game path of the game file it was made from, and `madeFrom` has the rest. Props and cars made before still open.
 
 **Fixed**
 

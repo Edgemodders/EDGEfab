@@ -68,6 +68,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 | [Add to Project again, with EDGEmat's parts (without the game)](#f1-add-to-project-again-with-edgemats-parts-without-the-game) | Automated, with REDbridge and EDGEmat's build | F1 | 2026-11-18 | **Pass**: parts swapped by EDGEmat's own tools kept, and back again |
 | [Add to Project again and Open in EDGEmat, in VS Code](#f1-add-to-project-again-and-open-in-edgemat-in-vs-code-the-owner) | By hand in VS Code, both tools' builds: the owner | F1 | 2026-11-18 | **Pass** (owner), after Open in EDGEmat and Reveal in REDcode were added |
 | [The Library (without the game)](#f1-the-library-without-the-game) | Automated, a scratch Library | F1 | 2026-11-13 | Pass, after a fix |
+| [An item's record, asset.json's from](#an-items-record-assetjsons-from) | Automated, nothing needed | F1 | 2026-12-30 | **Pass**: a game path or nothing, older items read and put right |
 | [Rename, and copied items (without the game)](#f1-rename-and-copied-items-without-the-game) | Automated, with REDbridge for `--add` | F1 | 2026-11-17 | **Pass**: the files inside take the name too |
 | [The core package (EDGEfab #5)](#f1-the-core-package-edgefab-5) | By Claude, a scratch project | F1 | 2026-11-25 | **Pass** on the build for 0.2.1 |
 | [Keys in VS Code's secret storage (EDGEfab #4)](#f1-keys-in-vs-codes-secret-storage-edgefab-4) | Package check by Claude; VS Code steps by the owner | F1 | 2026-11-17 | **Pass**; step 1 on the final build for 0.1.0. Step 1 reruns before each release |
@@ -2508,6 +2509,14 @@ What the two offline checks above can't see: the message's words and buttons, an
 ### Run 1, 2026-11-18: passed (the owner)
 
 Steps 1, 2 and 7 first, on main `76d3a14`. Steps 3 to 6 on `4bc3c0f`, after two changes the run asked for: the owner found no way from EDGEfab's Desk to the prop's parts (the mesh had to be found in REDcode's Project view, then Open in EDGEmat), and pressed EDGEmat's own Add to Project for EDGEfab's ("nothing new to write"). Built the same day: **Open in EDGEmat** on the Desk and on the message, **Reveal in REDcode** in place of Reveal Entity; EDGEmat #15 asks the same of EDGEmat's messages. The owner: "everything works and flows a little better".
+
+## An item's record, asset.json's from
+
+The EDGE tools share `asset.json` (EDGEbuilder's docs/library.md, draft 7): `from` is the game path of the game file an item was made from, a plain string. EDGEfab wrote an object there. Now `from` is a game prop's `.mesh` or a car's `.ent`, left out on everything else, and where the item started in full is in `madeFrom` (core `record.ts`). A project's `<name>.edgefab.json` has both. Run after a change to what `asset.json` holds.
+
+**Steps.** After `npm run build`, in `extensions/edgefab`: `node scripts/record-check.mjs`. **Expected:** each kind of older record (a game prop, a car, a file, a picture, Tripo's) reads as a new one; another tool's string stays; an older item is put right when it is written to, its id and history kept; an older Library item copied to the Desk too.
+
+**Run 1, 2026-12-30: passed**, 10 checks. The checks that make or read such items passed on the same build: pictures 28, cars 27, game props 78, Blender files 43, Fix Mesh 26, recipes 29, the Project view 23, looks 30, Match Materials 25, the Shadow Box 22, rename 29, keeping textures 14. Every item on the owner's Desk reads as it should (read only).
 
 ## F1: the Library (without the game)
 

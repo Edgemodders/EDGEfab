@@ -53,7 +53,7 @@ try {
   console.log(`     opened in ${first.toFixed(1)} s: ${opened.folder}`);
   const v = opened.vehicle;
   check("a Desk item, a .vehicle.asset folder", opened.folder.endsWith(".vehicle.asset") && fs.existsSync(path.join(opened.folder, "asset.json")));
-  check("asset.json: a vehicle, from the game", opened.asset.kind === "vehicle" && opened.asset.from.game.vehicle === car.record && opened.asset.license.source === "game");
+  check("asset.json: a vehicle, from the game", opened.asset.kind === "vehicle" && opened.asset.madeFrom.game.vehicle === car.record && opened.asset.from === opened.asset.madeFrom.game.ent && opened.asset.license.source === "game");
   check("vehicle.json: its looks read", v.looks.length >= 2, `${v.looks.length}: ${v.looks.map((l) => l.appLook).join(", ")}`);
   check("the record's look shown first", v.shown === (car.look ?? v.shown), v.shown);
   const look = core.findLook(v, v.shown);

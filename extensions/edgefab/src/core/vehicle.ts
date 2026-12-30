@@ -26,6 +26,7 @@ import { onDisk } from "./gamePath";
 import { deskDir, slug } from "./config";
 import { quiet } from "./quiet";
 import { decode, encodePng, resize } from "./pixels";
+import { originOf } from "./record";
 
 export class VehicleError extends Error {}
 
@@ -189,7 +190,9 @@ export interface VehicleAsset {
   kind: "vehicle";
   main: null;
   version: number;
-  from: { game: { vehicle?: string; ent: string } };
+  /** The car's .ent, its game path. */
+  from?: string;
+  madeFrom: { game: { vehicle?: string; ent: string } };
   license: { source: "game"; note: string };
   history: { tool: string; did: string; date: string }[];
   tools: Record<string, string>;
@@ -622,7 +625,7 @@ export async function openVehicle(req: OpenVehicleRequest): Promise<OpenVehicleR
       kind: "vehicle",
       main: null,
       version: 1,
-      from: { game: { ...(vehicle.record ? { vehicle: vehicle.record } : {}), ent: vehicle.ent } },
+      ...originOf({ game: { ...(vehicle.record ? { vehicle: vehicle.record } : {}), ent: vehicle.ent } }),
       license: { source: "game", note: "The game's own car, CD PROJEKT RED's. A look made on it goes into a mod for the game, as new looks beside the game's; don't release its files outside a mod of the game." },
       history: [{ tool: `EDGEfab ${req.version}`, did: `Opened from the game: ${vehicle.title} (${vehicle.record ?? vehicle.ent})`, date: new Date().toISOString() }],
       tools: { edgefab: req.version },

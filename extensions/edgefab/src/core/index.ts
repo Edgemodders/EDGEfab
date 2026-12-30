@@ -16,6 +16,7 @@ export {
   blenderEditArgs, checkEdit, editFiles, editState, lastEdit, openInBlender, recordRefused, takeEdit, undoEdit, writeEditScript, EditError, EditFiles, EditScript,
   type EditRecord, type EditResult, type EditSession, type LastEdit,
 } from "./edit";
+export { gamePathOf, readRecord, upgradeRecord } from "./record";
 export { drawPicture, makeModel, renameItem, setSize, type AssetRecord, type FromPictureRequest, type MadeModel, type MakeRequest } from "./make";
 export {
   addToProject, boxOf, deskItem, entityJson, movingEntityJson, movingPropJson, fitMesh, projectFolders, readItem, AddError, DefaultCollision, DefaultTemplate,

@@ -42,7 +42,7 @@ try {
   const game = core.readGame(raw);
   const prepared = opened.prepared;
   check("a Desk item, a .prop.asset folder", opened.folder.endsWith(".prop.asset") && fs.existsSync(path.join(opened.folder, "asset.json")));
-  check("asset.json says it came from the game", opened.asset.from.game?.mesh === mesh.toLowerCase() && opened.asset.license.source === "game");
+  check("asset.json says it came from the game", opened.asset.from === mesh.toLowerCase() && opened.asset.madeFrom.game?.mesh === mesh.toLowerCase() && opened.asset.license.source === "game");
   check("game.json written", !!game && game.mesh === mesh.toLowerCase(), game ? `${game.appearances.length} appearances, levels ${game.lods.join(", ")}` : "missing");
   check("its appearances read", game.appearances.length >= 1, game.appearances.map((a) => `${a.name} (${a.chunks.length})`).join(", "));
   const decals = game.parts.filter((p) => p.kind === "decal");
@@ -151,7 +151,7 @@ try {
     fs.mkdirSync(path.dirname(copy), { recursive: true });
     await bridge.call("archive.extract", { path: mesh, outFile: copy });
     const fromCopy = await core.openGameMesh({ mesh, file: copy, name: "from a copy", call: bridge.call, version: "check" });
-    check("read from a project's copy: recorded and said", fromCopy.asset.from.game.file === copy && /project's copy/.test(fromCopy.prepared.notes[0]), fromCopy.prepared.notes[0]);
+    check("read from a project's copy: recorded and said", fromCopy.asset.madeFrom.game.file === copy && /project's copy/.test(fromCopy.prepared.notes[0]), fromCopy.prepared.notes[0]);
   }
   // The game's vertex colors (all 0) are left out, or a viewer draws the prop black.
   for (const f of [prepared.glb, prepared.view]) {

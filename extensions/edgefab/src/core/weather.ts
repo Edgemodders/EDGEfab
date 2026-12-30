@@ -23,6 +23,7 @@ import { readPrepared, type PrepareResult } from "./prepare";
 import type { AssetRecord } from "./make";
 import { readGame } from "./gameRecord";
 import { partMaterialsView, readPartMaterials } from "./partMaterials";
+import { readRecord } from "./record";
 
 export class WeatherError extends Error {}
 
@@ -1257,7 +1258,7 @@ export async function removeWeather(item: string, look: string, part?: string, v
 export function history(item: string, did: string, version?: string): void {
   try {
     const f = path.join(item, "asset.json");
-    const asset = JSON.parse(fs.readFileSync(f, "utf8")) as AssetRecord;
+    const asset = readRecord<AssetRecord>(item);
     asset.history = [...(asset.history ?? []), { tool: `EDGEfab ${version ?? ""}`.trim(), did, date: new Date().toISOString() }];
     fs.writeFileSync(f, JSON.stringify(asset, null, 2));
   } catch {

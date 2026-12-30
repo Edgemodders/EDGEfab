@@ -47,7 +47,7 @@ function pickOf(item: unknown): Pick | string | undefined {
     return { object: { ...(car.record ? { record: car.record } : { entity: car.ent }), appearance: car.shown, title: look ? `${car.title}, ${plainLook(look)}` : car.title, key: car.ent } };
   }
   if (!entry.prepared) return `${entry.title} has no model yet: make one first.`;
-  const from = (entry.from as { game?: { mesh?: string; file?: string } } | undefined)?.game;
+  const from = (entry.madeFrom as { game?: { mesh?: string; file?: string } } | undefined)?.game;
   const s = entry.prepared.size;
   return {
     // The game's own prop needs no preview to be seen as the game has it; a project's copy of it does.

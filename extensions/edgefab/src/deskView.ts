@@ -11,6 +11,7 @@ import {
   partMaterialsView, plainChoice, readPartMaterials, canUndoMatch, motionWords, readMotions,
   type EditRecord, type MotionRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
+import { readRecord } from "./core/record";
 
 const GroupWords: Record<string, string> = { body: "Body", glass: "Glass", wheels: "Wheels", lights: "Lights", interior: "Interior", extras: "Stickers and extras" };
 const GroupIcons: Record<string, string> = { body: "symbol-structure", glass: "window", wheels: "circle-large-outline", lights: "lightbulb", interior: "home", extras: "tag" };
@@ -22,7 +23,8 @@ export interface DeskEntry {
   name: string;
   title: string;
   license?: { source: string; plan?: string; note: string };
-  from?: Record<string, unknown>;
+  /** Where it started (core record.ts). */
+  madeFrom?: Record<string, unknown>;
   prepared?: PrepareResult;
   preview?: string;
   /** The GLB REDcode's 3D view opens: prepare's view.glb (with textures), or the model as it came for older items. */
@@ -59,10 +61,10 @@ export function listDesk(base = deskDir()): DeskEntry[] {
     if (dir.endsWith(".vehicle.asset")) {
       const folder = path.join(base, dir);
       try {
-        const asset = JSON.parse(fs.readFileSync(path.join(folder, "asset.json"), "utf8"));
+        const asset = readRecord<any>(folder);
         const vehicle = readVehicleItem(folder);
         const view = path.join(vehicleRaw(folder), "view.glb");
-        entries.push({ folder, name: vehicleName(folder), title: asset.name ?? vehicle.title, license: asset.license, from: asset.from, vehicle, model: fs.existsSync(view) ? view : undefined, at: fs.statSync(folder).mtimeMs });
+        entries.push({ folder, name: vehicleName(folder), title: asset.name ?? vehicle.title, license: asset.license, madeFrom: asset.madeFrom, vehicle, model: fs.existsSync(view) ? view : undefined, at: fs.statSync(folder).mtimeMs });
       } catch {
         // half written
       }
@@ -72,7 +74,7 @@ export function listDesk(base = deskDir()): DeskEntry[] {
     const folder = path.join(base, dir);
     const name = dir.slice(0, -".prop.asset".length);
     try {
-      const asset = JSON.parse(fs.readFileSync(path.join(folder, "asset.json"), "utf8"));
+      const asset = readRecord<any>(folder);
       const raw = path.join(folder, "source", "raw", name);
       const prepared = readPrepared(raw);
       const preview = ["preview.webp", "preview.png", "preview.jpg", "preview.jpeg"].map((f) => path.join(raw, f)).find((f) => fs.existsSync(f));
@@ -86,7 +88,7 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const looks = prepared ? readWeather(raw).looks : [];
       const gameMaterials = prepared ? readPartMaterials(raw).parts : undefined;
       const lockedParts = prepared ? readPartMaterials(raw).locked : undefined;
-      entries.push({ folder, id: asset.id, name, title: asset.name ?? name, license: asset.license, from: asset.from, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, motion: prepared ? readMotions(raw) : undefined, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
+      entries.push({ folder, id: asset.id, name, title: asset.name ?? name, license: asset.license, madeFrom: asset.madeFrom, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, motion: prepared ? readMotions(raw) : undefined, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -121,10 +123,10 @@ export function sourceWords(v: unknown, key = ""): string[] {
 
 /** What the Desk's Search looks through for a prop or car: more than its name. */
 function searchTexts(e: DeskEntry): string[] {
-  const gameProp = !e.vehicle && !!e.from && "game" in e.from;
+  const gameProp = !e.vehicle && !!e.madeFrom && "game" in e.madeFrom;
   return [
     e.title, e.name,
-    ...sourceWords(e.from),
+    ...sourceWords(e.madeFrom),
     ...(e.pictureWords ?? []),
     ...(e.prepared?.parts ?? []).map((p) => p.name),
     ...(e.looks ?? []).map((l) => l.appearance),
@@ -170,7 +172,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
     if (entry.vehicle) return [...this.vehicleLines(entry, entry.vehicle), ...this.licenseLine(entry)];
     const p = entry.prepared;
     // A model says the picture it was made from (its record), not the newest one drawn since.
-    const madeFrom = (entry.from as { tripo?: { picture?: { take: number; words: string } } } | undefined)?.tripo?.picture;
+    const madeFrom = (entry.madeFrom as { tripo?: { picture?: { take: number; words: string } } } | undefined)?.tripo?.picture;
     if (p && madeFrom) {
       const newer = entry.picture && entry.picture.take !== madeFrom.take ? `Its newest picture is ${entry.picture.take}: open the Pictures to make it 3D` : undefined;
       lines.push({ kind: "line", label: `From picture ${madeFrom.take}`, detail: madeFrom.words, icon: "file-media", tooltip: [`"${madeFrom.words}"`, ...(newer ? [newer] : [])].join("\n") });
@@ -189,7 +191,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       lines.push({ kind: "line", label: `${byLod.size} levels of detail`, detail: `${lods.join(" / ")} triangles`, icon: "layers" });
       const slots = [...new Set(p.textures.map((t) => (t.slot === "baseColor" ? "color" : t.slot === "metallicRoughness" ? "roughness and metal" : t.slot)))];
       lines.push({ kind: "line", label: p.textures.length ? `Textures: ${slots.join(", ")}` : "No textures", icon: "symbol-color" });
-      const gameProp = !!entry.from && "game" in entry.from;
+      const gameProp = !!entry.madeFrom && "game" in entry.madeFrom;
       if (p.parts?.length && !gameProp) {
         // Made props: each part a row of its own, to give it a game material (GM3).
         lines.push({
@@ -350,7 +352,7 @@ Add to Library again updates it there, one version up.` });
     // "picture" for a picture waiting for Make 3D; "desk" for a model, with what it has: .preview for Tripo's
     // picture, .glow when it glows, .views when it has four views to make again from, .fixed when Undo Fix Mesh can
     // put its mesh back, .edited when Undo Blender Edits can, .weathered when it has a weathered look (package.json's menus match these).
-    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.matched ? ".matched" : ""}${entry.looks?.length ? ".weathered" : ""}${entry.from && "game" in entry.from ? ".game" : ""}`;
+    t.contextValue = !entry.prepared && entry.picture ? "picture" : `desk${entry.preview ? ".preview" : ""}${entry.prepared?.glow?.length ? ".glow" : ""}${entry.picture ? ".views" : ""}${entry.fixed ? ".fixed" : ""}${entry.edited?.undo ? ".edited" : ""}${entry.matched ? ".matched" : ""}${entry.looks?.length ? ".weathered" : ""}${entry.madeFrom && "game" in entry.madeFrom ? ".game" : ""}`;
     t.resourceUri = vscode.Uri.file(entry.folder);
     if (entry.model) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [item] };
     else if (entry.picture) t.command = { command: "edgefab.openPicture", title: "Open the Pictures", arguments: [item] };

@@ -84,7 +84,7 @@ export class LibraryView implements vscode.TreeDataProvider<LibraryNode> {
       const recipe = a.kind === "weathering" ? readRecipe(a) : undefined;
       w = [
         a.title, a.name, a.kind, KindWords[a.kind],
-        ...sourceWords(a.asset?.from),
+        ...sourceWords(a.asset?.madeFrom),
         ...(a.kind === "prop" ? (readPictures(raw)?.takes ?? []).map((t) => t.words) : []),
         ...(a.kind === "prop" ? (preparedOf(a)?.parts ?? []).map((p) => p.name) : []),
         ...(a.kind === "prop" ? readWeather(raw).looks.map((l) => l.appearance) : []),

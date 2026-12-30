@@ -20,7 +20,7 @@ import * as edgematCore from "@edgemodders/edgemat-core";
 import { vscodeUserSettings } from "@edgemodders/edgemat-core";
 import {
   addMotion, describeMotions, motionWords, motionsWords, removeMotion,
-  addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
+  addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, upgradeRecord, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
@@ -404,7 +404,7 @@ server.registerTool(
         props: items.map((dir) => {
           const folder = path.join(base, dir);
           const name = dir.slice(0, -".prop.asset".length);
-          const asset = readJson(path.join(folder, "asset.json"));
+          const asset = upgradeRecord(readJson(path.join(folder, "asset.json")));
           const raw = path.join(folder, "source", "raw", name);
           const prepared = readPrepared(raw);
           const takes = readPictures(raw)?.takes ?? [];
@@ -412,10 +412,10 @@ server.registerTool(
           return {
             name, folder, title: asset?.name,
             state: prepared ? "model" : picture ? "picture: Generate 3D Model next (fab_make from 'picture')" : "unfinished",
-            from: asset?.from, license: asset?.license,
+            from: asset?.madeFrom, license: asset?.license,
             picture: picture ? { take: picture.take, words: picture.words, sheet: picture.sheet } : undefined,
             pictures: takes.length > 1 ? takes.map((t) => ({ take: t.take, words: t.words, ...(t.from !== undefined ? { from: t.from } : {}), date: t.date, sheet: t.sheet })) : undefined,
-            madeFromPicture: asset?.from?.tripo?.picture?.take,
+            madeFromPicture: asset?.madeFrom?.tripo?.picture?.take,
             size: prepared?.size, sizeUnknown: prepared?.sizeUnknown, parts: prepared?.parts?.map((x: { name: string; material: string }) => ({ name: x.name, material: x.material })),
             submeshes: prepared?.submeshes?.length, view: prepared?.view, glow: prepared?.glow?.length ? prepared.glow : undefined, notes: prepared?.notes,
             moves: prepared && motionsWords(raw, prepared).length ? motionsWords(raw, prepared) : undefined,

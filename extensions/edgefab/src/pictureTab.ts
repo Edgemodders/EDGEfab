@@ -8,6 +8,7 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { drawPicture, isInside, readPictures, type PictureTake } from "./core";
+import { readRecord } from "./core/record";
 
 /**
  * The EDGE tools' button states (EDGEfx's media/buttons.css, copied unchanged into media/; change it there first):
@@ -168,8 +169,8 @@ class PictureTab {
 
   private madeFrom(): number | undefined {
     try {
-      const from = JSON.parse(fs.readFileSync(path.join(this.folder, "asset.json"), "utf8")).from;
-      return from?.tripo?.picture?.take;
+      const { madeFrom } = readRecord<{ madeFrom?: { tripo?: { picture?: { take: number } } } }>(this.folder);
+      return madeFrom?.tripo?.picture?.take;
     } catch {
       return undefined;
     }

@@ -19,6 +19,7 @@ import { renamePartMaterials } from "./partMaterials";
 import { renamePaintedOn } from "./paintedOn";
 import { renameMotions } from "./propMotion";
 import { isGameItem, notForGameProps } from "./gameRecord";
+import { originOf, readRecord } from "./record";
 
 /** Tripo's settings for a model from an item's pictures (the words and views come from the item). */
 export type FromPictureRequest = Omit<TextToModel, "prompt" | "views">;
@@ -50,7 +51,10 @@ export interface AssetRecord {
   kind: "prop";
   main: string | null;
   version: number;
-  from:
+  /** The game path of the game file it was made from, as every EDGE tool writes it (core record.ts). */
+  from?: string;
+  /** Where it started. */
+  madeFrom:
     /** `blender`: the version that turned a .blend, .fbx or .obj into the GLB. */
     | { file: string; blender?: string }
     /** A game mesh opened in EDGEfab (FMd, core gameProp.ts): its game path. */
@@ -114,11 +118,11 @@ export async function drawPicture(
   try {
     const take = await drawViews(words, raw, opts.call, { from: opts.from, clean: opts.clean });
     const assetFile = path.join(folder, "asset.json");
-    const old: AssetRecord | undefined = fs.existsSync(assetFile) ? JSON.parse(fs.readFileSync(assetFile, "utf8")) : undefined;
+    const old: AssetRecord | undefined = fs.existsSync(assetFile) ? readRecord<AssetRecord>(folder) : undefined;
     const picture = { words: take.words, model: take.model, take: take.take };
     const did = take.from !== undefined ? `Changed picture ${take.from} into picture ${take.take}: "${take.words}"` : `Drew picture ${take.take} from "${take.words}"`;
     const asset: AssetRecord = old
-      ? { ...old, from: "tripo" in old.from ? old.from : { picture }, history: [...old.history, { tool: `EDGEfab ${opts.version}`, did, date: take.date }] }
+      ? { ...old, ...originOf("tripo" in old.madeFrom ? old.madeFrom : { picture }), history: [...old.history, { tool: `EDGEfab ${opts.version}`, did, date: take.date }] }
       : {
           format: 1,
           id: randomUUID(),
@@ -126,7 +130,7 @@ export async function drawPicture(
           kind: "prop",
           main: null,
           version: 1,
-          from: { picture },
+          madeFrom: { picture },
           license: { source: "openai", note: PictureNote },
           history: [{ tool: `EDGEfab ${opts.version}`, did, date: take.date }],
           tools: { edgefab: opts.version },
@@ -167,7 +171,7 @@ export async function makeModel(
   const progress = opts.onProgress ?? (() => undefined);
 
   let original: string;
-  let from: AssetRecord["from"];
+  let madeFrom: AssetRecord["madeFrom"];
   let license: AssetRecord["license"];
   let preview: string | undefined;
   let did: string;
@@ -186,10 +190,10 @@ export async function makeModel(
         original = path.join(raw, "from_blender.glb");
         blender = await blenderToGlb(req.file, original, { blender: opts.blender });
         fs.writeFileSync(path.join(raw, "blender.json"), JSON.stringify(blender, null, 2));
-        from = { file: req.file, blender: blender.blender };
+        madeFrom = { file: req.file, blender: blender.blender };
       } else {
         original = kept;
-        from = { file: req.file };
+        madeFrom = { file: req.file };
       }
       license = { source: "own", note: "From a file on disk: record its source and terms (a store listing, your own work) before releasing it." };
       did = `Made from ${path.basename(req.file)}${blender ? ` (through Blender ${blender.blender})` : ""}`;
@@ -213,7 +217,7 @@ export async function makeModel(
       paidFor = true;
       preview = made.preview;
       const quality = { ...(request.textureQuality ? { texture: request.textureQuality } : {}), ...(request.geometryQuality ? { shape: request.geometryQuality } : {}) };
-      from = {
+      madeFrom = {
         tripo: {
           task: made.taskId,
           prompt: made.prompt,
@@ -232,7 +236,7 @@ export async function makeModel(
     }
     progress("Preparing it for the game...");
     const prepared = await prepareModel(original, raw, name, opts.prepare);
-    const old: AssetRecord | undefined = req.from === "picture" ? JSON.parse(fs.readFileSync(path.join(folder, "asset.json"), "utf8")) : undefined;
+    const old: AssetRecord | undefined = req.from === "picture" ? readRecord<AssetRecord>(folder) : undefined;
     const asset: AssetRecord = {
       format: 1,
       id: old?.id ?? randomUUID(),
@@ -240,8 +244,8 @@ export async function makeModel(
       kind: "prop",
       main: old?.main ?? null, // the .ent's game path, once Add to Project has made it
       // A model made again from the same item's pictures is a new version of it.
-      version: old && "tripo" in old.from ? old.version + 1 : (old?.version ?? 1),
-      from,
+      version: old && "tripo" in old.madeFrom ? old.version + 1 : (old?.version ?? 1),
+      madeFrom,
       license,
       history: [...(old?.history ?? []), { tool: `EDGEfab ${opts.version}`, did, date: new Date().toISOString() }],
       tools: { edgefab: opts.version },
@@ -289,7 +293,7 @@ export async function setSize(folder: string, height: number, opts: { version: s
   prepared.notes = [...prepared.notes.filter((n) => !/^Tripo gave no real size|^Scaled to .* tall/.test(n)), `Scaled to ${+height.toFixed(3)} m tall.`];
   fs.writeFileSync(preparedFile, JSON.stringify(prepared, null, 2));
   const assetFile = path.join(folder, "asset.json");
-  const asset = JSON.parse(fs.readFileSync(assetFile, "utf8")) as AssetRecord;
+  const asset = readRecord<AssetRecord>(folder);
   asset.history.push({ tool: `EDGEfab ${opts.version}`, did: `Set its size to ${+height.toFixed(3)} m tall`, date: new Date().toISOString() });
   fs.writeFileSync(assetFile, JSON.stringify(asset, null, 2));
   return prepared;
@@ -401,7 +405,7 @@ export async function renameItem(folder: string, title: string, opts: { version:
     }
   }
   await renameInside(path.join(target, "source", "raw", name), name);
-  const asset = JSON.parse(fs.readFileSync(path.join(target, "asset.json"), "utf8")) as AssetRecord;
+  const asset = readRecord<AssetRecord>(target);
   const was = asset.name;
   asset.name = title;
   asset.history.push({ tool: `EDGEfab ${opts.version}`, did: `Renamed from "${was}" to "${title}"`, date: new Date().toISOString() });

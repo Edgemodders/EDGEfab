@@ -65,7 +65,7 @@ for (const ext of [".blend", ".fbx", ".obj"]) {
   const h = m.prepared.size.height;
   check(`${ext}: about 0.88 m tall`, h > 0.84 && h < 0.92, `${h.toFixed(3)} m`);
   check(`${ext}: a color texture for the body`, m.prepared.textures.some((t) => /color|base/i.test(t.slot)), JSON.stringify(m.prepared.textures.map((t) => t.slot)));
-  check(`${ext}: the record names Blender`, m.asset.from.blender === m.blender.blender && fs.existsSync(path.join(m.folder, "source", "raw", m.name, "blender.json")));
+  check(`${ext}: the record names Blender`, m.asset.madeFrom.blender === m.blender.blender && fs.existsSync(path.join(m.folder, "source", "raw", m.name, "blender.json")));
   check(`${ext}: the source kept`, fs.existsSync(path.join(m.folder, "source", "raw", m.name, `original${ext}`)));
   // Blender's front (-Y) in the exported GLB, before prepare: glTF's +Z if the exporter maps -Y to +Z.
   const g = gltf(path.join(m.folder, "source", "raw", m.name, "from_blender.glb"));

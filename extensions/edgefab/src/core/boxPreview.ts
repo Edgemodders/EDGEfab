@@ -13,6 +13,7 @@ import type { AssetRecord } from "./make";
 import { readPrepared } from "./prepare";
 import { readWeather } from "./weather";
 import { applyPartMaterials, drawPartMaterials, partMaterialsView, readPartMaterials } from "./partMaterials";
+import { readRecord } from "./record";
 
 const Mod = "edgefab_preview";
 /** Preview projects kept: each holds a prop's game textures, up to about 100 MB. */
@@ -94,7 +95,7 @@ async function buildPreview(req: PreviewRequest): Promise<{ project: ProjectFold
   const itemName = path.basename(req.item).replace(/\.prop\.asset$/, "");
   const prepared = readPrepared(path.join(req.item, "source", "raw", itemName));
   if (!prepared) throw new Error(`${itemName} has no model yet: make one first.`);
-  const asset = JSON.parse(fs.readFileSync(path.join(req.item, "asset.json"), "utf8")) as AssetRecord;
+  const asset = readRecord<AssetRecord>(req.item);
   const looks = previewLooks(req.item);
   const look = req.look?.startsWith(`${itemName}_`) ? req.look.slice(itemName.length + 1) : req.look;
   if (look && !looks.includes(look)) throw new Error(`${asset.name} has no look called ${look}. ${looks.length ? `Its looks: ${looks.join(", ")}.` : "It has none yet."}`);

@@ -22,6 +22,7 @@ import type { PreparedPart, PreparedSubmesh, PrepareResult } from "./prepare";
 import { quiet } from "./quiet";
 import { gameFile, type GamePart, type GameRecord } from "./gameRecord";
 import { drawGameView, PlainColors } from "./gameView";
+import { originOf } from "./record";
 
 export { gameFile, readGame, isGameItem, type GamePart, type GameRecord } from "./gameRecord";
 
@@ -325,7 +326,7 @@ export async function openGameMesh(req: OpenGameRequest): Promise<OpenGameResult
       kind: "prop",
       main: null,
       version: 1,
-      from: { game: { mesh, ...(req.file ? { file: req.file } : {}) } },
+      ...originOf({ game: { mesh, ...(req.file ? { file: req.file } : {}) } }),
       license: { source: "game", note: "The game's own mesh, CD PROJEKT RED's. A look made on it goes into a mod for the game, on a copy; don't release the mesh outside a mod of the game." },
       history: [{ tool: `EDGEfab ${req.version}`, did: `Opened from the game: ${mesh}`, date: new Date().toISOString() }],
       tools: { edgefab: req.version },
