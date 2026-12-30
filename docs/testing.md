@@ -258,7 +258,7 @@ Built 2026-12-20 (the owner's word to EDGEweb the same day: "let's have the tool
 | 2 | 2026-12-29 | `9acd6b0`, EDGEkit, a scratch Desk (EDGEweb by script) | **Steps 1 to 4 as expected; step 5 as expected in the file, not in the message.** The entity: the placeholder first, the prop, then for each moving part its animator and a mesh component, all on one `windmill.mesh`. The message said nothing of what moves or that it isn't solid. **Mended the same day:** it says both, for the Library's Add to Project too; a prop that moves whole is no longer called solid; and a motion whose part is gone is said also when nothing else moves (it was dropped). Step 5's message to see again |
 | 3 | 2026-12-29 | `bcac1fc`, EDGEkit, a scratch Desk and Library (EDGEweb by script) | **Step 5 as expected, so part B passes.** The message says what the rotor and the sign do, and "What moves isn't solid: V walks through it. The rest is." From the Library the same. The whole prop bobbing: "not solid, since it moves", and that it dips 15 cm below where it is placed |
 
-**Part C, in the game (EDGEweb's run through REDnode, or the owner).** The mod is `edgefab-add-motion-test` in EDGEdeck's library. **Before:** the game closed, the owner's yes to deploy that mod. Then V outdoors on open, level ground, REDnode connected. The session spawns `edgefab_propmotion\props\old_windmill\old_windmill.ent`, `old_windmill_tagged.ent` in the same folder, `...\idol\idol.ent` and `...\ventbox\ventbox.ent`, side by side, a pin on each.
+**Part C, in the game (EDGEweb's run through REDnode, or the owner).** The mod is `edgefab-add-motion-test` in EDGEdeck's library (turned off and out of the game since 2026-12-30: turn it on to run this again). **Before:** the game closed, the owner's yes to deploy that mod. Then V outdoors on open, level ground, REDnode connected. The session spawns `edgefab_propmotion\props\old_windmill\old_windmill.ent`, `old_windmill_tagged.ent` in the same folder, `...\idol\idol.ent` and `...\ventbox\ventbox.ent`, side by side, a pin on each.
 
 | Step | Do | Should see |
 |---|---|---|
@@ -286,7 +286,7 @@ Whether an object EDGEfab makes spins, bobs, slides and swings by itself in the 
 | 1 | 2026-12-23 | main with `motion.ts` | **Pass, 9 of 9.** Found on the way: `ROT_Dynamic` isn't one of the game's render types; its moving meshes are `ROT_Static` |
 | 2 | 2026-12-28 | main with the still root | **Pass, 10 of 10.** The new check: each entity starts with a still root that has no place of its own, everything hangs from it, and each shape keeps its height |
 
-**In the game (EDGEweb's run, through REDnode; or the owner, Claude driving REDnode).** The mod is `edgefab-simple-motion-test-2` in EDGEdeck's library (the first one, without the 2, is turned off).
+**In the game (EDGEweb's run, through REDnode; or the owner, Claude driving REDnode).** The mod is `edgefab-simple-motion-test-2` in EDGEdeck's library (turned off and out of the game since 2026-12-30: turn it on to run this again; the first one, without the 2, stays off).
 
 **Before:** the game closed, the owner's yes to deploy that mod. Then start the game, load a save with V outdoors on open, level ground, REDnode connected. The session spawns `edgefab_motion\motion\<name>.ent`, side by side in front of V, each with a pin naming it.
 
