@@ -66,7 +66,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 | [Add to Project (without the game)](#f1-add-to-project-without-the-game) | Automated, with REDbridge | F1 | 2026-11-15 | Pass (normal maps' green flipped) |
 | [Add to Project again (without the game)](#f1-add-to-project-again-without-the-game) | Automated, with REDbridge | F1 | 2026-11-18 | **Pass**, again 2026-12-30: unchanged materials, textures and swapped parts kept |
 | [Add to Project again, with EDGEmat's parts (without the game)](#f1-add-to-project-again-with-edgemats-parts-without-the-game) | Automated, with REDbridge and EDGEmat's build | F1 | 2026-11-18 | **Pass**: parts swapped by EDGEmat's own tools kept, and back again |
-| [Add to Project again and Open in EDGEmat, in VS Code](#f1-add-to-project-again-and-open-in-edgemat-in-vs-code-the-owner) | By hand in VS Code, both tools' builds: the owner | F1 | 2026-11-18 | **Pass** (owner), after Open in EDGEmat and Reveal in REDcode were added |
+| [Add to Project again and Open in EDGEmat, in VS Code](#f1-add-to-project-again-and-open-in-edgemat-in-vs-code-the-owner) | By hand in VS Code, both tools' builds: the owner | F1 | 2026-11-18 | **Pass** (owner), after Open in EDGEmat and Reveal in REDcode were added; step 8 **pass** (EDGEweb by script, 2026-12-30) |
 | [The Library (without the game)](#f1-the-library-without-the-game) | Automated, a scratch Library | F1 | 2026-11-13 | Pass, after a fix |
 | [An item's record, asset.json's from](#an-items-record-assetjsons-from) | Automated, nothing needed | F1 | 2026-12-30 | **Pass**: a game path or nothing, older items read and put right |
 | [Rename, and copied items (without the game)](#f1-rename-and-copied-items-without-the-game) | Automated, with REDbridge for `--add` | F1 | 2026-11-17 | **Pass**: the files inside take the name too |
@@ -2462,7 +2462,7 @@ On main, the build with `keep.ts`, on a copy of the owner's Neon vending Box (6 
 
 ### Run 2, 2026-12-30: passed
 
-On main with EDGEmat's `keep` (EDGEmat #13). `keep-textures-check.mjs`: 14 checks, `all passed`. `keep-check.mjs` on a copy of the owner's Neon vending Box (6 parts): 19 checks, `all passed`. Its fifth add, one color picture and one glow strength changed, took 24 s, where it took 130 s in run 1 (nothing changed 10.8 s this time, with seven other checks running beside it; everything made 181 s). Beside them, the checks that share this code all passed: looks 30, decals 36, Add Motion 40, the Shadow Box 22, Match Materials 25, a game prop 78, game materials 46, painted parts 42, editing a part 28, a drawing swapped 26, weathering over a game material 14. **Not run:** step 8 of the VS Code test below, the message's new words.
+On main with EDGEmat's `keep` (EDGEmat #13). `keep-textures-check.mjs`: 14 checks, `all passed`. `keep-check.mjs` on a copy of the owner's Neon vending Box (6 parts): 19 checks, `all passed`. Its fifth add, one color picture and one glow strength changed, took 24 s, where it took 130 s in run 1 (nothing changed 10.8 s this time, with seven other checks running beside it; everything made 181 s). Beside them, the checks that share this code all passed: looks 30, decals 36, Add Motion 40, the Shadow Box 22, Match Materials 25, a game prop 78, game materials 46, painted parts 42, editing a part 28, a drawing swapped 26, weathering over a game material 14. Step 8 of the VS Code test below, the message's new words, passed the same day.
 
 **A bug found and fixed.** The new check failed first on the build before it: EDGEmat cuts a material's file name at 40 letters and numbers the ones that meet (`..._2`, `..._3`), by their place among the materials it is given. On a second add EDGEfab gave it only the changed ones, so with a long prop name a changed part took another part's file name, and that part then wore the wrong picture. It has been so since 0.1.0. Now EDGEmat is given every part when names meet, the unchanged ones to keep, and a prop with such names is made again whole once, which puts an earlier mix-up right.
 
@@ -2509,6 +2509,10 @@ What the two offline checks above can't see: the message's words and buttons, an
 ### Run 1, 2026-11-18: passed (the owner)
 
 Steps 1, 2 and 7 first, on main `76d3a14`. Steps 3 to 6 on `4bc3c0f`, after two changes the run asked for: the owner found no way from EDGEfab's Desk to the prop's parts (the mesh had to be found in REDcode's Project view, then Open in EDGEmat), and pressed EDGEmat's own Add to Project for EDGEfab's ("nothing new to write"). Built the same day: **Open in EDGEmat** on the Desk and on the message, **Reveal in REDcode** in place of Reveal Entity; EDGEmat #15 asks the same of EDGEmat's messages. The owner: "everything works and flows a little better".
+
+### Run 2, 2026-12-30: step 8 passed (EDGEweb by script)
+
+On `4a40a09` with REDbridge 0.25.0, a scratch Desk and project, a copy of the neon vending machine (five glowing parts, a base, a drawing on its back), in the project from an older build. An add with nothing changed: 16 s, "Its materials are unchanged, so they were kept". **Glow Strength...** on the middle part, Bright (3) to Soft glow (1), then **Add to Project**: 15 s, "5 of its 6 materials are unchanged and were kept. 5 unchanged textures were kept in what was made again." **Start Over...** offered both times. On disk only `neon_vending_box2_middle.mi` has new bytes. The eight items of the scratch Desk, older ones among them, are listed, and two made with older builds open in 3D. **Seen, not a fault:** the drawing's own `.mi` and `.xbm` are written again at every add, with the same bytes.
 
 ## An item's record, asset.json's from
 
