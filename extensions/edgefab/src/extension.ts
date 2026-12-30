@@ -19,6 +19,7 @@ import {
   choosePartMaterial, drawnBeforeLive, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
   drawnDecals, partDrawings, swapDrawing, lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
   canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials, keptPartPictures, partPictures,
+  deskDir, viewMotions, type MotionDraft, type ViewMotions,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import { CloseColor, type BridgeCall } from "@edgemodders/edgemat-core";
@@ -34,7 +35,7 @@ import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blend
 import { viewInShadowBox } from "./shadowBoxView";
 import { registerWiki } from "./wiki";
 import { PartEdits, tidyEditing } from "./partEdits";
-import { motionOnDesk } from "./motionPick";
+import { motionOnDesk, type MotionView } from "./motionPick";
 import { liveApi, LiveButtons, LivePass, replaceAllButton, restingSection, type LiveApi, type LiveEvent, type PropState, type Told } from "./matchLive";
 
 declare const __VERSION__: string;
@@ -61,6 +62,8 @@ interface REDcodeApi {
   onModelRestored?(listener: (e: { file: string }) => void): vscode.Disposable;
   /** The models EDGEfab has open in openModel's tabs. */
   openModels?(): string[];
+  /** Loops on a model opened with openModel: a part, or the whole, spins, swings, bobs or slides (REDcode #68, after 0.10.20). */
+  setModelMotions?(file: string, motions: ViewMotions | null): Promise<void>;
   /** Closes the tabs openModel opened for a file or every file under a folder; answers how many. */
   closeModel?(fileOrFolder: string): Promise<number> | number;
   /** A part action picked on a model this extension opened (REDcode #57). */
@@ -1747,6 +1750,7 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
       const live = canMatch() && !!liveApi(api) && !!prop.prepared?.view && fs.existsSync(prop.prepared.view);
       if (live && isInside(glb, path.join(rawOf(prop), "game_materials"))) glb = prop.prepared!.view!;
       await api.openModel(glb, { title: viewTitle(prop, glb), partActions: DeskPartActions });
+      showMotions(prop.folder);
       if (live && path.resolve(glb) === path.resolve(prop.prepared!.view!)) await refreshLive(prop);
       return;
     }
@@ -1756,6 +1760,7 @@ async function openIn3D(glb: string | undefined, preview?: string): Promise<void
     if (other) {
       const v = other.vehicle ? readVehicleItem(other.folder) : undefined, look = v && findLook(v, v.shown);
       await api!.openModel!(glb, { title: look ? `${other.title}: ${plainLook(look)}` : viewTitle(other, glb) });
+      if (!other.vehicle) showMotions(other.folder);
       return;
     }
     await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(glb), "redcode.mesh");
@@ -1827,10 +1832,16 @@ async function keepModelTabs(): Promise<void> {
   if (typeof api?.onModelRestored !== "function" || typeof api.openModels !== "function") return;
   const again = async (file: string) => {
     const prop = deskPropOf(file);
-    if (!prop || !fs.existsSync(file)) return;
+    if (!prop) {
+      const game = listDesk().find((e) => !e.vehicle && isInside(file, e.folder));
+      if (game) showMotions(game.folder); // a game prop's view takes no part actions, and moves as well
+      return;
+    }
+    if (!fs.existsSync(file)) return;
     listenForParts(api);
     listenForLive();
     await api.openModel!(file, { title: viewTitle(prop, file), reveal: false, partActions: DeskPartActions });
+    showMotions(prop.folder);
     if (canMatch() && liveApi(api) && prop.prepared?.view && path.resolve(file) === path.resolve(prop.prepared.view)) await refreshLive(prop);
   };
   const tell = (file: string) => void again(file).catch((e) => log(`A 3D view brought back by the reload: ${message(e)}`));
@@ -1843,6 +1854,57 @@ function deskPropOf(file: string): DeskEntry | undefined {
   const entry = listDesk().find((e) => isInside(file, e.folder));
   if (!entry?.prepared || entry.vehicle) return undefined;
   return isGameItem(path.join(entry.folder, "source", "raw", entry.name)) ? undefined : entry;
+}
+
+/** REDcode's API when its 3D view plays simple motions (REDcode #68). */
+const playsMotions = () => {
+  const api = redcode();
+  return typeof api?.setModelMotions === "function" && typeof api.openModels === "function" ? (api as REDcodeApi & Required<Pick<REDcodeApi, "setModelMotions" | "openModels">>) : undefined;
+};
+
+/** One after another, so a slow answer never puts an older pick back over a newer one. */
+let motionsShown: Promise<void> = Promise.resolve();
+/** What moves on a prop, given to every 3D view of it that is open (its own and its looks'). */
+function showMotions(folder: string, draft?: MotionDraft): void {
+  const api = playsMotions();
+  if (!api) return;
+  motionsShown = motionsShown.then(async () => {
+    for (const file of api.openModels().filter((f) => isInside(f, folder))) {
+      try {
+        const look = /[\\/]weathering[\\/]([^\\/]+)[\\/]view\.glb$/i.exec(file)?.[1];
+        await api.setModelMotions(file, await viewMotions(folder, { look, draft }));
+      } catch (e) {
+        log(`The 3D view couldn't show what moves in ${path.basename(folder)}: ${message(e)}`);
+      }
+    }
+  });
+}
+
+/** An open 3D view follows its prop: a motion set by an assistant, a new size or shape (a pivot moves with it), a decal placed. */
+function followMotions(): vscode.Disposable {
+  const desk = deskDir();
+  fs.mkdirSync(desk, { recursive: true });
+  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(desk), "*.prop.asset/source/raw/*/{motion,prepared,weathering}.json"));
+  const waiting = new Map<string, NodeJS.Timeout>();
+  const changed = (uri: vscode.Uri) => {
+    const folder = path.resolve(uri.fsPath, "../../../..");
+    clearTimeout(waiting.get(folder));
+    waiting.set(folder, setTimeout(() => (waiting.delete(folder), fs.existsSync(folder) && showMotions(folder)), 400));
+  };
+  watcher.onDidChange(changed);
+  watcher.onDidCreate(changed);
+  watcher.onDidDelete(changed);
+  return { dispose: () => (watcher.dispose(), waiting.forEach((t) => clearTimeout(t))) };
+}
+
+/** The prop's 3D view for Add Motion's list; undefined when this REDcode's stands still. */
+function motionView(entry: DeskEntry): MotionView | undefined {
+  if (!playsMotions()) return undefined;
+  return {
+    isOpen: () => !!playsMotions()?.openModels().some((f) => isInside(f, entry.folder)),
+    open: () => openIn3D(entry.model, entry.preview),
+    show: (draft) => showMotions(entry.folder, draft),
+  };
 }
 
 /** REDcode's part picks, heard once per window: Use a Game Material... on the part clicked. */
@@ -2551,6 +2613,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   deskView = view;
+  context.subscriptions.push(followMotions());
   void keepModelTabs().catch((e) => log(`3D tabs after a reload: ${message(e)}`));
   libraryView = new LibraryView();
   libraryView.refresh();
@@ -2780,12 +2843,15 @@ export function activate(context: vscode.ExtensionContext): void {
       const entry = entryOf(item);
       if (!entry?.prepared) return;
       try {
-        const r = await motionOnDesk({ folder: entry.folder, title: entry.title, material: partRowOf(item), version: __VERSION__ });
+        const see = motionView(entry);
+        const r = await motionOnDesk({ folder: entry.folder, title: entry.title, material: partRowOf(item), version: __VERSION__, view: see });
         if (!r) return;
         view.refresh();
         log(`Motion on ${entry.title}: ${r.words}`);
-        const add = await vscode.window.showInformationMessage(`EDGEfab: ${r.words}. ${r.off ? "Add to Project carries it." : "Add to Project carries it into the game, and View in Shadow Box shows it moving; the 3D view here stands still."}`, "Add to Project...");
-        if (add) await addItemToProject(entry.folder, entry.title);
+        const where = r.off ? "Add to Project carries it." : `Add to Project carries it into the game. ${see ? "Open in 3D and View in Shadow Box show it moving." : "View in Shadow Box shows it moving; the 3D view here stands still with this REDcode."}`;
+        const next = await vscode.window.showInformationMessage(`EDGEfab: ${r.words}. ${where}`, "Add to Project...", ...(see && !see.isOpen() && !r.off ? ["Open in 3D"] : []));
+        if (next === "Open in 3D") await see!.open();
+        if (next === "Add to Project...") await addItemToProject(entry.folder, entry.title);
       } catch (e) {
         void vscode.window.showErrorMessage(`EDGEfab: ${e instanceof Error ? e.message : String(e)}`);
       }

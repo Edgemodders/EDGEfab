@@ -238,7 +238,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
         ...(entry.motion?.whole.length ? [`the whole prop ${entry.motion.whole.map(motionWords).join(" and ")}`] : []),
         ...Object.entries(entry.motion?.parts ?? {}).map(([m, l]) => `${p.parts?.find((x) => x.material === m)?.name ?? m} ${l.map(motionWords).join(" and ")}`),
       ];
-      if (moves.length) lines.push({ kind: "line", label: `Moves by itself${moves.length > 1 ? `, ${moves.length} things` : ""}`, detail: moves.join("; "), icon: "sync", tooltip: `${moves.join("\n")}\n\nAdd to Project carries it into the game, where it moves by itself and what moves isn't solid. The 3D view here stands still. Add Motion... changes it or takes it off.` });
+      if (moves.length) lines.push({ kind: "line", label: `Moves by itself${moves.length > 1 ? `, ${moves.length} things` : ""}`, detail: moves.join("; "), icon: "sync", tooltip: `${moves.join("\n")}\n\nAdd to Project carries it into the game, where it moves by itself and what moves isn't solid. Open in 3D shows it moving, with a REDcode newer than 0.10.20. Add Motion... changes it or takes it off.` });
       for (const look of entry.looks ?? []) {
         const raw = path.join(entry.folder, "source", "raw", entry.name);
         // By the part's own name (a game prop's materials are the game's entries, which don't start with its name).

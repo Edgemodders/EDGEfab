@@ -13,7 +13,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { quiet } from "./quiet";
 import { addHistory } from "./fix";
 import { readPrepared, type PrepareResult } from "./prepare";
-import { itemOf, partOf } from "./weather";
+import { itemOf, partOf, readWeather } from "./weather";
 import { motionWords, readMotion, type Axis, type Motion, type MotionKind, type PlacedMotion, type Vec3 } from "./motion";
 import type { Box } from "./addToProject";
 
@@ -96,7 +96,20 @@ interface Shape {
 }
 
 /** Each part's shape in the prepared model's first level of detail, by its material, in the game's axes. */
-async function shapes(glb: string): Promise<Map<string, Shape>> {
+let lastShapes: { key: string; shapes: Promise<Map<string, Shape>> } | undefined;
+/** Read once while the file stands as it is: the 3D view asks again at every pick. */
+function shapes(glb: string): Promise<Map<string, Shape>> {
+  const at = fs.statSync(glb);
+  const key = `${glb}|${at.mtimeMs}|${at.size}`;
+  if (lastShapes?.key !== key) {
+    const mine = { key, shapes: readShapes(glb) };
+    mine.shapes.catch(() => lastShapes === mine && (lastShapes = undefined));
+    lastShapes = mine;
+  }
+  return lastShapes.shapes;
+}
+
+async function readShapes(glb: string): Promise<Map<string, Shape>> {
   const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(glb);
   const out = new Map<string, Shape & { area: number }>();
   for (const node of doc.getRoot().listNodes()) {
@@ -191,6 +204,9 @@ const Order: MotionKind[] = ["slide", "bob", "swing", "spin"];
 
 const names = (p: PrepareResult): { name: string; material: string }[] => (p.parts?.length ? p.parts.map((x) => ({ name: x.name, material: x.material })) : p.materials.map((m) => ({ name: m, material: m })));
 
+/** A motion put with the ones a thing has: one of each kind, in the order they go. */
+const withMotion = (list: PropMotion[], m: PropMotion) => [...list.filter((x) => x.kind !== m.kind), m].sort((a, b) => Order.indexOf(a.kind) - Order.indexOf(b.kind));
+
 const tooMany = (p: PrepareResult) => p.submeshes.length > MaxChunks;
 const TooManyWords = (n: number) => `This prop is ${n} pieces in the game (its parts times its levels of detail). The game can move one part of a prop by itself up to ${MaxChunks}. The whole prop can move.`;
 
@@ -242,7 +258,7 @@ export async function addMotion(req: AddMotionRequest): Promise<{ part?: string;
   if (kind === "spin") delete m.amount;
   if (!m.reverse) delete m.reverse;
   const r = atHeight(readMotions(raw), prepared.size.height);
-  const list = [...(onPart ? (r.parts[part.material] ?? []) : r.whole).filter((x) => x.kind !== kind), m].sort((a, b) => Order.indexOf(a.kind) - Order.indexOf(b.kind));
+  const list = withMotion(onPart ? (r.parts[part.material] ?? []) : r.whole, m);
   if (onPart) r.parts[part.material] = list;
   else r.whole = list;
   write(raw, r);
@@ -272,6 +288,77 @@ export function motionsWords(raw: string, prepared: PrepareResult | undefined = 
   const name = (m: string) => prepared?.parts?.find((p) => p.material === m)?.name ?? m;
   const line = (who: string, list: PropMotion[]) => `${who} ${list.map(motionWords).join(" and ")}`;
   return [...(r.whole.length ? [line("it", r.whole)] : []), ...Object.entries(r.parts).filter(([, l]) => l.length).map(([m, l]) => line(name(m), l))];
+}
+
+// ---- in REDcode's 3D view -----------------------------------------------------------------------------------------
+
+/** A motion as REDcode's setModelMotions takes it (its docs/api.md, "Simple motions"): the file's axes, Y up, metres. */
+export interface ViewMotion {
+  kind: MotionKind;
+  axis: Vec3;
+  speed: number;
+  amount?: number;
+  pivot?: Vec3;
+  reverse?: boolean;
+}
+export interface ViewMotions {
+  whole?: ViewMotion[];
+  parts?: Record<string, ViewMotion[]>;
+}
+
+/** What is being picked, not saved: a motion on a part, or on the whole prop without `material`. */
+export interface MotionDraft {
+  material?: string;
+  motion?: PropMotion;
+}
+
+/** The game's axes in the file (Z up, its front +Y, to Y up, its front -Z): a turn, so what turns left still does. */
+const inFile = ([x, y, z]: Vec3): Vec3 => [x, z, y === 0 ? 0 : -y];
+const Along: Record<Axis, Vec3> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
+
+function viewMotion(s: Shape, motion: PropMotion): ViewMotion {
+  const m = readMotion(motion);
+  const turns = m.kind === "spin" || m.kind === "swing";
+  return {
+    kind: m.kind,
+    axis: inFile(Along[m.axis]),
+    speed: m.speed,
+    ...(m.kind === "spin" ? {} : { amount: m.amount }),
+    ...(turns ? { pivot: inFile(pivotPoint(s, motion.pivot ?? "middle")) } : {}),
+    ...(m.reverse ? { reverse: true } : {}),
+  };
+}
+
+/**
+ * What moves on a Desk prop, for its model in REDcode's 3D view, or null when nothing does. With `look` (a weathered
+ * look's folder name) its decals go along with the parts they lie on, as in the game. `draft` is a motion still being
+ * picked, shown with the ones the thing has; with no motion, the thing at rest. A part the game can't move by itself stands still here too.
+ */
+export async function viewMotions(folder: string, opts: { look?: string; draft?: MotionDraft } = {}): Promise<ViewMotions | null> {
+  const { name, raw, prepared } = itemOf(folder);
+  const r = atHeight(readMotions(raw), prepared.size.height);
+  if (opts.draft) {
+    const { material, motion } = opts.draft;
+    const list = motion ? withMotion(material ? (r.parts[material] ?? []) : r.whole, motion) : [];
+    if (material) r.parts[material] = list;
+    else r.whole = list;
+  }
+  if (!r.whole.length && !Object.values(r.parts).some((l) => l.length)) return null;
+  const found = await shapes(prepared.glb);
+  if (!found.size) return null;
+  const whole = r.whole.map((m) => viewMotion(together([...found.values()]), m));
+  const parts: Record<string, ViewMotion[]> = {};
+  if (!tooMany(prepared)) {
+    for (const [material, list] of Object.entries(r.parts)) {
+      const s = found.get(material);
+      if (s && list.length) parts[material] = list.map((m) => viewMotion(s, m));
+    }
+    // A look's preview draws each decal as a patch with a material of its own (weather.ts, drawPreview).
+    const look = opts.look ? readWeather(raw).looks.find((l) => l.appearance === `${name}_${opts.look}`) : undefined;
+    for (const d of look?.decals ?? []) if (parts[d.part]) parts[`${look!.appearance}_${d.id}`] = parts[d.part];
+  }
+  if (!whole.length && !Object.keys(parts).length) return null;
+  return { ...(whole.length ? { whole } : {}), ...(Object.keys(parts).length ? { parts } : {}) };
 }
 
 // ---- into the game ------------------------------------------------------------------------------------------------

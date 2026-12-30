@@ -80,8 +80,8 @@ export {
 } from "./recipe";
 export { changePrompt, drawViews, readPictures, takeWhat, viewsPrompt, PictureError, PictureModel, type PictureCall, type PictureRecord, type PictureTake } from "./picture";
 export {
-  addMotion, describeMotions, hasMotion, motionsWords, planMotion, readMotions, removeMotion, PivotWords, MotionError,
-  type MotionPlan, type MotionRecord, type MotionTarget, type PivotPlace, type PropMotion,
+  addMotion, describeMotions, hasMotion, motionsWords, planMotion, readMotions, removeMotion, viewMotions, PivotWords, MotionError,
+  type MotionDraft, type MotionPlan, type MotionRecord, type MotionTarget, type PivotPlace, type PropMotion, type ViewMotion, type ViewMotions,
 } from "./propMotion";
 export { motionWords, readMotion, AxisWords, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
 export { isWear, maskId, PaintWords, sortPaint, SortSize, WearKinds, type PaintKind, type PaintLayer, type PaintSort, type Where } from "./paintSort";

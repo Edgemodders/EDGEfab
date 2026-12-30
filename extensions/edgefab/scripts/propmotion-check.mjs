@@ -2,7 +2,8 @@
 // EDGEfab proposes for each part's shape (the rotor turns about its hub, which isn't the middle of its box); motions set,
 // replaced, put together, taken off, and carried by Set Size and Rename; then Add to Project: the prop stays one mesh, the
 // still parts and each moving one shown by chunk masks over every level of detail, a decal moving with its part, the box
-// round what stands still, every piece in its own place at rest. Needs REDbridge and the game's files, not the game running.
+// round what stands still, every piece in its own place at rest. Needs REDbridge and the game's files, not the game running,
+// and REDcode's checkout beside this one, built (its own check of what setModelMotions takes, for the 3D view).
 // Usage (after npm run build, here and in packages/edgefab-mcp): node scripts/propmotion-check.mjs [--project <folder>]  (with it, the in-game test's three
 // props stay in that project, packed in its tests folder; without it, a scratch project that is thrown away)
 import { createRequire } from "node:module";
@@ -105,6 +106,39 @@ try {
   if (fs.existsSync(kept)) fs.copyFileSync(kept, path.join(data, "decals.json"));
   const list = await core.gameDecals(bridge.call);
   await core.placeDecal({ item: mill, part: "sign", decal: (list.find((x) => x.kind === "picture") ?? list[0]).mi, width: 0.3, look: "tagged", call: bridge.call, ...V });
+
+  // ---- in REDcode's 3D view (MOc) --------------------------------------------------------------------------------------------
+  // The game's axes and points in the view's file: every point EDGEfab names must be the same spot of the model there.
+  const { checkModelMotions, motionMatrix } = require("../../../../REDcode/extensions/redcode/dist/modelMotions.js");
+  const seen = await core.viewMotions(mill);
+  const M = (n) => `old_windmill_${n}`;
+  check("REDcode takes the motions as they are", JSON.stringify(checkModelMotions(seen)) === JSON.stringify(seen), JSON.stringify(seen));
+  const [turn] = seen.parts[M("rotor")], [swing] = seen.parts[M("sign")];
+  check("the rotor turns about front to back in the file (Z), at its hub", turn.kind === "spin" && turn.axis.map(Math.abs).join() === "0,0,1" && turn.speed === 90 && near(turn.pivot[0], 0) && near(turn.pivot[1], 2.2, 0.01), JSON.stringify(turn));
+  const viewDoc = await new NodeIO().registerExtensions(require("@gltf-transform/extensions").ALL_EXTENSIONS).read(core.readPrepared(rawOf(mill)).view);
+  const spots = (n) => viewDoc.getRoot().listNodes().filter((x) => x.getMesh() && /LOD_1$/.test(x.getMesh().getName())).flatMap((x) => { const w = x.getWorldMatrix(); return x.getMesh().listPrimitives().filter((p) => p.getMaterial().getName() === M(n)).flatMap((p) => { const a = p.getAttribute("POSITION"); return Array.from({ length: a.getCount() }, (_, i) => { const [x1, y1, z1] = a.getElement(i, []); return [0, 1, 2].map((r) => w[r] * x1 + w[4 + r] * y1 + w[8 + r] * z1 + w[12 + r]); }); }); });
+  const middle = (list) => [0, 1, 2].map((k) => (Math.min(...list.map((p) => p[k])) + Math.max(...list.map((p) => p[k]))) / 2);
+  const signAt = spots("sign");
+  check("the sign's hinge is the top edge of the sign as the view has it", near(swing.pivot[1], Math.max(...signAt.map((p) => p[1]))) && near(swing.pivot[0], middle(signAt)[0]) && near(swing.pivot[2], middle(signAt)[2]) && swing.amount === 20, JSON.stringify(swing.pivot));
+  // Turned a third, the rotor's blades must fall on each other: only right about the true hub and axis.
+  const blades = spots("rotor"), m3 = motionMatrix(turn, 1 / 3);
+  const turned = blades.map((p) => [0, 1, 2].map((r) => m3[r] * p[0] + m3[4 + r] * p[1] + m3[8 + r] * p[2] + m3[12 + r]));
+  const off = Math.max(...turned.map((t) => Math.min(...blades.map((p) => Math.hypot(...p.map((v, k) => v - t[k]))))));
+  check("a third of a turn puts each blade where the next one was", off < 0.005, `${(off * 1000).toFixed(1)} mm`);
+  const tagged = (await core.viewMotions(mill, { look: "tagged" })).parts;
+  const patchOf = Object.keys(tagged).filter((k) => /_tagged_decal_/.test(k));
+  const lookView = await new NodeIO().registerExtensions(require("@gltf-transform/extensions").ALL_EXTENSIONS).read(path.join(rawOf(mill), "weathering", "tagged", "view.glb"));
+  check("in the look's view the decal swings with the sign", patchOf.length === 1 && JSON.stringify(tagged[patchOf[0]]) === JSON.stringify(tagged[M("sign")]) && lookView.getRoot().listMaterials().some((m) => m.getName() === patchOf[0]) && !Object.keys(seen.parts).some((k) => /decal/.test(k)), patchOf.join());
+  const file0 = fs.readFileSync(path.join(rawOf(mill), "motion.json"), "utf8");
+  const picked = await core.viewMotions(mill, { draft: { material: M("rotor"), motion: { kind: "bob", axis: "Z", speed: 0.5, amount: 0.1, reverse: true } } });
+  const rest = await core.viewMotions(mill, { draft: { material: M("rotor") } });
+  check("a motion being picked shows with the ones it has, and nothing is saved", picked.parts[M("rotor")].map((m) => m.kind).join() === "bob,spin" && picked.parts[M("rotor")][0].axis.join() === "0,1,0" && picked.parts[M("rotor")][0].reverse && !picked.parts[M("rotor")][0].pivot && !rest.parts[M("rotor")] && !!rest.parts[M("sign")] && fs.readFileSync(path.join(rawOf(mill), "motion.json"), "utf8") === file0);
+  const pj = path.join(rawOf(mill), "prepared.json"), pjWas = fs.readFileSync(pj, "utf8"), many = JSON.parse(pjWas);
+  many.submeshes = Array.from({ length: 65 }, () => many.submeshes[0]);
+  fs.writeFileSync(pj, JSON.stringify(many));
+  const over = await core.viewMotions(mill), overWhole = await core.viewMotions(mill, { draft: { motion: { kind: "spin", axis: "Z", speed: 45, reverse: true } } });
+  fs.writeFileSync(pj, pjWas);
+  check("over 64 pieces the parts stand still, as in the game, and the whole still turns", over === null && !overWhole.parts && overWhole.whole[0].axis.join() === "0,1,0" && overWhole.whole[0].reverse === true && near(overWhole.whole[0].pivot[0], 0));
 
   // ---- into a project ---------------------------------------------------------------------------------------------------------
   const readJson = async (f) => JSON.parse((await bridge.call("cr2w.fileToJson", { file: f })).json).Data.RootChunk;
