@@ -20,7 +20,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [Connect an Assistant](#connect-an-assistant) | Offline by Claude (a scratch home folder, stand-in commands); VS Code by EDGEweb's script; the owner's own assistants (EF21) | The EDGE tools' convention | 2026-12-28 | Part A **pass** (12 tests, one skipped where Windows makes no links). Part B **pass** (EDGEweb by script, 2026-12-28, all 7 steps; the app rows' words shortened after). Part C (the owner's, EF21) not run |
+| [Connect an Assistant](#connect-an-assistant) | Offline by Claude (a scratch home folder, stand-in commands); VS Code by EDGEweb's script; the owner's own assistants (EF21) | The EDGE tools' convention | 2026-12-28 | Part A **pass** (12 tests, one skipped where Windows makes no links). Part B **pass** (EDGEweb by script, 2026-12-28, all 7 steps; the app rows' words shortened after). Part C (the owner's, EF21) not run: Claude Desktop, 3 steps; the other apps skipped, not tried (the owner has none) |
 | [EDGEfab on Linux](#edgefab-on-linux) | Offline by Claude (WSL's Ubuntu, REDbridge's first Linux build, the game's files); by hand on the owner's Linux laptop | #14, with EDGEkit #11 | 2026-12-24 | Part A **pass** but for pictures, which that REDbridge can't make on Linux. Part B (L1 to L6) **not run**: needs REDbridge's `linux-native` build, REDcode's and EDGEmat's Linux packages and a build-only run of EDGEfab's Release workflow |
 | [F3 and FM: the phase tests](#f3-and-fm-the-phase-tests) | The mod made offline by Claude (`scripts/phase-mod.mjs`); in the game, with EDGEbuilder: EDGEweb's run, or the owner | F3, FM | 2026-12-30 | The mod is made, its 11 checks **pass**. In the game **not run**: EDGEweb deploys it with the owner's yes (2026-12-30) and runs the 5 steps in the next game session. Found missing 2026-12-30: each stage of F3 passed, the phase's own test never ran |
 | [Open in EDGEfab on REDcode's 3D view](#open-in-edgefab-on-redcodes-3d-view) | In VS Code | F1 | 2026-12-28 | **Pass**, all 5 steps (step 5 by EDGEweb's script, 2026-12-28) |
@@ -500,10 +500,10 @@ The rest of the owner's ask (one selection shared by Match Materials, Submeshes 
 
 | Step | Do | Should see |
 |---|---|---|
-| 1 | EDGEfab's side bar, **...** on the Desk, **Connect an Assistant (MCP)...** | A Connect row for each of your assistants. Claude Code says connected twice, by the EDGE plugin and by an entry of its own; leave it |
+| 1 | EDGEfab's side bar, **...** on the Desk, **Connect an Assistant (MCP)...** | A Connect row for each of your assistants. Claude Code says it is connected by the EDGE plugin; leave it |
 | 2 | Quit Claude Desktop from its icon by the clock, then **Connect Claude Desktop** | It says where the entry went and names the copy of the file it kept |
 | 3 | Start Claude Desktop again and ask it "What is on my EDGEfab Desk?" | **Look:** does it list your props? |
-| 4 | Any other one you use (Codex, Gemini CLI, Cursor, Windsurf, OpenCode): its **Connect** row, then the same question in a new session there | **Look:** does it list your props? |
+| 4 | Any other one you use (Codex, Gemini CLI, Cursor, Windsurf, OpenCode): its **Connect** row, then the same question in a new session there | **Skipped, not tried** (2026-12-30): the owner has none of them. Their entries were only checked offline and on a scratch home (parts A and B) |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
