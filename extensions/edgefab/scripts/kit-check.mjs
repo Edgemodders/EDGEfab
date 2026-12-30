@@ -69,6 +69,18 @@ try {
   const names = doc.getRoot().listNodes().filter((n) => n.getMesh()).map((n) => n.getName());
   const pieces = sheet.rows.flatMap((r) => r.pieces);
   check("a sheet of its pieces", pieces.length > 10 && pieces.every((p) => names.includes(p)), `${pieces.length} pieces in ${sheet.rows.length} rows, ${((Date.now() - t) / 1000).toFixed(1)} s, ${sheet.rendered} materials drawn, ${sheet.plain} plain`);
+  const { getBounds } = require("@gltf-transform/functions");
+  const boxes = doc.getRoot().listNodes().filter((n) => n.getMesh() && pieces.includes(n.getName())).map((n) => ({ name: n.getName(), ...getBounds(n) }));
+  const over = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => [0, 2].every((k) => a.min[k] < b.max[k] - 0.01 && b.min[k] < a.max[k] - 0.01)).map((b) => `${a.name} and ${b.name}`));
+  check("no two pieces in the same place", !over.length, over.slice(0, 3).join("; "));
+  const all = getBounds(doc.getRoot().listScenes()[0]);
+  const wide = all.max[0] - all.min[0], deep = all.max[2] - all.min[2];
+  check("the sheet is about as deep as it is wide", Math.max(wide, deep) < Math.min(wide, deep) * 1.6, `${wide.toFixed(0)} by ${deep.toFixed(0)} m`);
+  const rows = doc.getRoot().listNodes().filter((n) => n.getMesh()).every((n) => n.getMesh().listPrimitives().every((p) => p.getMaterial().getName() === n.getName()));
+  check("each piece's name on its rows in the 3D view", rows);
+  if (!process.argv.includes("--draw")) check("every one of the kinds asked for is on it", sheet.left === 0 || pieces.length === 48, `${sheet.left} left`);
+  const infos = fs.readdirSync(path.join(data, "kits", "meshes"), { recursive: true }).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(data, "kits", "meshes", f), "utf8")));
+  check("every piece's materials known, the older lists too", infos.length > 10 && infos.every((i) => i.bases.every(([, b]) => b)), `${infos.length} meshes`);
   check("the windows have their glass", names.some((n) => n.endsWith(" glass")));
   check("nothing left out of it", sheet.notes.length === 0, sheet.notes.join(" "));
   if (process.argv.includes("--draw")) check("in the game's materials", sheet.rendered > sheet.plain * 4);

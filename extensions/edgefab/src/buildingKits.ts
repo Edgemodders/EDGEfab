@@ -33,12 +33,14 @@ async function showKit(hooks: KitHooks, id: string, look?: string, kinds?: Piece
       const kit = await readKit(call, id, { log: step });
       return { kit, sheet: await drawKit(call, kit, { look, kinds, log: step }) };
     });
-    hooks.log(`Building kit ${title} (${id}): ${kit.pieces.length} pieces; on the sheet, front row first:`);
+    hooks.log(`Building kit ${title} (${id}): ${kit.pieces.length} pieces; on the sheet, the front ones first:`);
     for (const r of sheet.rows) hooks.log(`  ${r.kind}: ${r.pieces.join(", ")}`);
     for (const n of sheet.notes) hooks.log(`  Note: ${n}`);
     await hooks.open(sheet.view, `${title}${kinds?.length ? `: ${kinds.join(", ")}` : ""}${sheet.look === "default" ? "" : `, ${plainLook(sheet.look)}`}`);
+    const shown = sheet.rows.reduce((n, r) => n + r.pieces.length, 0);
+    const which = !sheet.left ? "" : kinds?.length ? ` The view shows the ${shown} the city uses most.` : ` The view shows the ${shown} the city uses most; pick a kind to see more of it.`;
     const next = await vscode.window.showInformationMessage(
-      `${title}: ${describeKit(kit)}.${sheet.left ? ` The view shows the ${sheet.rows.reduce((n, r) => n + r.pieces.length, 0)} the city uses most; pick a kind to see more of it.` : ""}`,
+      `${title}: ${describeKit(kit, kinds)}.${which} Click a piece to see its name in the list.`,
       "One Kind...",
       "Another Look...",
     );

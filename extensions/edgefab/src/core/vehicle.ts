@@ -680,7 +680,9 @@ export function meshInfo(root: Json): MeshInfo {
   const bases = new Map<string, string>();
   for (const e of (root.materialEntries ?? []) as Json[]) {
     const isLocal = Number(e.isLocalInstance) === 1 || e.isLocalInstance === true;
-    bases.set(str(e.name), isLocal ? (depot(local[e.index]?.baseMaterial) ?? "") : (depot(external[e.index]) ?? ""));
+    // Some meshes keep their materials in the older preload lists only (a quarter of the building kits' pieces).
+    const m: Json | undefined = isLocal ? (local[e.index] ?? root.preloadLocalMaterialInstances?.[e.index]?.Data) : undefined;
+    bases.set(str(e.name), (isLocal ? depot(m?.baseMaterial) : (depot(external[e.index]) ?? depot(root.preloadExternalMaterials?.[e.index]))) ?? "");
   }
   return { appearances, bases };
 }

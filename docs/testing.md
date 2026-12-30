@@ -20,7 +20,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FSa: A kit read](#fsa-a-kit-read) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (26 checks). Part B (4 steps) **not run** |
+| [FSa: A kit read](#fsa-a-kit-read) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (30 checks). Part B **pass**, all 4 steps; its findings mended the same day, steps 2 and 3 to see again |
 | [Connect an Assistant](#connect-an-assistant) | Offline by Claude (a scratch home folder, stand-in commands); VS Code by EDGEweb's script; the owner's own assistants (EF21) | The EDGE tools' convention | 2026-12-28 | Part A **pass** (12 tests, one skipped where Windows makes no links). Part B **pass** (EDGEweb by script, 2026-12-28, all 7 steps; the app rows' words shortened after). Part C (the owner's, EF21) not run: Claude Desktop, 3 steps; the other apps skipped, not tried (the owner has none) |
 | [EDGEfab on Linux](#edgefab-on-linux) | Offline by Claude (WSL's Ubuntu, REDbridge's first Linux build, the game's files); by hand on the owner's Linux laptop | #14, with EDGEkit #11 | 2026-12-24 | Part A **pass** but for pictures, which that REDbridge can't make on Linux. Part B (L1 to L6) **not run**: needs REDbridge's `linux-native` build, REDcode's and EDGEmat's Linux packages and a build-only run of EDGEfab's Release workflow |
 | [F3 and FM: the phase tests](#f3-and-fm-the-phase-tests) | The mod made offline by Claude (`scripts/phase-mod.mjs`); in the game, with EDGEbuilder: EDGEweb's run, or the owner | F3, FM | 2026-12-30 | The mod is made, its 11 checks **pass**. In the game **not run**: EDGEweb deploys it with the owner's yes (2026-12-30) and runs the 5 steps in the next game session. Found missing 2026-12-30: each stage of F3 passed, the phase's own test never ran |
@@ -107,13 +107,15 @@ The first stage of Buildings ([plan](plan.html#buildings-the-owner-2026-12-07)),
 | Step | Do | Should see |
 |---|---|---|
 | 1 | The Desk's **...**, **Building Kits...** | 22 styles, each with a few words on what it looks like |
-| 2 | Pick **Kabuki F** | A progress line for about two minutes the first time, then a 3D tab named **Kabuki F**: teal walls, louvred windows, cream ground-floor pieces, balconies and tiled roofs in rows, their outsides to the front. A message counts its pieces by kind |
-| 3 | On the message, **One Kind...**, **Window** | A second tab, **Kabuki F: window**, with windows only, glass in them |
+| 2 | Pick **Kabuki F** | A progress line for about two minutes the first time, then a 3D tab named **Kabuki F**: teal walls, louvred windows, cream ground-floor pieces, balconies and tiled roofs, kind after kind, on about 45 by 50 m, their outsides to the front. A message counts its pieces by kind. A click on a piece picks its row under Submeshes, which says its name (`window_w300_aa`) |
+| 3 | On the message, **One Kind...**, **Window** | A second tab, **Kabuki F: window**, with windows only, glass in them. The message counts the windows alone ("33 windows"), and says nothing of the most used when all are shown |
 | 4 | On its message, **Another Look...**, **Tiles green** | A third tab: the pieces that have the look are tiled green, the others as before. **Look:** can you tell what each piece is for? |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1, part A | 2026-12-30 | main, as built | **Pass**: 25 checks in 37 s, 26 with `--draw` in 2 min 49 s (Kabuki F: 153 pieces read in 27 s, 48 on the sheet in 53 materials of the game's, 2 plain; a kept kit comes back in 3 ms). All 22 styles read and drawn once the same day, nothing left out of any sheet; the words for each are written from its picture. `fab_building` tried through the built server, `annotations-check.mjs` passes with it |
+| 1, part B | 2026-12-30 | `6f800be`, REDcode `d24fe5a`, REDbridge 0.25.0, EDGEkit; EDGEweb's script | **Pass**, all 4 steps as expected. Kabuki F took about 2 minutes, its windows 77 s, in Tiles green 79 s. The Look: yes for walls, windows, doors, shopfronts, balconies, pillars, roofs, floors and ceilings; bands and awnings not without a name. Found: the full sheet 110 by 35 m, so its pieces start tiny; "the 33 the city uses most" with all 33 shown; no names; two flat panels looked bluer in Tiles green |
+| 2, part A | 2026-12-30 | after run 1 | **Pass**: 30 checks, 31 with `--draw`, the car check with them, all 22 styles laid out again. **Mended:** the sheet about square (Kabuki F 45 by 49 m), each piece's name on its rows, the message. The two panels didn't change (the same picture in both files, the same pixels in both screenshots): they have no green look, and seem bluer beside green. The cream ground floor has one of its own, white with green tiles. Found on the way: a quarter of the pieces keep their materials in the game's older lists, which weren't read (`meshInfo`, cars too) |
 
 ## EDGEfab on Linux
 

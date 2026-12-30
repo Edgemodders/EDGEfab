@@ -383,11 +383,11 @@ export const findPieces = (kit: Kit, q: PieceQuery = {}): KitPiece[] =>
       !!p.broken === !!q.broken,
   );
 
-/** A kit in a few words: "25 walls, 18 windows, 6 doors, ...". */
-export function describeKit(kit: Kit): string {
+/** A kit in a few words, or only some kinds of it: "25 walls, 18 windows, 6 doors, ...". */
+export function describeKit(kit: Kit, kinds?: PieceKind[]): string {
   const plural: Partial<Record<PieceKind, string>> = { glass: "panes of glass", stairs: "stairs", "roof edge": "roof edges", balcony: "balconies", railing: "railings" };
   return PieceKinds.map((k) => ({ k, n: kit.pieces.filter((p) => p.kind === k && !p.broken).length }))
-    .filter((x) => x.n && x.k !== "other")
+    .filter((x) => x.n && x.k !== "other" && (!kinds?.length || kinds.includes(x.k)))
     .map(({ k, n }) => `${n} ${n === 1 ? k : (plural[k] ?? `${k}s`)}`)
     .join(", ");
 }
@@ -395,9 +395,9 @@ export function describeKit(kit: Kit): string {
 export interface KitSheet {
   view: string;
   look: string;
-  /** Each piece on the sheet, in rows by kind, front row first. */
+  /** Each piece on the sheet, by kind, the front ones first. */
   rows: { kind: PieceKind; pieces: string[] }[];
-  /** Pieces of the kit that aren't on it. */
+  /** Pieces asked for that aren't on it. */
   left: number;
   rendered: number;
   plain: number;
@@ -406,11 +406,42 @@ export interface KitSheet {
 
 /** The most pieces on a sheet: more take minutes to draw the first time. */
 const SheetPieces = 48;
-/** Metres. */
-const SheetWidth = 48;
+/** Metres between pieces, between kinds on one line, and between lines. */
+const PieceGap = 1, KindGap = 4, LineGap = 3;
 
 /**
- * A kit's pieces side by side in rows by kind, each window with its glass, for the 3D view. The ones the city uses
+ * Where each piece stands on a sheet: lines filled from the left, one kind after another, at the width that makes the
+ * sheet about square, so the 3D view starts as near as it can. `at` is the piece's left front corner.
+ */
+export function layOut(kinds: { width: number; depth: number }[][]): { x: number; y: number }[][] {
+  const at = (room: number) => {
+    let x = 0, y = 0, deep = 0, wide = 0;
+    const places = kinds.map((list) => {
+      if (x > 0) x += KindGap - PieceGap;
+      return list.map((p) => {
+        if (x > 0 && x + p.width > room) {
+          y += deep + LineGap;
+          x = deep = 0;
+        }
+        const place = { x, y };
+        x += p.width + PieceGap;
+        deep = Math.max(deep, p.depth);
+        wide = Math.max(wide, x - PieceGap);
+        return place;
+      });
+    });
+    return { places, side: Math.max(wide, y + deep) };
+  };
+  let best = at(20);
+  for (let room = 24; room <= 160; room += 4) {
+    const next = at(room);
+    if (next.side < best.side) best = next;
+  }
+  return best.places;
+}
+
+/**
+ * A kit's pieces side by side, kind after kind, each window with its glass, for the 3D view. The ones the city uses
  * most of each kind, up to 48; `kinds` shows only those kinds, all of them up to the same number.
  */
 export async function drawKit(call: BridgeCall, kit: Kit, opts: { look?: string; kinds?: PieceKind[]; render?: boolean; log?: (line: string) => void } = {}): Promise<KitSheet> {
@@ -427,30 +458,20 @@ export async function drawKit(call: BridgeCall, kit: Kit, opts: { look?: string;
 
   const things: PlacedThing[] = [];
   const rows: KitSheet["rows"] = [];
-  let back = 0;
-  for (const list of byKind) {
-    const row = list.filter((p) => chosen.has(p));
-    if (!row.length) continue;
+  const shown = byKind.map((l) => l.filter((p) => chosen.has(p))).filter((l) => l.length);
+  const places = layOut(shown);
+  for (const [k, row] of shown.entries()) {
     // The outside faces +Y and the 3D view's front is -Y, so each piece is turned half round.
-    let x = 0, deep = 0;
-    for (const p of row) {
-      // A long row goes on behind itself, so the sheet stays about as wide as it is deep.
-      if (x > 0 && x + p.width > SheetWidth) {
-        back += deep + 2;
-        x = deep = 0;
-      }
-      deep = Math.max(deep, p.depth);
-      const at: Vec3 = [x + p.box.max[0], back + p.box.max[1], 0];
+    for (const [i, p] of row.entries()) {
+      const at: Vec3 = [places[k][i].x + p.box.max[0], places[k][i].y + p.box.max[1], 0];
       things.push({ mesh: p.mesh, look: usable(p, look), at, turn: 180, name: p.name });
       for (const w of p.with ?? []) if (w.share >= 0.5) things.push({ mesh: w.mesh, look: "default", at: [at[0] - w.at[0], at[1] - w.at[1], at[2] + w.at[2]], turn: 180 + w.turn, name: `${p.name} glass` });
-      x += p.width + 1;
     }
     rows.push({ kind: row[0].kind, pieces: row.map((p) => p.name) });
-    back += deep + 5;
   }
   const out = path.join(kitsDir(), `${kit.id}${look === "default" ? "" : `_${slug(look)}`}${opts.kinds?.length ? `_${slug(opts.kinds.join(" "))}` : ""}.glb`);
   const r = await drawPlaced({ call, things, store: kitsDir(), out, title: `${kit.title} pieces`, render: opts.render, log: opts.log });
-  return { view: r.view, look, rows, left: all.length - chosen.size, rendered: r.rendered, plain: r.plain, notes: r.notes };
+  return { view: r.view, look, rows, left: asked.length - chosen.size, rendered: r.rendered, plain: r.plain, notes: r.notes };
 }
 
 /** The look a piece has for the one asked: its own by that name, any case, else its default. */

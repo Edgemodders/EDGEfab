@@ -987,7 +987,7 @@ server.registerTool(
       "action 'kit': one style (`kit`: its id, title or words such as 'kabuki f'): how many pieces of each kind, its storey height, its looks (the pieces that have each, and how often its places in the city use it). About 10 seconds the first time, then kept until the game updates (`rebuild` reads it again). " +
       "action 'pieces': its pieces, narrowed by `kind`, `storey`, `corner`, `width`, `look`, `used`: each one's mesh, size in metres, looks, and `with`, the panes of glass the city puts in it. " +
       "How a piece sits: its pivot is the bottom corner at one end, it runs along -X by its width, its outside faces +Y (so the pivots' line is the building's outline), and storeys are 4 m apart. " +
-      "action 'show': its pieces side by side in rows by kind as `view`, a GLB for REDcode's 3D view, in a `look` it has, or only some `kinds`; about two minutes the first time, then seconds. The colors are close to the game's, not exact. " +
+      "action 'show': its pieces side by side, kind after kind, as `view`, a GLB for REDcode's 3D view, in a `look` it has, or only some `kinds`; about two minutes the first time, then seconds. The colors are close to the game's, not exact. " +
       "Needs REDbridge (the game's files, not the game running), but for 'kits'.",
     inputSchema: {
       action: z.enum(["kits", "kit", "pieces", "show"]).default("kits"),

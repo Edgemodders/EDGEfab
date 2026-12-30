@@ -23,7 +23,7 @@ export interface PlacedThing {
   at: [number, number, number];
   /** Degrees about up. */
   turn?: number;
-  /** Its node's name in the view. */
+  /** Its name in the view: its node's, and its rows' in the 3D view's Submeshes list, so a click says what it is. */
   name: string;
 }
 
@@ -49,6 +49,19 @@ export interface DrawPlacedResult {
   notes: string[];
 }
 
+/** Raised when what is kept of a mesh changes: 2, its materials read from the older preload lists too. */
+const InfoVersion = 2;
+
+/** What is kept of a mesh in `store`, or nothing when it was kept by an older EDGEfab. */
+function keptInfo(file: string): MeshInfo | undefined {
+  try {
+    const j = JSON.parse(fs.readFileSync(file, "utf8"));
+    return j.version === InfoVersion ? { appearances: new Map(j.appearances), bases: new Map(j.bases) } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 interface Pictures {
   color: string;
   normal?: string;
@@ -71,9 +84,9 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
     let n = 0;
     for (const mesh of wanted) {
       n++;
-      if (fs.existsSync(glbOf(mesh)) && fs.existsSync(infoOf(mesh))) {
-        const j = JSON.parse(fs.readFileSync(infoOf(mesh), "utf8"));
-        infos.set(mesh, { appearances: new Map(j.appearances), bases: new Map(j.bases) });
+      const known = fs.existsSync(glbOf(mesh)) ? keptInfo(infoOf(mesh)) : undefined;
+      if (known) {
+        infos.set(mesh, known);
         continue;
       }
       if (n % 10 === 1) log(`reading piece ${n} of ${wanted.length}`);
@@ -89,7 +102,7 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
         if (!fs.existsSync(out)) throw new Error("no model exported");
         fs.mkdirSync(path.dirname(glbOf(mesh)), { recursive: true });
         fs.copyFileSync(out, glbOf(mesh));
-        fs.writeFileSync(infoOf(mesh), JSON.stringify({ appearances: [...info.appearances], bases: [...info.bases] }));
+        fs.writeFileSync(infoOf(mesh), JSON.stringify({ version: InfoVersion, appearances: [...info.appearances], bases: [...info.bases] }));
         infos.set(mesh, info);
       } catch (e) {
         notes.push(`${path.win32.basename(mesh)} couldn't be read (${e instanceof Error ? e.message : String(e)}): left out of the view.`);
@@ -192,7 +205,7 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
     for (const t of req.things) {
       const info = infos.get(t.mesh);
       if (!info) continue;
-      const key = `${t.mesh}@${t.look}`;
+      const key = `${t.mesh}@${t.look}@${t.name}`;
       let mesh = made.get(key);
       if (!mesh) {
         let byChunk = prims.get(t.mesh);
@@ -216,12 +229,14 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
           const base = info.bases.get(entry) ?? "";
           if (/chunk_invisible/i.test(base)) continue;
           const matKey = keyOf(t.mesh, entry);
-          let mat = materials.get(matKey);
+          // The 3D view names a row by its material, so each piece has its own, on the same pictures.
+          const own = `${t.name}@${matKey}`;
+          let mat = materials.get(own);
           if (!mat) {
             const p = pictures.get(matKey);
             const kind = plainKind(base, entry);
             const decal = /decal/i.test(`${base} ${entry}`);
-            mat = doc.createMaterial(entry || "default").setMetallicFactor(kind.metal).setRoughnessFactor(kind.rough);
+            mat = doc.createMaterial(t.name).setMetallicFactor(kind.metal).setRoughnessFactor(kind.rough);
             if (p) {
               rendered.add(matKey);
               mat.setBaseColorTexture(picture(p.color));
@@ -233,7 +248,7 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
               mat.setBaseColorFactor(kind.color);
               if (kind.blend) mat.setAlphaMode("BLEND").setDoubleSided(true);
             }
-            materials.set(matKey, mat);
+            materials.set(own, mat);
           }
           for (const p of list) {
             const c = p.clone().setMaterial(mat);
