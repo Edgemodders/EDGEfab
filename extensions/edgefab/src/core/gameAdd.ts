@@ -166,5 +166,5 @@ export async function addGameProp(req: AddRequest): Promise<AddResult> {
     files: [...written],
   };
   fs.writeFileSync(record, JSON.stringify(out, null, 2));
-  return { mesh, entity, raw: "", record, collision, materials: [], files: [...written], replaced, kept: [], swapped: [], looks, motion: plan?.words ?? [], motionNotes, solid: collision !== "none" && (!plan || !!plan.solid), notes };
+  return { mesh, entity, raw: "", record, collision, materials: [], files: [...written], replaced, kept: [], texturesKept: 0, swapped: [], looks, motion: plan?.words ?? [], motionNotes, solid: collision !== "none" && (!plan || !!plan.solid), notes };
 }

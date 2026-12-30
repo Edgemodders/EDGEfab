@@ -64,7 +64,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 | [The phase test, props placed with EDGEbuilder (EDGEfab #2)](#f1-the-phase-test-props-placed-with-edgebuilder-edgefab-2) | In the game, with EDGEbuilder: scripted, then the owner | F1 | 2026-11-15 | **Pass**. The phase test; EDGEfab #2 closed |
 | [Prepare a model (smoke test, without VS Code)](#f1-prepare-a-model-smoke-test-without-vs-code) | Automated, with REDbridge | F1 | 2026-12-02 | **Pass** on the build for 0.2.1, and on main after the normals fix (Run 11, step 1) |
 | [Add to Project (without the game)](#f1-add-to-project-without-the-game) | Automated, with REDbridge | F1 | 2026-11-15 | Pass (normal maps' green flipped) |
-| [Add to Project again (without the game)](#f1-add-to-project-again-without-the-game) | Automated, with REDbridge | F1 | 2026-11-18 | **Pass**: unchanged materials and swapped parts kept |
+| [Add to Project again (without the game)](#f1-add-to-project-again-without-the-game) | Automated, with REDbridge | F1 | 2026-11-18 | **Pass**, again 2026-12-30: unchanged materials, textures and swapped parts kept |
 | [Add to Project again, with EDGEmat's parts (without the game)](#f1-add-to-project-again-with-edgemats-parts-without-the-game) | Automated, with REDbridge and EDGEmat's build | F1 | 2026-11-18 | **Pass**: parts swapped by EDGEmat's own tools kept, and back again |
 | [Add to Project again and Open in EDGEmat, in VS Code](#f1-add-to-project-again-and-open-in-edgemat-in-vs-code-the-owner) | By hand in VS Code, both tools' builds: the owner | F1 | 2026-11-18 | **Pass** (owner), after Open in EDGEmat and Reveal in REDcode were added |
 | [The Library (without the game)](#f1-the-library-without-the-game) | Automated, a scratch Library | F1 | 2026-11-13 | Pass, after a fix |
@@ -2424,12 +2424,24 @@ A second Add to Project keeps what didn't change (EDGEfab #6, asked by EDGEbuild
 | 2 | Nothing changed | Every material kept, no material file written again, each mesh entry on its own `.mi`. Seconds, not minutes |
 | 3 | Set Size | Every material kept: only the shape changed |
 | 4 | One color picture written out again, the same pixels in other bytes | Every material kept |
-| 5 | That picture's pixels changed, and one part's glow strength | Those two materials made again, the others' files untouched |
+| 5 | That picture's pixels changed, and one part's glow strength | Those two materials made again, the others' files untouched. Since 2026-12-30 only that picture's texture is written and, for the glow, only the `.mi` |
 | 6 | One part's mesh entry pointed at another `.mi`, as EDGEmat's `applyMaterial` does | That part keeps it; the others wear their own; its own `.mi` is still in the project to go back to; the record names the part |
 | 7 | Nothing | The part keeps it again |
 | 8 | `parts: "model"`, `textures: "remake"` | The part is back on its own material, and every material is made again |
 
 The prop it was copied from is unchanged (checksums).
+
+**Textures within a changed material, and long names** (2026-12-30): `node scripts/keep-textures-check.mjs`, no prop needed: it makes a small model of four parts in four colors and looks at each part's color in the project, so it takes seconds. Expected:
+
+| Before the add | Expected |
+|---|---|
+| A glow painted on | Each part's other textures kept; the glow's own picture written |
+| Another glow strength | Only the `.mi` written |
+| A new color picture on one part | That one texture written |
+| Normal maps with green the other way | Only the four normal maps written |
+| `textures: "remake"` | Everything made again, no texture of the last add left lying |
+| A prop named `a_battered_vending_machine_from_the_docks`, added; one part's picture changed; added again | Every part in its own color each time, one texture written |
+| Match Materials' normal maps for that prop's parts | Four files, not one written four times |
 
 ### Run 1, 2026-11-18: passed
 
@@ -2445,7 +2457,13 @@ On main, the build with `keep.ts`, on a copy of the owner's Neon vending Box (6 
 | 6, a part on another material | 2.4 s |
 | 8, everything made again | 170 s |
 
-**Where the time goes** (a second run with each step timed): the three big parts, each a 4096² atlas, take 50 to 60 s each for their five textures (color 16 to 18 s, roughness and metal 5 to 7 s each, normal 12 to 16 s, the glow map 9 to 12 s); the three small parts 1 to 10 s each. So a changed material costs what its textures cost, and a glow strength change, which only needs a new `.mi`, still writes all five (62 s for one big part). Keeping the unchanged textures inside a changed material is EDGEmat's: asked as EDGEmat #13.
+**Where the time goes** (a second run with each step timed): the three big parts, each a 4096² atlas, take 50 to 60 s each for their five textures (color 16 to 18 s, roughness and metal 5 to 7 s each, normal 12 to 16 s, the glow map 9 to 12 s); the three small parts 1 to 10 s each. So a changed material costs what its textures cost, and a glow strength change, which only needs a new `.mi`, still writes all five (62 s for one big part). Keeping the unchanged textures inside a changed material is EDGEmat's: asked as EDGEmat #13 (built there 2026-11-26, used here since run 2).
+
+### Run 2, 2026-12-30: passed
+
+On main with EDGEmat's `keep` (EDGEmat #13). `keep-textures-check.mjs`: 14 checks, `all passed`. `keep-check.mjs` on a copy of the owner's Neon vending Box (6 parts): 19 checks, `all passed`. Its fifth add, one color picture and one glow strength changed, took 24 s, where it took 130 s in run 1 (nothing changed 10.8 s this time, with seven other checks running beside it; everything made 181 s). Beside them, the checks that share this code all passed: looks 30, decals 36, Add Motion 40, the Shadow Box 22, Match Materials 25, a game prop 78, game materials 46, painted parts 42, editing a part 28, a drawing swapped 26, weathering over a game material 14. **Not run:** step 8 of the VS Code test below, the message's new words.
+
+**A bug found and fixed.** The new check failed first on the build before it: EDGEmat cuts a material's file name at 40 letters and numbers the ones that meet (`..._2`, `..._3`), by their place among the materials it is given. On a second add EDGEfab gave it only the changed ones, so with a long prop name a changed part took another part's file name, and that part then wore the wrong picture. It has been so since 0.1.0. Now EDGEmat is given every part when names meet, the unchanged ones to keep, and a prop with such names is made again whole once, which puts an earlier mix-up right.
 
 **Not run:** in VS Code (the message's kept and swapped words, **Start Over...**), and with a part really swapped by EDGEmat's tools in a project, then seen in the game.
 
@@ -2485,6 +2503,7 @@ What the two offline checks above can't see: the message's words and buttons, an
 | 5. **Reveal in REDcode** on the message | The prop's mesh shown in REDcode's Project view |
 | 6. **Start Over...**, confirm | The confirmation names the part going back; minutes later the part wears the model's own texture |
 | 7. The prop's `view.glb` open in a second VS Code window, **Rename** in the first | The rename fails with a message naming another VS Code window, and the first window's tabs open again. Closed there, the rename works |
+| 8. (Added 2026-12-30) With the prop in the project, change one part's glow on the Desk (**Glow Strength...**), then **Add to Project** again | Seconds; the message says how many materials are unchanged and that unchanged textures were kept in what was made again; **Start Over...** among the buttons |
 
 ### Run 1, 2026-11-18: passed (the owner)
 

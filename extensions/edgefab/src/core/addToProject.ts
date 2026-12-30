@@ -16,9 +16,9 @@ import { addGameProp } from "./gameAdd";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { bridgeOver, materialsFromModel, projectAt, type BridgeCall, type FromModelMaterial, type ModelGlow } from "@edgemodders/edgemat-core";
+import { bridgeOver, materialsFromModel, projectAt, type BridgeCall, type FromModelMaterial, type ModelGlow, type TextureSlot } from "@edgemodders/edgemat-core";
 import { deskDir, slug } from "./config";
-import { entryLooks, isSwapped, materialSources, modelWithOnly, sameSource, setEntries, withPixels, type EntryLook, type MaterialSource } from "./keep";
+import { AllSlots, entryLooks, isSwapped, materialSources, modelWithOnly, sameSlots, sameSource, setEntries, texturesIn, withPixels, type EntryLook, type MaterialSource } from "./keep";
 import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
@@ -148,6 +148,8 @@ export interface AddResult {
   replaced: boolean;
   /** The materials kept from the last add, unchanged: their .mi game paths. Empty on a first add. */
   kept: string[];
+  /** In the materials made again, how many textures were kept, since their own picture is the same. */
+  texturesKept: number;
   /** The parts that keep a material given to them since the last add. */
   swapped: SwappedPart[];
   /** The game materials chosen on the Desk (GM1), by part material: what each part's entry takes now. */
@@ -558,9 +560,12 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   // Adding again: what stays. A material made from the same pictures keeps its files; a part given another
   // material since keeps it (core/keep.ts). The old mesh is read before it goes.
   const flip = req.flipNormalGreen ?? true;
-  const { sources, files: sourceFiles } = materialSources(prepared, { flipNormalGreen: flip });
+  const { sources, files: sourceFiles, stems, numbered } = materialSources(prepared, { flipNormalGreen: flip });
   const before = new Map<string, RecordedMaterial>();
   const keptNames: string[] = [];
+  /** In a material made again: the slots whose picture didn't change, and the textures there now. */
+  const keptSlots: Record<string, TextureSlot[]> = {};
+  const keptTextures = new Set<string>();
   const carried = new Map<string, EntryLook>();
   let beforeFiles: string[] = [];
   // The game materials the last add put on from the Desk (GM1): not a change made in the project, so not kept as one.
@@ -578,7 +583,14 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     if ((req.textures ?? "keep-unchanged") === "keep-unchanged") {
       for (const name of prepared.materials) {
         const was = before.get(name);
-        if (was?.textures && onDiskAll(was) && sameSource(sources[name], was.source, sourceFiles[name])) keptNames.push(name);
+        // Under another file name than EDGEmat gives it now (a part came or went): made again.
+        if (!was?.textures || path.win32.basename(was.mi).toLowerCase() !== `${stems[name]}.mi`) continue;
+        if (onDiskAll(was) && sameSource(sources[name], was.source, sourceFiles[name])) keptNames.push(name);
+        else {
+          const slots = sameSlots(sources[name], was.source, sourceFiles[name]);
+          if (slots.length) keptSlots[name] = slots;
+          for (const t of texturesIn(was.textures, stems[name], slots)) keptTextures.add(t);
+        }
       }
     }
     if ((req.parts ?? "keep") === "keep" && before.size) {
@@ -595,7 +607,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
       }
     }
     // What the last Add wrote goes, and only that, so old textures aren't packed into the mod. Kept materials stay.
-    const stays = new Set(keptNames.flatMap((name) => [before.get(name)!.mi, ...(before.get(name)!.textures ?? [])]).map((f) => path.resolve(onDisk(req.project.archive, f)).toLowerCase()));
+    const stays = new Set([...keptNames.flatMap((name) => [before.get(name)!.mi, ...(before.get(name)!.textures ?? [])]), ...keptTextures].map((f) => path.resolve(onDisk(req.project.archive, f)).toLowerCase()));
     for (const f of beforeFiles) {
       const file = path.resolve(onDisk(req.project.dir, f));
       if (file.startsWith(path.resolve(req.project.dir) + path.sep) && !stays.has(file.toLowerCase())) fs.rmSync(file, { force: true });
@@ -702,9 +714,13 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   const toMake = req.modelTextures === false ? [] : prepared.materials.filter((m) => !keptNames.includes(m));
   const made = { from: asset.from, license: asset.license, id: asset.id, by: "EDGEfab" };
   let result: FromModelMaterial[] = [];
+  let texturesKept = 0;
   if (toMake.length) {
     log(keptNames.length ? `Making ${toMake.length} of ${prepared.materials.length} materials (the others are unchanged)` : "Making the materials");
-    const glow: ModelGlow[] = prepared.glow.filter((g) => toMake.includes(g.material)).map((g) => ({ material: g.material, color: g.color, strength: g.strength, texture: g.texture }));
+    // Names cut to the same letters are numbered by their place, so EDGEmat gets every part, the unchanged ones to keep.
+    const give = numbered ? prepared.materials : toMake;
+    const keep = { ...keptSlots, ...(numbered ? Object.fromEntries(keptNames.map((n) => [n, AllSlots])) : {}) };
+    const glow: ModelGlow[] = prepared.glow.filter((g) => give.includes(g.material)).map((g) => ({ material: g.material, color: g.color, strength: g.strength, texture: g.texture }));
     const byMaterial = new Map<string, { baseColor?: string; orm?: string; normal?: string }>();
     for (const t of prepared.textures) {
       const m = byMaterial.get(t.material) ?? {};
@@ -715,26 +731,29 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
     }
     const useView = !!prepared.view && fs.existsSync(prepared.view);
     // Some kept: EDGEmat gets the model with only the materials to make.
-    const temp = useView && keptNames.length ? fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-add-")) : undefined;
+    const temp = useView && give.length < prepared.materials.length ? fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-add-")) : undefined;
     try {
       const model = !useView ? undefined : temp ? await modelWithOnly(prepared.view!, toMake, temp) : prepared.view;
       const materials = await materialsFromModel(bridgeOver(req.call), {
         project: { archive: req.project.archive, raw: req.project.raw },
         model,
-        materials: useView ? undefined : toMake.map((m) => ({ name: m, ...byMaterial.get(m) })),
+        materials: useView ? undefined : give.map((m) => ({ name: m, ...byMaterial.get(m) })),
         mesh,
         folder,
         glow: glow.length ? glow : undefined,
         made,
         flipNormalGreen: flip,
+        ...(Object.keys(keep).length ? { keep } : {}),
         log,
       });
-      for (const f of materials.files) written.add(rel(onDisk(req.project.archive, f)));
+      const mine = materials.materials.filter((m) => toMake.includes(m.name));
+      texturesKept = new Set(mine.flatMap((m) => m.kept)).size;
+      for (const f of [...materials.files, ...mine.flatMap((m) => m.textures)]) written.add(rel(onDisk(req.project.archive, f)));
       const missing = materials.materials.filter((m) => toMake.includes(m.name) && !m.applied).map((m) => m.name);
       if (missing.length) throw new AddError(`The mesh didn't take the material${missing.length > 1 ? "s" : ""} ${missing.join(", ")}.`);
       for (const m of materials.materials) for (const a of m.approximated) notes.push(`${m.name}: ${a}`);
-      // It names the decals too, whose materials come from elsewhere.
-      const ours = new Set([...decalEntries.keys(), OffEntry]);
+      // It names the decals too, whose materials come from elsewhere, and the materials kept.
+      const ours = new Set([...decalEntries.keys(), OffEntry, ...keptNames]);
       notes.push(...materials.notes.filter((n) => { const names = /^the mesh's (.+) kept (?:its|their) material/.exec(n)?.[1].split(", "); return !names?.every((x) => ours.has(x)); }));
       result = materials.materials.filter((m) => toMake.includes(m.name));
     } finally {
@@ -795,6 +814,7 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   if (gameParts.length) notes.push(`${gameParts.join(", ")} ${gameParts.length > 1 ? "wear the game materials" : "wears the game material"} chosen on the Desk.`);
 
   if (kept.length) notes.push(kept.length === prepared.materials.length ? `All ${kept.length} materials are unchanged: kept, not made again.` : `${kept.length} of ${prepared.materials.length} materials are unchanged: kept, not made again.`);
+  if (texturesKept) notes.push(`${texturesKept} texture${texturesKept > 1 ? "s" : ""} of the ${toMake.length > 1 ? "materials" : "material"} made again ${texturesKept > 1 ? "are" : "is"} unchanged: kept, not made again.`);
   if (swapped.length) notes.push(`${swapped.map((x) => x.material).join(", ")} ${swapped.length > 1 ? "keep the materials" : "keeps the material"} given since the last add.`);
 
   // 5. The entity: the prop to place.
@@ -917,5 +937,5 @@ export async function addToProject(req: AddRequest): Promise<AddResult> {
   fs.writeFileSync(record, JSON.stringify(out, null, 2));
   if (asset.license?.source === "tripo" && asset.license.plan === "free") notes.push("Made on Tripo's free plan: the model is Tripo's, so it can't go in a released mod.");
 
-  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), swapped, gameMaterials: game.applied, looks, motion: plan?.words ?? [], motionNotes, solid: collision !== "none" && (!plan || !!plan.solid), notes };
+  return { mesh, entity, raw: rawGlb, record, collision, materials: result, files: [...written], replaced, kept: kept.map((m) => m.mi), texturesKept, swapped, gameMaterials: game.applied, looks, motion: plan?.words ?? [], motionNotes, solid: collision !== "none" && (!plan || !!plan.solid), notes };
 }

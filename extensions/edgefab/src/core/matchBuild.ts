@@ -3,6 +3,7 @@
 // match again (partMaterials.ts). EDGEmat's function is found by name, so EDGEfab still builds and runs with an older
 // edgemat-core, where a match says what it needs.
 
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -130,9 +131,14 @@ export async function benchNormal(req: { raw: string; archive: string; mesh: str
     const scale = Math.min(1, 2048 / Math.max(p.width, p.height));
     const normal = path.join(work, "normal.png");
     fs.writeFileSync(normal, encodePng(scale < 1 ? resize(p, Math.round(p.width * scale), Math.round(p.height * scale)) : p));
+    // EDGEmat cuts a file name at 40 letters, so parts whose long names begin alike would write over each other's: a
+    // folder of its own for each of those.
+    const meshFolder = path.win32.dirname(req.mesh);
+    const cut = edgemat.materialSlug(req.material).length < req.material.length;
+    const folder = cut ? `${meshFolder}\\normal_${createHash("sha1").update(req.material).digest("hex").slice(0, 8)}` : meshFolder;
     const r = await edgemat.materialsFromModel(req.bridge, {
       project: { archive: req.archive, raw: path.join(path.dirname(req.archive), "raw") },
-      materials: [{ name: req.material, normal }], mesh: req.mesh, folder: path.win32.dirname(req.mesh), flipNormalGreen: true,
+      materials: [{ name: req.material, normal }], mesh: req.mesh, folder, flipNormalGreen: true,
     });
     return normalOf(r.materials.find((m) => m.name === req.material)?.textures);
   } finally {

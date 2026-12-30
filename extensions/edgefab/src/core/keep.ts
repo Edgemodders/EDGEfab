@@ -3,7 +3,8 @@
 // Materials: each material's record says what it was made from. On the next add, a material made from the
 // same things keeps its .mi and textures in the project, and only the changed ones are made again. "The same"
 // is the same file bytes, or, when the bytes differ (another program wrote the same picture out again), the
-// same pixels.
+// same pixels. In a material that did change, each texture whose own picture didn't is kept (EDGEmat #13): a new glow
+// strength is one .mi, and a new color picture one texture.
 //
 // Parts: a part whose material entry in the project's mesh is no longer EDGEfab's own .mi was given another
 // look since (EDGEmat's applyMaterial: a game .mi, a layered setup). Its entry is carried over to the new mesh
@@ -15,6 +16,7 @@ import * as path from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
+import { materialSlug, type TextureSlot } from "@edgemodders/edgemat-core";
 import { decode } from "./pixels";
 import type { PrepareResult } from "./prepare";
 import { quiet } from "./quiet";
@@ -79,6 +81,22 @@ export interface Sources {
   sources: Record<string, MaterialSource>;
   /** The image files behind each source, by material name and slot. */
   files: Record<string, Record<string, string>>;
+  /** What EDGEmat's core names each material's files, by material name. */
+  stems: Record<string, string>;
+  /** Whether some of those names were cut to the same letters, so the number after them goes by which materials it is given. */
+  numbered: boolean;
+}
+
+/** EDGEmat's file names for a model's materials, in the model's order: 40 letters at most, a number on those that meet. */
+function stemsOf(names: string[]): Pick<Sources, "stems" | "numbered"> {
+  const stems: Record<string, string> = {}, used = new Set<string>();
+  for (const name of names) {
+    let stem = materialSlug(name);
+    for (let n = 2; used.has(stem); n++) stem = `${materialSlug(name).slice(0, 36)}_${n}`;
+    used.add(stem);
+    stems[name] = stem;
+  }
+  return { stems, numbered: names.some((n) => stems[n] !== materialSlug(n)) };
 }
 
 /** What each of a prepared model's materials would be made from now. Reads file bytes only: fast. */
@@ -86,6 +104,8 @@ export function materialSources(prepared: PrepareResult, opts: { flipNormalGreen
   const defs = new Map<string, string>();
   const gltf = prepared.view ? glbJson(prepared.view) : undefined;
   for (const m of gltf?.materials ?? []) defs.set(String(m.name), JSON.stringify(stable(m)));
+  const inModel = [...defs.keys()].filter((n) => prepared.materials.includes(n));
+  const { stems, numbered } = stemsOf(inModel.length ? inModel : prepared.materials);
   const sources: Sources["sources"] = {};
   const files: Sources["files"] = {};
   const slotOf: Record<string, string> = { baseColor: "baseColor", metallicRoughness: "orm", normal: "normal" };
@@ -97,14 +117,14 @@ export function materialSources(prepared: PrepareResult, opts: { flipNormalGreen
     const images: Record<string, ImageSource> = {};
     for (const [slot, file] of Object.entries(f)) images[slot] = { bytes: fs.existsSync(file) ? sha1(fs.readFileSync(file)) : "missing" };
     sources[name] = {
-      recipe: `${MaterialRecipe}/${opts.flipNormalGreen ? "green down" : "green up"}`,
+      recipe: `${MaterialRecipe}/${opts.flipNormalGreen ? "green down" : "green up"}${numbered ? "/numbered" : ""}`,
       def: defs.get(name) ?? "",
       images,
       ...(glow ? { glow: { color: glow.color, strength: glow.strength } } : {}),
     };
     files[name] = f;
   }
-  return { sources, files };
+  return { sources, files, stems, numbered };
 }
 
 /** A picture's pixels, whatever wrote the file. */
@@ -123,26 +143,51 @@ export function withPixels(source: MaterialSource, files: Record<string, string>
   return source;
 }
 
+/** Whether a picture is the one from last time: the same bytes, or the same pixels written out again. */
+function sameImage(a: ImageSource, b: ImageSource, file: string): boolean {
+  if (a.bytes === "missing") return false;
+  if (a.bytes === b.bytes) {
+    a.pixels ??= b.pixels;
+    return true;
+  }
+  if (!b.pixels) return false;
+  a.pixels ??= pixelsOf(file);
+  return a.pixels === b.pixels;
+}
+
 /** Whether a material would be made from the same things as last time. */
 export function sameSource(now: MaterialSource, before: MaterialSource | undefined, files: Record<string, string>): boolean {
   if (!before || now.recipe !== before.recipe || now.def !== before.def) return false;
   if (JSON.stringify(now.glow ?? null) !== JSON.stringify(before.glow ?? null)) return false;
   const slots = Object.keys(now.images).sort();
   if (slots.join() !== Object.keys(before.images ?? {}).sort().join()) return false;
-  for (const slot of slots) {
-    const a = now.images[slot], b = before.images[slot];
-    if (a.bytes === "missing") return false;
-    if (a.bytes === b.bytes) {
-      a.pixels ??= b.pixels;
-      continue;
-    }
-    // Other bytes: the same picture written out again counts as the same.
-    if (!b.pixels) return false;
-    a.pixels ??= pixelsOf(files[slot]);
-    if (a.pixels !== b.pixels) return false;
-  }
-  return true;
+  return slots.every((slot) => sameImage(now.images[slot], before.images[slot], files[slot]));
 }
+
+/** Every texture slot of EDGEmat's, for a material kept whole. */
+export const AllSlots: TextureSlot[] = ["baseColor", "roughness", "metal", "normal", "glow"];
+const SlotsOf: Record<string, TextureSlot[]> = { baseColor: ["baseColor"], orm: ["roughness", "metal"], normal: ["normal"], glow: ["glow"] };
+/** EDGEmat's file ending for each slot's texture: <material>_d01.xbm. */
+const Endings: Record<TextureSlot, string> = { baseColor: "d01", roughness: "r01", metal: "m01", normal: "n01", glow: "e01" };
+
+/**
+ * The texture slots of a changed material whose own picture is the same as last time: their textures stay. The
+ * material's values, and a glow's color and strength, are in the .mi; only the normal maps' green is in a texture.
+ */
+export function sameSlots(now: MaterialSource, before: MaterialSource | undefined, files: Record<string, string>): TextureSlot[] {
+  if (!before) return [];
+  const [recipe, green, ...rest] = now.recipe.split("/"), [recipe2, green2, ...rest2] = before.recipe.split("/");
+  if (recipe !== recipe2 || rest.join() !== rest2.join()) return [];
+  return Object.keys(now.images)
+    .filter((slot) => before.images?.[slot] && (slot !== "normal" || green === green2) && sameImage(now.images[slot], before.images[slot], files[slot]))
+    .flatMap((slot) => SlotsOf[slot] ?? []);
+}
+
+/** Which of a material's recorded textures are its own files in these slots (one shared with another part is that one's). */
+export const texturesIn = (textures: string[], stem: string, slots: TextureSlot[]): string[] => {
+  const own = new Set(slots.map((s) => `${stem}_${Endings[s]}.xbm`));
+  return textures.filter((t) => own.has(path.win32.basename(t).toLowerCase()));
+};
 
 /**
  * The model to look at, with only some of its materials, for EDGEmat's core to make just those. A temporary

@@ -2281,6 +2281,7 @@ async function addItemToProject(folder: string, title: string, startOver = false
     // A game prop (FMd): say it is a copy, and that its decals stay on the Desk for now.
     const gameWords = result.notes.filter((n) => /^A copy of the game's|stay on the Desk for now/.test(n)).map((n) => ` ${n}`).join("");
     const keptWords = result.kept.length ? ` ${result.kept.length === result.materials.length ? "Its materials are unchanged, so they were kept" : `${result.kept.length} of its ${result.materials.length} materials are unchanged and were kept`}.` : "";
+    const texturesWords = result.texturesKept ? ` ${result.texturesKept} unchanged texture${result.texturesKept > 1 ? "s were" : " was"} kept in what was made again.` : "";
     const swappedWords = result.swapped.length ? ` ${result.swapped.map((s) => partName(s.material)).join(", ")} ${result.swapped.length > 1 ? "keep the materials" : "keeps the material"} you gave ${result.swapped.length > 1 ? "them" : "it"}.` : "";
     // Weathered looks: each its own entity to place; a part left unweathered says why (in the log too).
     const lookWords = result.looks
@@ -2290,13 +2291,13 @@ async function addItemToProject(folder: string, title: string, startOver = false
         return l.parts.length || l.decals.length ? ` The look ${name} is ${path.win32.basename(l.entity)}${skipped}.` : ` The look ${name} isn't in the project: ${l.skipped[0]?.why ?? "nothing to weather"}.`;
       })
       .join("");
-    const again = result.kept.length || result.swapped.length ? ["Start Over..."] : [];
+    const again = result.kept.length || result.texturesKept || result.swapped.length ? ["Start Over..."] : [];
     const meshFile = path.join(project.archive, ...result.mesh.split("\\"));
     if (thenEdgemat) await openInEdgemat(meshFile);
     const reveal = revealLabel();
     const actions = [...(hasEdgemat() && !thenEdgemat ? ["Open in EDGEmat"] : []), ...(packAndPlay() ? ["Pack and Play"] : []), reveal, ...again];
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${motionSaid(result)}${lookWords}${gameWords}`,
+      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${texturesWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${motionSaid(result)}${lookWords}${gameWords}`,
       ...actions,
     );
     if (pick === "Start Over...") {

@@ -37,7 +37,7 @@ export { projectCarLooks, projectMeshes, projectProps, propRecords, ProjectProps
 export { filterMeshes, gameMeshes, gameMeshesFile, keptGameMeshes, MeshTree, searchWords, SearchMinLetters, type MeshNode } from "./gameAssets";
 export { compileFilter } from "./treeFilter";
 export { canUndoMatch, matchMaterials, undoMatch, whyKept, LitShare, PictureVariation, type MatchPassRequest, type MatchPassResult, type MatchRow, type MatchState } from "./matchMaterials";
-export { canMatch, kindsFor, NeedsMatch } from "./matchBuild";
+export { benchNormal, canMatch, kindsFor, NeedsMatch } from "./matchBuild";
 export {
   editDirOf, editingDir, editMeshFile, editPartLayers, editSetupFile, openedPartEdit, openPartEdit, readPartEdit, takePartEdit,
   type LayerNow, type PartEdit, type TakenEdit,
