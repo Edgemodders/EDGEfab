@@ -22,7 +22,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 |---|---|---|---|---|
 | [Connect an Assistant](#connect-an-assistant) | Offline by Claude (a scratch home folder, stand-in commands); VS Code by EDGEweb's script; the owner's own assistants (EF21) | The EDGE tools' convention | 2026-12-28 | Part A **pass** (12 tests, one skipped where Windows makes no links). Part B **pass** (EDGEweb by script, 2026-12-28, all 7 steps; the app rows' words shortened after). Part C (the owner's, EF21) not run |
 | [EDGEfab on Linux](#edgefab-on-linux) | Offline by Claude (WSL's Ubuntu, REDbridge's first Linux build, the game's files); by hand on the owner's Linux laptop | #14, with EDGEkit #11 | 2026-12-24 | Part A **pass** but for pictures, which that REDbridge can't make on Linux. Part B (L1 to L6) **not run**: needs REDbridge's `linux-native` build, REDcode's and EDGEmat's Linux packages and a build-only run of EDGEfab's Release workflow |
-| [F3 and FM: the phase tests](#f3-and-fm-the-phase-tests) | In the game, with EDGEbuilder: EDGEweb's run, or the owner | F3, FM | | **Not run.** Found missing 2026-12-30: each stage of F3 passed, the phase's own test never ran |
+| [F3 and FM: the phase tests](#f3-and-fm-the-phase-tests) | The mod made offline by Claude (`scripts/phase-mod.mjs`); in the game, with EDGEbuilder: EDGEweb's run, or the owner | F3, FM | 2026-12-30 | The mod is made, its 12 checks **pass**. In the game **not run**: it waits for the owner's yes to deploy. Found missing 2026-12-30: each stage of F3 passed, the phase's own test never ran |
 | [Open in EDGEfab on REDcode's 3D view](#open-in-edgefab-on-redcodes-3d-view) | In VS Code | F1 | 2026-12-28 | **Pass**, all 5 steps (step 5 by EDGEweb's script, 2026-12-28) |
 | [A model split into parts keeps them](#a-model-split-into-parts-keeps-them) | Automated; REDbridge for step 2; step 3 in the game | F1 | 2026-12-23 | Steps 1 and 2 **pass**; step 3 (the game) not run |
 | [Search and Filter in the side bar views](#search-and-filter-in-the-side-bar-views) | Offline by Claude (an adversarial review in five rounds; `scripts/viewquery-check.mjs`); on screen by EDGEweb's script | The EDGE tools' convention | 2026-12-28 | Part A **pass**: the review's 17 findings over five rounds all fixed (the fifth found nothing against the rule), the helper's check 22 of 22. Part B **pass** (EDGEweb, on screen): run 1 found 5, fixed the same night; run 2 on `ffbeca0` all 18 as expected. The Pictures tab's buttons answer as the rest of EDGEfab's do: "Yes" (the owner, 2026-12-26). Since then: rows keep their open state across a filter (helper's check 27 of 27), and one Clear button (2026-12-23, seen on the Desk by Claude, run 3), and a filled funnel with folded rows staying folded (2026-12-25, helper's check 46 of 46), all **as expected** on screen on `ea2165b` (EDGEweb by script, 2026-12-28); the palette's Clear commands named by their view after it. The filled magnifier (2026-12-28): offline **pass**; on screen all 4 steps **as expected** on `7fa938f` (EDGEweb by script, the same day) |
@@ -155,7 +155,16 @@ The owner, 2026-12-23: a building split into parts on Tripo's site and exported 
 
 The build plan gives each phase a test of its own. F3's: a prop from a `.blend` and one from an FBX end up in an EDGEbuilder scene. FM's: a game prop and a Desk prop each get rust as a new appearance, seen in the game beside their clean look (a decal on a Desk prop was seen in FMb's part C; a game prop's decals stay on the Desk). F3a to F3d and FMa to FMd passed one by one, mostly through previews, so these two, on props added to a project and packed as a modder does it, are left. A model split into parts has its last step in the same sitting.
 
-**Before:** the test mod in the game (the owner's yes to deploy it), V outdoors on open, level ground, REDnode and EDGEbuilder running.
+**The mod, offline:** in `extensions/edgefab`, after `npm run build:edgemat`: `node scripts/phase-mod.mjs --edgemat <EDGEmat's core, bundled> --project <folder>` (under two minutes; Blender, REDbridge and the game's files, not the game running). It makes the props, adds them to one project as a modder does, checks what went in and packs it. Made 2026-12-30 in `Projects\EDGEfab_Phase` (outside this repo), packed in its `tests\edgefab_phase\`. Under `edgefab_phase\props\`:
+
+| Prop | Entities |
+|---|---|
+| From the `.blend` | `crate_blend\crate_blend.ent`, `crate_blend_rusty.ent` in the same folder |
+| From the FBX | `crate_fbx\crate_fbx.ent` |
+| The game's air conditioner, a copy | `rich_airconditioner_a\rich_airconditioner_a.ent`, `rich_airconditioner_a_rusty.ent` in the same folder. The game's own mesh to put beside it: `base\environment\decoration\electronics\appliances\rich_airconditioner\rich_airconditioner_a.mesh` |
+| 27 parts: a dark wall with 26 balls, each its own color round the color wheel, in rows of 7, 6, 7 and 6 | `board27\board27.ent` |
+
+**Before:** the mod in the game (added to EDGEdeck's library, then the owner's yes to deploy it), V outdoors on open, level ground, REDnode and EDGEbuilder running.
 
 | Step | Do | Should see |
 |---|---|---|
@@ -163,9 +172,11 @@ The build plan gives each phase a test of its own. F3's: a prop from a `.blend` 
 | 2 | Walk V into each | V stops at each |
 | 3 | Leave the scene, load a save, open the scene again | Both are back where they were |
 | 4 | Put the game's air conditioner, its copy and its rusty look side by side; the same with the Desk prop, clean and rusty | Rust on the rusty ones only; the copy looks like the game's own |
-| 5 | Put the prop of 27 parts down; look from 3, 15 and 40 m | Every part there each time, none missing, doubled or black |
+| 5 | Put the prop of 27 parts down; look from 3, 15 and 40 m | All 26 balls and the wall there each time, none missing, doubled or black |
 
-Not run yet.
+| Run | Date | Build | Result |
+|---|---|---|---|
+| The mod | 2026-12-30 | `bd08732`, EDGEmat's core from its checkout (`d4522ca`), Blender 5.3 | **Pass, 12 of 12**: six entities; each rusty look one weathered part, its clean look kept; the 27 parts at three levels of detail (47,852, 23,932 and 10,168 triangles). Not in the game yet |
 
 ## Open in EDGEfab on REDcode's 3D view
 
