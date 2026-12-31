@@ -80,8 +80,8 @@ export function look(view) {
 /**
  * Moves or changes the Shadow Box's lamp. Leave out what should stay.
  * @tool
- * @param {{ around?: number, above?: number, distance?: number, brightness?: number, color?: string, beam?: number }} lamp around and above: degrees, as in look() (above 90 is straight overhead). distance: metres. brightness: in lumen, 4000 at first, 0 is off. color: #rrggbb. beam: how wide the lamp's light spreads, in degrees, 20 to 170, 75 at first. A low lamp (above 5 to 15) shows scratches and bumps. To compare materials side by side, light the floor evenly: above 90, distance 6, beam 150.
- * @returns {{ open: boolean, light: { around: number, above: number, distance: number, brightness: number, color: string, beam: number } }} The box as it is now.
+ * @param {{ around?: number, above?: number, distance?: number, brightness?: number, color?: string, beam?: number }} lamp around and above: degrees, as in look() (above 90 is straight overhead). distance: metres. brightness: in lumen, 0 is off; until one is set it follows the lamp's distance (75 times the distance squared), so a small object isn't washed out. color: #rrggbb. beam: how wide the lamp's light spreads, in degrees, 20 to 170, 75 at first. A low lamp (above 5 to 15) shows scratches and bumps. To compare materials side by side, light the floor evenly: above 90, distance 6, beam 150.
+ * @returns {{ open: boolean, light: { around: number, above: number, distance: number, brightness: number, color: string, beam: number, auto: boolean } }} The box as it is now. light.auto: nobody has set the brightness, so it follows the distance.
  */
 export function light(lamp) {
   return box.light(lamp);

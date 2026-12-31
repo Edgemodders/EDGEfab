@@ -43,6 +43,15 @@ export const MostObjects = 12;
 
 const rad = (d) => (d * Math.PI) / 180;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+/**
+ * The lamp's brightness by itself, in lumen: so many for its distance squared, so a small object with the lamp close gets
+ * the light a car gets from 6 m. A fixed 4,000 burnt out a small one (the drum at 2.6 m, EDGEweb, 2026-12-31: right at about
+ * 500); EDGEmat had found the same 75 on its own (2026-12-23).
+ */
+const Lit = 75;
+const litFor = (distance) => Math.round((Lit * distance ** 2) / 10) * 10;
+/** The lamp as the box opens with it. `auto`: its brightness follows its distance, until someone sets one. */
+const firstLight = () => ({ around: 65, above: 45, distance: 5.5, brightness: litFor(5.5), color: '#ffffff', beam: 75, auto: true });
 const recordFile = path.join(pkg.dataDir, 'open.json');
 
 // ---- the box's state ---------------------------------------------------------------------------------------------------
@@ -59,7 +68,7 @@ const box = {
   /** Turned by the mouse: every object round the middle of the floor. */
   yaw: 0,
   view: { around: 30, above: 12, distance: 3, height: 0.5, right: 0 },
-  light: { around: 65, above: 45, distance: 5.5, brightness: 4000, color: '#ffffff', beam: 75 },
+  light: firstLight(),
   time: 'stopped',
   note: '',
 };
@@ -338,6 +347,7 @@ function frame() {
   box.view = { around: 30, above: 12, distance: clamp((radius / Math.tan(rad(Fov / 2))) * 1.1, 0.3, Reach), height: height / 2, right: 0 };
   // A lamp a caller placed stays where they put it (EDGEmat's measuring, 2026-12-22: show() moved it in to 2.2 m).
   if (!lampPlaced) box.light.distance = clamp(radius * 2.5, 2.2, 6);
+  if (box.light.auto) box.light.brightness = litFor(box.light.distance);
   home = { ...box.view };
 }
 
@@ -468,7 +478,9 @@ async function giveBack() {
   room = lamp = camera = home = box.centre = null;
   box.open = false;
   interactive = false;
+  // The next one opens with the lamp as it is at first, not as the last tool or player left it (EDGEweb, 2026-12-31).
   lampPlaced = false;
+  box.light = firstLight();
   box.title = '';
   forget();
 }
@@ -535,6 +547,7 @@ export function show(list, { by = 'A package', title = '', files = [], time, kee
     if (fresh || (!keepView && !wanted.every((o) => before.has(o.key)))) {
       if (!keep) box.yaw = 0;
       frame();
+      await lampLook();
     }
     // Stopped last: something spawned into a stopped world may not draw itself.
     const want = time ?? (fresh ? 'stopped' : box.time);
@@ -591,16 +604,19 @@ export async function light(v = {}) {
   mustBeOpen();
   if (v.color !== undefined && !/^#[0-9a-f]{6}$/i.test(v.color)) throw new Error('A lamp color is #rrggbb, such as #ffd9a0.');
   const now = box.light;
+  const distance = clamp(num(v.distance, now.distance), 0.5, 8);
+  const auto = v.brightness === undefined && now.auto;
   box.light = {
     around: (((num(v.around, now.around) % 360) + 360) % 360),
     above: clamp(num(v.above, now.above), 0, 90),
-    distance: clamp(num(v.distance, now.distance), 0.5, 8),
-    brightness: clamp(num(v.brightness, now.brightness), 0, 100000),
+    distance,
+    brightness: auto ? litFor(distance) : clamp(num(v.brightness, now.brightness), 0, 100000),
     color: (v.color ?? now.color).toLowerCase(),
     beam: clamp(num(v.beam, now.beam ?? Beam), 20, 170),
+    auto,
   };
   if (v.distance !== undefined) lampPlaced = true;
-  if (v.brightness !== undefined || v.color !== undefined || v.beam !== undefined) await lampLook();
+  if (box.light.brightness !== now.brightness || v.color !== undefined || v.beam !== undefined) await lampLook();
   move('light');
   changed();
   return state();

@@ -30,7 +30,7 @@ const Box = {
   open: true, opening: false, mouse: true, by: "EDGEfab", title: "barrel_drum_a", yaw: 0, time: "stopped", note: "",
   objects: [{ key: "drum", title: "Oil drum", by: "EDGEfab" }],
   view: { around: 30, above: 12, distance: 2, height: 0.5, right: 0 },
-  light: { around: 65, above: 45, distance: 5, brightness: 4000, color: "#ffffff" },
+  light: { around: 65, above: 45, distance: 5, brightness: 512, color: "#ffffff" },
 };
 const Closed = { ...Box, open: false, title: "", objects: [] };
 
@@ -168,9 +168,11 @@ async function main() {
   };
   const el = (id, inner) => `document.getElementById("${id}")${inner ? `.shadowRoot.querySelector("${inner}")` : ""}`;
   const [, sy, sx] = await centre(el("bright", "input"));
+  const said = await wc.executeJavaScript(`document.getElementById("bright").shadowRoot.querySelector(".value").textContent`);
   posts.length = 0;
   await mouse("mouseDown", sx + 3, sy, "left");
   await mouse("mouseUp", sx + 3, sy, "left");
+  check("the lamp's 512 lm said beside its slider", said === "16% (512 lm)", said);
   check("the Lamp slider to 0", posts.some((p) => p.type === "light" && p.light.brightness === 0), JSON.stringify(posts));
   await click(el("time"));
   check("Let time run", posts.some((p) => p.type === "time" && p.time === "running"), JSON.stringify(posts));

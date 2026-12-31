@@ -177,6 +177,8 @@ try {
   check("show() opens it: a room over V high above the world (1,500 m), a lamp, a camera and the drum", a.open && roomAt?.x === 100 && roomAt.y === 200 && roomAt.z === 1500 && !!lampOf() && !!cam() && !!thing(/barrel_drum_a/), a.title);
   check("its own archive swapped in first", g.calls[0] === "reload edge_shadowbox.archive");
   const mid = { x: 100, y: 200, z: 1500 + 0.45 };
+  const lit = () => { const l = s.state().light; return l.auto && l.brightness === Math.round(7.5 * l.distance ** 2) * 10 && g.lumen === l.brightness; };
+  check("the lamp's brightness follows its distance: the drum isn't washed out", lit() && g.lumen < 700, `${g.lumen} lm at ${s.state().light.distance.toFixed(2)} m`);
   check("the camera and the lamp are aimed at its middle", off(cam(), mid) < 0.01 && off(lampOf(), mid) < 0.01, `${off(cam(), mid).toFixed(3)}°, ${off(lampOf(), mid).toFixed(3)}°`);
   check("near enough to fill the view, for a drum", a.view.distance > 0.8 && a.view.distance < 3, `${a.view.distance.toFixed(2)} m`);
   check("the view is the box's, the HUD hidden, time stopped under its own name", g.active === "edge_shadowbox_camera" && g.tier === 4 && g.paused && g.calls.at(-1) === "pause true EDGEShadowBox");
@@ -254,11 +256,13 @@ try {
   await page({ type: "reset" });
   check("a double click goes back", s.state().yaw === 0 && s.state().view.distance > 3);
   await page({ type: "light", light: { brightness: 9000, color: "#ff8000" } });
+  check("a brightness that was set stays, whatever comes in or moves", s.state().light.auto === false);
   check("the lamp's brightness and color", g.lumen === 9000 && g.color.Red === 255 && g.color.Green === 128 && g.color.Blue === 0);
 
   // ---- for measuring materials (EDGEmat's ask, 2026-12-22) ----------------------------------------------------------
   s.light({ above: 90, distance: 6, beam: 150 });
   await settle();
+  check("a lamp moved keeps the brightness that was set", g.lumen === 9000, `${g.lumen}`);
   const lampNow = lampOf();
   check("an even light: the lamp straight overhead, its beam 150° wide (inner 130°)", g.angles?.[0] === 130 && g.angles?.[1] === 150 && Math.hypot(lampNow.at.x - 100, lampNow.at.y - 200) < 0.01 && s.state().light.beam === 150);
   s.look({ above: 90, around: 30 });
@@ -301,6 +305,14 @@ try {
   check("open() for a package's own: where the floor is, time running", stage.open && stage.centre.z === 1500.02 && stage.half === 7 && !g.paused);
   await s.close();
   check("close() gives it all back", given());
+  await s.show([{ record: "Vehicle.x_car", size: { height: 1.4, width: 4.8 } }]);
+  const reopened = s.state().light;
+  check("the next one opens with the lamp as at first, brighter for a car", reopened.auto && reopened.color === "#ffffff" && reopened.beam === 75 && reopened.around === 65 && reopened.brightness === 2700 && g.lumen === 2700, JSON.stringify(reopened));
+  s.light({ distance: 4 });
+  await settle();
+  check("a lamp moved by a caller who set no brightness: it follows", s.state().light.brightness === 1200 && g.lumen === 1200, `${g.lumen}`);
+  await s.close();
+  check("and closed again", given());
 
   // Opened with F10 already on, as right after Allow: a click outside or Esc still closes it.
   await gameState({ overlay: "interactive" });

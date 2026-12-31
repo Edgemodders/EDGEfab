@@ -1366,7 +1366,7 @@ server.registerTool(
       "action 'show' puts one thing in it: `prop`, a Desk prop by name or folder (packed as a preview with no project needed: a few minutes the first time, seconds after, only changed materials made again), with `look` for one of its weathered looks; " +
       "or something the game already has: `mesh`, `entity` (an .ent) or `record` (a TweakDB record, such as Vehicle.v_sport2_quadra_type66_player), with `appearance`. Showing the same thing again keeps the view, so a change can be compared. " +
       "`beside` puts it next to what is there, that many metres to the side, to compare two. `compare: true` with a Desk prop whose parts have game materials (fab_material) shows it with them beside the same prop as made, on its own textures (the first time builds the second one too). " +
-      "action 'view' moves what you give: `turn` (the object's angle), `around`, `above`, `distance` (0.05 m for a close-up), `brightness` (lumen, 4000 at first), `lamp_around`, `lamp_above` (5 to 15 shows bumps and scratches). " +
+      "action 'view' moves what you give: `turn` (the object's angle), `around`, `above`, `distance` (0.05 m for a close-up), `brightness` (lumen; until set it suits the object's size, about 400 for a small prop and 2700 for a car), `lamp_around`, `lamp_above` (5 to 15 shows bumps and scratches). " +
       "action 'state' says what is in it; 'close' gives the game back. To see it yourself, use REDnode's game_image after 'show'.",
     inputSchema: {
       action: z.enum(["show", "view", "state", "close"]).default("show"),

@@ -33,7 +33,7 @@
     <div id="title"></div>
     <div id="by" class="dim"></div>
     <div id="things"></div>
-    <rn-slider id="bright" label="Lamp" min="0" max="20000" step="250" value="4000" unit=" lm"></rn-slider>
+    <rn-slider id="bright" label="Lamp" min="0" max="100" step="0.5" value="0" unit="%"></rn-slider>
     <rn-toggle id="time" label="Let time run"></rn-toggle>
     <div class="row">
       <rn-button id="reset" variant="ghost">Reset View</rn-button>
@@ -48,6 +48,9 @@
 
   const $ = (id) => document.getElementById(id);
   const view = $('view');
+  // The lamp's slider is finer at the low end, where small objects need it: 1% is 2 lm, 16% 512, 100% 20,000.
+  const lumen = (percent) => Math.round(2 * percent ** 2);
+  const lampSays = (lm) => $('bright').setAttribute('unit', `% (${Math.round(lm)} lm)`);
   let state = { open: false };
 
   channel.on((m) => {
@@ -59,7 +62,8 @@
     $('title').textContent = state.title || 'Nothing in it yet';
     $('by').textContent = state.by ? `from ${state.by}` : '';
     $('note').textContent = state.note ?? '';
-    $('bright').value = state.light.brightness;
+    $('bright').value = Math.min(100, Math.round(Math.sqrt(state.light.brightness / 2) * 2) / 2);
+    lampSays(state.light.brightness);
     $('time').checked = state.time === 'running';
     // One object is the title; more get a row each, to take one out.
     $('things').replaceChildren(
@@ -123,7 +127,8 @@
     channel.post({ type: 'close' });
   });
 
-  $('bright').addEventListener('change', (e) => channel.post({ type: 'light', light: { brightness: Number(e.detail?.value ?? $('bright').value) } }));
+  $('bright').addEventListener('input', (e) => lampSays(lumen(Number(e.detail?.value ?? $('bright').value))));
+  $('bright').addEventListener('change', (e) => channel.post({ type: 'light', light: { brightness: lumen(Number(e.detail?.value ?? $('bright').value)) } }));
   $('time').addEventListener('change', (e) => channel.post({ type: 'time', time: (e.detail?.checked ?? $('time').checked) ? 'running' : 'stopped' }));
   $('reset').addEventListener('click', () => channel.post({ type: 'reset' }));
   $('done').addEventListener('click', () => channel.post({ type: 'close' }));
