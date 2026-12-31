@@ -208,8 +208,25 @@ try {
   const st = s.state();
   check("shown again, changed: its files swapped in, the view kept", g.calls.includes("reload edgefab_preview.archive") && st.view.distance === 0.4 && st.view.around === 200 && st.objects.length === 1);
   check("one drum, not two", [...g.spawned.values()].filter((e) => /barrel/.test(e.o.mesh ?? "")).length === 1);
+  g.spawned.delete(st.objects[0].entityId); // as REDnode does: the old one out, the new one in, then the handlers
+  g.spawned.set("777", { id: { hash: "777" }, o: { mesh: Drum } });
   for (const h of on.respawn) h({ hash: st.objects[0].entityId }, { hash: "777" });
   check("one REDnode spawned again after a swap is followed", s.state().objects[0].entityId === "777");
+  // A swap with refresh, then show() before REDnode has made the old one again: its copy comes late.
+  const drums = () => [...g.spawned.values()].filter((e) => /barrel/.test(e.o.mesh ?? "")).length;
+  const late = (before, hash) => {
+    g.spawned.set(hash, { id: { hash }, o: { mesh: Drum } });
+    for (const h of on.respawn) h({ hash: before }, { hash });
+  };
+  await s.show([{ mesh: Drum, title: "Drum" }]);
+  const was = s.state().objects[0].entityId;
+  await s.show([{ mesh: Drum, title: "Drum" }]);
+  late(was, "888");
+  await settle();
+  check("a copy REDnode makes of one already replaced is taken out", drums() === 1 && s.state().objects[0].entityId !== "888" && !g.spawned.has("888"));
+  late("12345", "889");
+  await settle();
+  check("a copy of something the box never had is left alone", g.spawned.delete("889"));
   check("a broken file is refused by name", /broken\.archive did not load: not an archive/.test(await refused(() => s.show([{ mesh: Drum }], { files: [path.join(tmp, "broken.archive")] }))));
   check("a file that isn't an archive is refused", /is not one/.test(await refused(() => s.show([{ mesh: Drum }], { files: ["C:\\x\\y.exe"] }))));
   check("two kinds in one object are refused", /An object is one of/.test(await refused(() => s.show([{ mesh: Drum, record: "Vehicle.x" }]))));

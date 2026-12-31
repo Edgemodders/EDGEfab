@@ -297,6 +297,14 @@ function keysApart(wanted, keep) {
 const spawnOf = ({ record, entity, mesh, appearance }) =>
   mesh ? { mesh, ...(appearance ? { meshAppearance: appearance } : {}) } : { ...(record ? { record } : { template: entity }), ...(appearance ? { appearance } : {}) };
 
+// What the box took out: REDnode may be making one of them again after an archive swap, and its copy comes a second or
+// two later (EDGEweb, 2026-12-30: two of one object in one place, see-through parts drawn twice).
+const gone = new Set();
+async function letGo(id) {
+  gone.add(id.hash);
+  await world.remove(id).catch(() => false);
+}
+
 async function put(o) {
   const old = objects.get(o.key);
   if (!old && objects.size >= MostObjects) throw new Error(`The Shadow Box holds ${MostObjects} objects at most.`);
@@ -308,14 +316,14 @@ async function put(o) {
     throw new Error(`${o.title} did not come into the box: ${err.message}. Is its file in the game?`);
   }
   // The new one is in before the old one goes, so a changed object never leaves the box empty.
-  if (old?.id) await world.remove(old.id).catch(() => false);
   objects.set(o.key, { ...o, id });
+  if (old?.id) await letGo(old.id);
 }
 async function take(key) {
   const o = objects.get(key);
   if (!o) return false;
   objects.delete(key);
-  if (o.id) await world.remove(o.id).catch(() => false);
+  if (o.id) await letGo(o.id);
   return true;
 }
 
@@ -449,7 +457,9 @@ async function giveBack() {
   if (was.tier !== undefined) await tries('The HUD', () => sceneTier(was.tier));
   if (was.volumes) await tries('The sound', () => volumes(was.volumes));
   if (was.restricted) await tries("V's weapons and movement", () => restrict(false));
-  for (const s of world.spawned()) await world.remove(s.id).catch(() => false);
+  // One being made again right now is in neither list of REDnode's, so the box's own ids count too.
+  for (const id of [room, lamp?.id, camera?.id, ...[...objects.values()].map((o) => o.id)]) if (id) gone.add(id.hash);
+  for (const s of world.spawned()) await letGo(s.id);
   if (took) await ui.takeMouse(false).catch(() => undefined);
   took = false;
   await ui.solo(false).catch(() => undefined);
@@ -658,6 +668,8 @@ channel.on((m) => {
 
 // A spawn REDnode made again after an archive swap (a tool's changed file) has a new id.
 world.onRespawn((before, after) => {
+  // Its copy of something the box has let go of: nobody else would take it out.
+  if (gone.has(before.hash)) return void letGo(after);
   for (const o of objects.values()) if (o.id?.hash === before.hash) o.id = after;
   move('objects');
 });
