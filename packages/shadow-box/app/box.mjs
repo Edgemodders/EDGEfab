@@ -43,13 +43,15 @@ export const MostObjects = 12;
 
 const rad = (d) => (d * Math.PI) / 180;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const NoMouse = "The Shadow Box couldn't take the mouse: allow Solo for it in REDnode's Mod Manager (F10). Press F10 once meanwhile.";
+/** The same once F10 is on: the panel shows only then, so this is what the player reads. */
+const NoMouseNext = "To have the mouse here without F10, allow Solo for the Shadow Box in REDnode's Mod Manager.";
 /**
- * The lamp's brightness by itself, in lumen: so many for its distance squared, so a small object with the lamp close gets
- * the light a car gets from 6 m. A fixed 4,000 burnt out a small one (the drum at 2.6 m, EDGEweb, 2026-12-31: right at about
- * 500); EDGEmat had found the same 75 on its own (2026-12-23).
+ * The lamp's brightness by itself, in lumen, by its distance, as seen in the game: 360 at 2.2 m, where a small object has
+ * it (the drum in its own colours), about 540 at 2.6 m, and 4,000 at 6 m, where a car has it. A fixed 4,000 burnt out the
+ * small ones; the distance squared alone, 2,700 for a car, left its wheels and front in the dark (EDGEweb, 2026-12-31).
  */
-const Lit = 75;
-const litFor = (distance) => Math.round((Lit * distance ** 2) / 10) * 10;
+const litFor = (distance) => Math.round((360 * (distance / 2.2) ** 2.4) / 10) * 10;
 /** The lamp as the box opens with it. `auto`: its brightness follows its distance, until someone sets one. */
 const firstLight = () => ({ around: 65, above: 45, distance: 5.5, brightness: litFor(5.5), color: '#ffffff', beam: 75, auto: true });
 const recordFile = path.join(pkg.dataDir, 'open.json');
@@ -436,7 +438,7 @@ async function makeRoom() {
       took = await ui.takeMouse(true).catch((err) => (console.log(`The mouse stays the game's: ${err.message}`), false));
       // Refused, most often for want of the Solo permission (reset after an update, the owner's sitting of 2026-12-21):
       // said, so the player knows why F10 is needed and how to have the box take the mouse itself.
-      if (!took) box.note = "The Shadow Box couldn't take the mouse: allow Solo for it in REDnode's Mod Manager (F10). Press F10 once meanwhile.";
+      if (!took) box.note = NoMouse;
     }
     // The world's glowing pins stay out of the room (REDnode 0.102.2, #75). They come back when solo ends.
     if (typeof ui.hidePins === 'function') await ui.hidePins(true).catch((err) => console.log(`The world pins stay: ${err.message}`));
@@ -707,6 +709,7 @@ game.onState((s) => {
   if (!box.open) return;
   if (s.overlay === 'interactive') {
     interactive = true;
+    if (box.note === NoMouse) box.note = NoMouseNext;
     if (before.overlay !== s.overlay) changed();
   }
   // Esc, F10 or a click outside: the player is done with the box. One opened from the desktop stays until then.
