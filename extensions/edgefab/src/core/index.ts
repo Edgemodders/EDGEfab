@@ -44,6 +44,7 @@ export {
 export { cornerShape, facadePieces, readFaces, roofTiles, type CornerShape, type Face } from "./kitFaces";
 export * from "./building";
 export * from "./buildingItem";
+export * from "./buildingPlace";
 export * from "./buildingWear";
 export { weatheredBuilding, wearZone } from "./buildingWeather";
 export { drawPlaced, keepMeshes, trianglesOf, type DrawPlacedRequest, type DrawPlacedResult, type PlacedThing } from "./placed";

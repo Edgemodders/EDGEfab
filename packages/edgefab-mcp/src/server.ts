@@ -27,7 +27,7 @@ import {
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
   findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps, packPreview,
-  describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, readBuilding, swapsFor, undoBuilding, BuildingKinds, BuildingRecipes, keptKit, LookAreas, looksOn, paintOf, type LookArea, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
+  describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, placeBuilding, projectBuildings, takeOutBuilding, readRecord, readBuilding, swapsFor, undoBuilding, BuildingKinds, BuildingRecipes, keptKit, LookAreas, looksOn, paintOf, type LookArea, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
   lookPainted, plainThing, sayPainted, thingsOn,
@@ -990,12 +990,14 @@ server.registerTool(
     annotations: OnThisPc,
     description:
       "Buildings from words (the extension's Make a Building... and Change Building...), and the game's building kits they are put together from (Building Kits...): about 22 styles, each read into an index of its pieces. " +
-      "The game's files are only read. A building is its outside only (walls, windows, doors, shop fronts, corners, balconies, a roof), kept on the Desk as a <name>.building.asset item; putting it into a project or the world is a later stage, not built yet. " +
+      "The game's files are only read. A building is its outside only (walls, windows, doors, shop fronts, corners, balconies, a roof), kept on the Desk as a <name>.building.asset item until 'place' stands it in the city. " +
       "action 'make': `words` (such as 'a four-storey Kabuki corner block with a shop on the ground floor'), read by simple rules, and `plan` for what you want exactly, which wins over the words: prefer `plan` for anything the words might not carry. Returns `view`, a GLB for REDcode's 3D view, the plan it got (sizes are rounded to whole pieces) and notes. The first building of a style takes one to three minutes, later ones seconds to a minute. " +
       "action 'change': `building` (its Desk name or folder) with `words` ('two more floors', 'no balconies', 'another version', 'a green ground floor', 'rusty', 'abandoned', 'clean') or `plan` fields; the rest stays. " +
       "Looks and weathering: plan.look for the whole building, plan.looks for a part of it, plan.weathering for rust, grime, peeling walls and dust baked from the building's own shape. The mixes: " + BuildingRecipes.map((r) => `${r.title} (${r.detail})`).join("; ") + ". Weathered pieces take 5 to 10 seconds each the first time, so a minute or two a building, then are kept. " +
       "action 'describe': `building`: its plan and every piece by slot; with `slot`, the pieces that fit there instead. A slot is '<side> <row>-<piece>', such as 'front 2-3' (row 1 is the ground floor, piece 0 the corner); swap with action 'change' and plan.swaps { 'front 2-3': '<piece name>' }. " +
       "action 'undo': `building`: its last change undone (again: put back). " +
+      "action 'place': `building` stood in the city, in `project`: an EDGEbuilder scene of its pieces (source/scenes/<name>.scene.json), its weathering as copies of the game's meshes with looks of their own, one unseen solid box so V can't walk through it, `base` rows of wall under the ground for slopes, and baked (an .xl for ArchiveXL). `at`: the foot of its front wall's middle, x, y, z; `turn`: degrees left, 0 its front to the south, 90 east, 180 north, 270 west. Where V stands comes from REDnode's game_state in a running game: with V facing the spot, `turn` is V's yaw, and `at` some metres ahead of V on the ground. Placed again without `at` it takes its changes and stays where it stands, moved in EDGEbuilder or not; pieces changed by hand there stop it unless `force`. Then pack the project; the game has to be started again to take it. A minute or so for a weathered building. Without `building`: the buildings the project has. " +
+      "action 'take_out': `building` out of `project`, every file placing it wrote; it stays on the Desk, and what the modder added to its scene stays. " +
       "action 'kits': the styles, with what each looks like. " +
       "action 'kit': one style (`kit`: its id, title or words such as 'kabuki f'): how many pieces of each kind, its storey height, its looks (the pieces that have each, and how often its places in the city use it). About 10 seconds the first time, then kept until the game updates (`rebuild` reads it again). " +
       "action 'pieces': its pieces, narrowed by `kind`, `storey`, `corner`, `width`, `look`, `used`: each one's mesh, size in metres, looks, and `with`, the panes of glass the city puts in it. " +
@@ -1003,7 +1005,7 @@ server.registerTool(
       "action 'show': its pieces side by side, kind after kind, as `view`, a GLB for REDcode's 3D view, in a `look` it has, or only some `kinds`; about two minutes the first time, then seconds. The colors are close to the game's, not exact. " +
       "Needs REDbridge (the game's files, not the game running), but for 'kits'.",
     inputSchema: {
-      action: z.enum(["kits", "kit", "pieces", "show", "make", "change", "describe", "undo"]).default("kits"),
+      action: z.enum(["kits", "kit", "pieces", "show", "make", "change", "describe", "undo", "place", "take_out"]).default("kits"),
       words: z.string().optional().describe("For 'make' and 'change': the building, or the change, in words."),
       plan: z
         .object({
@@ -1035,7 +1037,12 @@ server.registerTool(
         .strict()
         .optional()
         .describe("For 'make' and 'change': the plan's fields set exactly, over the words."),
-      building: z.string().optional().describe("For 'change', 'describe' and 'undo': the building on the Desk, its name or folder."),
+      building: z.string().optional().describe("For 'change', 'describe', 'undo', 'place' and 'take_out': the building on the Desk, its name or folder."),
+      project: z.string().optional().describe("For 'place' and 'take_out': the WolvenKit project: its folder, its .cpmodproj, or its source\\archive."),
+      at: z.array(z.number()).length(3).optional().describe("For 'place': [x, y, z] in the city, metres."),
+      turn: z.number().optional().describe("For 'place': degrees left, seen from above; 0: its front faces south."),
+      base: z.number().int().min(0).max(4).optional().describe("For 'place': storeys of plain wall under the ground; 1 unless said, 0 on flat paving."),
+      force: z.boolean().optional().describe("For 'place': put pieces changed by hand in its scene back. Ask the modder first."),
       slot: z.string().optional().describe("For 'describe': one place, to see what fits there."),
       name: z.string().optional().describe("For 'make': its name on the Desk; default the style's."),
       kit: z.string().optional().describe("The style: its id (wat_kab_building_f), its title (Kabuki F) or words of it."),
@@ -1050,10 +1057,25 @@ server.registerTool(
       rebuild: z.boolean().optional().describe("Read the kit from the game again."),
     },
   },
-  async ({ action, kit: words, kind, kinds, storey, corner, width, look, used, broken, rebuild, words: said, plan, building, slot, name }) => {
+  async ({ action, kit: words, kind, kinds, storey, corner, width, look, used, broken, rebuild, words: said, plan, building, slot, name, project, at, turn, base, force }) => {
     try {
       const made = (r: BuildingResult) => text({ building: r.name, folder: r.folder, title: r.title, view: r.view, is: describePlan(r.building.plan), did: r.said, plan: r.building.plan, height: r.building.height, pieces: r.drawn, notes: r.notes, undo: r.building.before ? "action 'undo'" : undefined });
       if (action === "make") return made(await makeBuilding({ words: said, plan: plan as PlanFields | undefined, name, recipes: allRecipes(libraryRoot()), call: (await getBridge()).call, version: __VERSION__, base: deskDir(), log }));
+      if (action === "place" || action === "take_out") {
+        if (!project) throw new Error("Pass project: the WolvenKit project the building goes into.");
+        const folders = projectFolders(project);
+        if (!folders) throw new Error(`${project} is not a WolvenKit project.`);
+        const there = () => projectBuildings(folders).map((b) => ({ building: b.asset.name, at: b.at, turn: b.turn, base: b.base, scene: b.scene, sector: b.sector }));
+        if (!building) return text({ project: folders.name, buildings: there() });
+        const folder = isBuildingItem(building) && path.isAbsolute(building) ? building : path.join(deskDir(), `${building.replace(/\.building\.asset$/, "")}.building.asset`);
+        if (action === "take_out") {
+          const id = fs.existsSync(path.join(folder, "asset.json")) ? readRecord<{ id: string }>(folder).id : undefined;
+          const known = projectBuildings(folders).find((b) => b.asset.id === id);
+          return text({ project: folders.name, ...takeOutBuilding(folders, known?.asset.id ?? building), left: there() });
+        }
+        const r = await placeBuilding({ folder, project: folders, call: (await getBridge()).call, at: at as [number, number, number] | undefined, turn, base, force, version: __VERSION__, log });
+        return text({ ...r, files: r.files.length, next: "Pack the project (REDcode), then start the game: the city takes a new building as the game starts. Needs ArchiveXL." });
+      }
       if (action === "change" || action === "describe" || action === "undo") {
         if (!building) throw new Error("Pass building: the building's name on the Desk (fab_desk lists them).");
         const folder = isBuildingItem(building) && path.isAbsolute(building) ? building : path.join(deskDir(), `${building.replace(/\.building\.asset$/, "")}.building.asset`);

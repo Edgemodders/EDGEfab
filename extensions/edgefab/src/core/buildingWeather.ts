@@ -9,14 +9,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import {
-  applyLayerEdit, layerDefault, LayerFields, loadMicroblends, loadSurfaceTextures, MaskSize, meshMaterials, openSetup, presetNames, renderMaterials, templateOf, withSetup,
-  type Library, type OpenedSetup, type Setup, type SetupLayer,
+  applyLayerEdit, layerDefault, LayerFields, loadMicroblends, loadSurfaceTextures, MaskSize, meshMaterials, openSetup, parseSetup, presetNames, renderMaterials, setupToJson, templateOf, withSetup,
+  type BridgeClient, type Library, type MaskSet, type MaterialUse, type OpenedSetup, type Setup, type SetupLayer,
 } from "@edgemodders/edgemat-core";
 import type { BuildingPart } from "./building";
 import { buildingKind, type BuildingKind, type BuildingWeathering } from "./buildingWear";
 import { slug } from "./config";
 import { encodePng, type Pixels } from "./pixels";
-import { trianglesOf, type PieceTriangles, type Pictures, type PlacedThing, type WearHook } from "./placed";
+import { trianglesOf, type MeshInfo, type PieceTriangles, type Pictures, type PlacedThing, type WearHook } from "./placed";
 import { bendAt, Bvh, ColumnGrid, dilate, hash, ModelBuilder, PointGrid, rasterize, sampleSurface, smooth, texelOcclusion, type Model, type WeatherModel } from "./weather";
 
 /** Raised when the same building's weathering would come out different. */
@@ -29,6 +29,7 @@ const MostLayers = 20;
 /** The part of the building a piece stands in: what the same mesh is weathered alike in. */
 export function wearZone(p: BuildingPart, rows: number): string | undefined {
   if (p.role === "glass") return undefined;
+  if (p.slot.startsWith("base ")) return "ground"; // the row under the street wears what the ground floor's does
   const row = Number(/^(?:front|right|back|left) (\d+)-/.exec(p.slot)?.[1] ?? 0);
   if (!row) return p.role === "roof" || p.role === "edge" ? p.role : "mid";
   return row === 1 ? "ground" : row === rows ? "top" : "mid";
@@ -293,60 +294,145 @@ export function withKind(setup: Setup, kind: BuildingKind, metres: number, lib: 
   ).setup;
 }
 
+// ---------------------------------------------------------------- which pieces, and one of them weathered
+
+/** What a bake needs around it: the game through REDbridge, EDGEmat's library, and the pieces' own shapes. */
+export interface WearAt {
+  bridge: BridgeClient;
+  lib: Library;
+  /** EDGEmat's working folder. */
+  dir: string;
+  store: string;
+  infos: Map<string, MeshInfo>;
+  chunksOf(mesh: string, look: string): string[];
+}
+
+/** One of a piece's materials with its weathering on top. */
+export interface WornMaterial {
+  use: MaterialUse;
+  own: OpenedSetup;
+  /** The setup with the kinds' layers, and every layer's mask, the piece's own first. */
+  setup: Setup;
+  masks: MaskSet;
+}
+
+export interface WearPlan {
+  kinds: BuildingKind[];
+  /** Pieces weathered alike, by `mesh@look@zone`. */
+  groups: Map<string, BuildingPart[]>;
+  /** The group a piece belongs to; undefined for one that wears nothing. */
+  placeOf(p: PlacedThing): string | undefined;
+  /** The copy of a group its weathering is baked from, with what stands around it, and what it is kept under. */
+  of(place: string): { rep: BuildingPart; box: Box; near: ReturnType<typeof neighbours>; key: string };
+  tris: Map<string, PieceTriangles[]>;
+}
+
+/** A building's pieces by where they stand, each group baked from the copy nearest the middle of its side. */
+export async function wearPlan(at: Pick<WearAt, "store" | "infos" | "lib">, parts: BuildingPart[], w: BuildingWeathering): Promise<WearPlan> {
+  const kinds = w.kinds.map((k) => buildingKind(k)).filter((k): k is BuildingKind => !!k);
+  const rows = Math.max(1, ...parts.map((p) => Number(/^\w+ (\d+)-/.exec(p.slot)?.[1] ?? 1)));
+  const placeOf = (p: PlacedThing) => {
+    const zone = wearZone(p as BuildingPart, rows);
+    return zone && at.infos.has(p.mesh) ? `${p.mesh}@${p.look}@${zone}` : undefined;
+  };
+  const groups = new Map<string, BuildingPart[]>();
+  for (const p of parts) {
+    const k = placeOf(p);
+    if (k) groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  const middle = (l: BuildingPart[]) => {
+    const seen = l.filter((p) => p.role !== "behind");
+    const side = seen[0]?.slot.split(" ")[0];
+    const mine = (seen.length ? seen : l).filter((p) => !side || p.slot.startsWith(side));
+    const list = mine.length ? mine : l;
+    return list[Math.floor((list.length - 1) / 2)];
+  };
+  const tris = new Map<string, PieceTriangles[]>(), boxes = new Map<string, Box>();
+  for (const mesh of new Set(parts.map((p) => p.mesh))) {
+    if (!at.infos.has(mesh)) continue;
+    const t = await trianglesOf(at.store, mesh);
+    tris.set(mesh, t);
+    boxes.set(mesh, boxOf(t));
+  }
+  const found = new Map<string, ReturnType<WearPlan["of"]>>();
+  return {
+    kinds, groups, placeOf, tris,
+    of: (place) => {
+      const has = found.get(place);
+      if (has) return has;
+      const rep = middle(groups.get(place)!), box = boxes.get(rep.mesh)!, near = neighbours(rep, box, parts, boxes);
+      const key = createHash("sha1").update(JSON.stringify({
+        v: BuildingWearVersion, library: at.lib.key, mesh: rep.mesh, look: rep.look, kinds, amount: w.amount, seed: w.seed,
+        // The street matters to a piece near it only.
+        up: rep.at[2] < 4 ? round(rep.at[2]) : null,
+        near: near.map(({ thing, map }) => [thing.mesh, ...map(0, 0, 0).map(round), ...map(-1, 0, 0).map(round)].join()).sort(),
+      })).digest("hex").slice(0, 16);
+      const made = { rep, box, near, key };
+      found.set(place, made);
+      return made;
+    },
+  };
+}
+
+/**
+ * One group's layered materials weathered. What is baked is kept in the store, so a building that was drawn goes into
+ * the city without baking it again. `full`: a material had no room for every kind.
+ */
+export async function wearPiece(at: WearAt, plan: WearPlan, place: string, w: BuildingWeathering, each: (m: WornMaterial) => unknown): Promise<{ full: boolean }> {
+  const { rep, box, near, key } = plan.of(place), mine = plan.tris.get(rep.mesh)!;
+  const appearance = at.infos.get(rep.mesh)!.appearances.has(rep.look) ? rep.look : "default";
+  const uses = (await meshMaterials(at.bridge, rep.mesh, appearance))[0]?.materials.filter((m) => m.multilayered && m.setup && m.mask) ?? [];
+  const chunks = at.chunksOf(rep.mesh, rep.look);
+  let shape: PieceShape | undefined, full = false;
+  for (const use of uses) {
+    const worn = mine.filter((t) => t.uv && chunks[t.chunk] === use.name);
+    if (!worn.length) continue;
+    const own = await openSetup(at.bridge, at.lib, at.dir, { gamePath: use.setup! }, use.mask);
+    if (!own.masks) throw new Error(own.maskError ?? "its masks can't be read");
+    const on = plan.kinds.slice(0, Math.max(0, MostLayers - own.setup.layers.length));
+    if (on.length < plan.kinds.length) full = true;
+    if (!on.length) continue;
+    const keptIn = path.join(at.store, "worn", key), list = path.join(keptIn, `${slug(use.name, "material")}.json`);
+    const together = (setup: Setup, files: string[]) => ({ use, own, setup, masks: { ...own.masks!, name: `${own.masks!.name}_${key}_${slug(use.name, "m")}`, count: own.setup.layers.length + files.length, files: [...own.masks!.files.slice(0, own.setup.layers.length), ...files] } });
+    try {
+      const was = JSON.parse(fs.readFileSync(list, "utf8")) as { setup: never; files: string[] }, files = was.files.map((f) => path.join(keptIn, f));
+      if (files.length === on.length && files.every((f) => fs.existsSync(f))) {
+        await each(together(parseSetup(was.setup), files));
+        continue;
+      }
+    } catch {
+      // not kept yet
+    }
+    shape ??= shapeOf(mine, box, near.map(({ thing, map }) => ({ map, tris: plan.tris.get(thing.mesh) ?? [] })));
+    const made = drawKinds({ shape, chunks, entry: use.name, own, on, metres: metresPerUv(worn), w, ground: rep.at[2], dir: keptIn, lib: at.lib });
+    fs.writeFileSync(`${list}.tmp`, JSON.stringify({ setup: setupToJson(made.setup), files: made.files.map((f) => path.basename(f)) }));
+    fs.renameSync(`${list}.tmp`, list);
+    await each(together(made.setup, made.files));
+  }
+  return { full };
+}
+
 // ---------------------------------------------------------------- drawn
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Weathering for drawPlaced: which pieces wear it, and each one's pictures. */
 export function weatheredBuilding(parts: BuildingPart[], w: BuildingWeathering): WearHook {
-  return async ({ bridge, lib, dir, work, store, infos, chunksOf, keep, texturesDir, notes, log }) => {
+  return async ({ bridge, lib, dir, store, infos, chunksOf, keep, texturesDir, notes, log }) => {
     const pictures = new Map<string, Pictures>();
     const hashes = new Map<string, string>();
-    const kinds = w.kinds.map((k) => buildingKind(k)).filter((k): k is BuildingKind => !!k);
-    const rows = Math.max(1, ...parts.map((p) => Number(/^\w+ (\d+)-/.exec(p.slot)?.[1] ?? 1)));
-    const placeOf = (p: PlacedThing) => {
-      const zone = wearZone(p as BuildingPart, rows);
-      return zone && infos.has(p.mesh) ? `${p.mesh}@${p.look}@${zone}` : undefined;
-    };
+    if (!w.kinds.some((k) => buildingKind(k)) || !lib) return { of: () => undefined, pictures };
+    const plan = await wearPlan({ store, infos, lib }, parts, w), { groups } = plan;
     const of = (t: PlacedThing) => {
-      const k = placeOf(t);
+      const k = plan.placeOf(t);
       return k ? hashes.get(k) : undefined;
     };
-    if (!kinds.length || !lib) return { of, pictures };
 
-    // 1. The pieces, by where they stand, and one copy of each to weather from: the one nearest the middle of its side.
-    const groups = new Map<string, BuildingPart[]>();
-    for (const p of parts) {
-      const k = placeOf(p);
-      if (k) groups.set(k, [...(groups.get(k) ?? []), p]);
-    }
-    const middle = (l: BuildingPart[]) => {
-      const seen = l.filter((p) => p.role !== "behind");
-      const side = seen[0]?.slot.split(" ")[0];
-      const mine = (seen.length ? seen : l).filter((p) => !side || p.slot.startsWith(side));
-      const list = mine.length ? mine : l;
-      return list[Math.floor((list.length - 1) / 2)];
-    };
-    const tris = new Map<string, PieceTriangles[]>(), boxes = new Map<string, Box>();
-    for (const mesh of new Set(parts.map((p) => p.mesh))) {
-      if (!infos.has(mesh)) continue;
-      const t = await trianglesOf(store, mesh);
-      tris.set(mesh, t);
-      boxes.set(mesh, boxOf(t));
-    }
-
-    // 2. Each one drawn, or taken from what is kept.
+    // Each one drawn, or taken from what is kept.
     let n = 0, drawn = 0, full = 0;
-    for (const [place, list] of groups) {
+    for (const place of groups.keys()) {
       n++;
-      const rep = middle(list), box = boxes.get(rep.mesh)!;
-      const near = neighbours(rep, box, parts, boxes);
-      const made = createHash("sha1").update(JSON.stringify({
-        v: BuildingWearVersion, library: lib.key, mesh: rep.mesh, look: rep.look, kinds, amount: w.amount, seed: w.seed,
-        // The street matters to a piece near it only.
-        up: rep.at[2] < 4 ? round(rep.at[2]) : null,
-        near: near.map(({ thing, map }) => [thing.mesh, ...map(0, 0, 0).map(round), ...map(-1, 0, 0).map(round)].join()).sort(),
-      })).digest("hex").slice(0, 16);
+      const { rep, key: made } = plan.of(place);
       hashes.set(place, made);
       const file = path.join(texturesDir, `${slug(path.win32.basename(rep.mesh, ".mesh"), "piece")}_worn_${made}.json`);
       const take = (entries: Record<string, Pictures>) => {
@@ -365,27 +451,15 @@ export function weatheredBuilding(parts: BuildingPart[], w: BuildingWeathering):
       const entries: Record<string, Pictures> = {};
       try {
         const appearance = infos.get(rep.mesh)!.appearances.has(rep.look) ? rep.look : "default";
-        const uses = (await meshMaterials(bridge, rep.mesh, appearance))[0]?.materials.filter((m) => m.multilayered && m.setup && m.mask) ?? [];
-        const chunks = chunksOf(rep.mesh, rep.look);
-        let shape: PieceShape | undefined;
-        for (const use of uses) {
-          const mine = tris.get(rep.mesh)!.filter((t) => t.uv && chunks[t.chunk] === use.name);
-          if (!mine.length) continue;
-          shape ??= shapeOf(tris.get(rep.mesh)!, box, near.map(({ thing, map }) => ({ map, tris: tris.get(thing.mesh) ?? [] })));
-          const own = await openSetup(bridge, lib, dir, { gamePath: use.setup! }, use.mask);
-          if (!own.masks) throw new Error(own.maskError ?? "its masks can't be read");
-          const room = MostLayers - own.setup.layers.length;
-          const on = kinds.slice(0, Math.max(0, room));
-          if (on.length < kinds.length) full++;
-          if (!on.length) continue;
-          const e = drawKinds({ shape, chunks, entry: use.name, own, on, metres: metresPerUv(mine), w, ground: rep.at[2], dir: path.join(work, "worn", made), lib });
-          await loadMicroblends(bridge, dir, e.setup.layers.map((l) => l.microblend).filter(Boolean));
-          await loadSurfaceTextures(bridge, lib, dir, e.setup.layers.map((l) => l.material).filter(Boolean));
-          const opened = withSetup({ ...own, masks: e.masks }, e.setup, lib, dir);
+        const did = await wearPiece({ bridge, lib, dir, store, infos, chunksOf }, plan, place, w, async ({ use, own, setup, masks }) => {
+          await loadMicroblends(bridge, dir, setup.layers.map((l) => l.microblend).filter(Boolean));
+          await loadSurfaceTextures(bridge, lib, dir, setup.layers.map((l) => l.material).filter(Boolean));
+          const opened = withSetup({ ...own, masks }, setup, lib, dir);
           const r = (await renderMaterials(bridge, lib, dir, { mesh: rep.mesh, appearance, materials: [use.name] }, (l) => problems.push(l), () => opened))[use.name];
           const p = r ? keep(r) : undefined;
           if (p) entries[use.name] = p;
-        }
+        });
+        if (did.full) full++;
       } catch (e) {
         problems.push(e instanceof Error ? e.message : String(e));
       }
@@ -403,7 +477,7 @@ export function weatheredBuilding(parts: BuildingPart[], w: BuildingWeathering):
   };
 }
 
-/** A material's own layers with the weathering's on top: the setup, and its masks as files. */
+/** A material's own layers with the weathering's on top: the setup, and the kinds' masks as files. */
 function drawKinds(o: { shape: PieceShape; chunks: string[]; entry: string; own: OpenedSetup; on: BuildingKind[]; metres: number; w: BuildingWeathering; ground: number; dir: string; lib: Library }) {
   const { shape, own } = o;
   // The piece's triangles with this material; what is worked out per texel is this material's.
@@ -412,7 +486,7 @@ function drawKinds(o: { shape: PieceShape; chunks: string[]; entry: string; own:
   const model: Model = { ...shape.model, inPart };
   const weather: WeatherModel = { ...shape.weather, model, texels: new Map(), occlusion: new Map(), bend: new Map() };
   const metal = metalTexels(own);
-  const files = own.masks!.files.slice(0, own.setup.layers.length);
+  const files: string[] = [];
   let setup = own.setup;
   fs.mkdirSync(o.dir, { recursive: true });
   for (const kind of o.on) {
@@ -422,7 +496,7 @@ function drawKinds(o: { shape: PieceShape; chunks: string[]; entry: string; own:
     files.push(f);
     setup = withKind(setup, kind, o.metres, o.lib);
   }
-  return { setup, masks: { ...own.masks!, name: `${own.masks!.name}_${path.basename(o.dir)}_${slug(o.entry, "m")}`, count: files.length, files } };
+  return { setup, files };
 }
 
 /** Where the material wears metal now, from which of its layers shows; nothing when that isn't known. */

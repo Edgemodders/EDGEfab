@@ -1,12 +1,12 @@
 // The Project view: what the open REDcode project holds for EDGEfab. The EDGE tools' Project view convention (EDGEmat,
 // EDGEwave, EDGEdirector): after Desk, before Library; three states (no project; a project with nothing for EDGEfab,
 // saying where it looked; rows); the rows carry the commands EDGEfab's other views have. In groups: the props EDGEfab
-// put there (Add to Project, from the Desk or from the Library), its car looks, and every other mesh, such as a game
+// put there (Add to Project, from the Desk or from the Library), its car looks, its buildings, and every other mesh, such as a game
 // mesh added in REDcode (the owner, 2026-12-15: until then only EDGEfab's own showed).
 
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { projectCarLooks, projectMeshes, projectProps, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./core";
+import { projectBuildings, projectCarLooks, projectMeshes, projectProps, type PlacedBuilding, type ProjectCarLook, type ProjectMesh, type ProjectProp } from "./core";
 import { OpenRows, ViewQuery } from "./viewQuery";
 
 const RedcodeId = "edgemodders.redcode-cyberpunk";
@@ -27,17 +27,19 @@ interface RedcodeProjects {
 interface Contents {
   props: ProjectProp[];
   cars: ProjectCarLook[];
+  buildings: PlacedBuilding[];
   meshes: ProjectMesh[];
 }
 
-type Row = { kind: "projprop"; prop: ProjectProp } | { kind: "projcar"; look: ProjectCarLook } | { kind: "projmesh"; mesh: ProjectMesh };
-type Group = "desk" | "library" | "cars" | "meshes";
+type Row = { kind: "projprop"; prop: ProjectProp } | { kind: "projcar"; look: ProjectCarLook } | { kind: "projbuilding"; building: PlacedBuilding; sceneFile: string } | { kind: "projmesh"; mesh: ProjectMesh };
+type Group = "desk" | "library" | "cars" | "buildings" | "meshes";
 export type ProjectNode = { kind: "projgroup"; group: Group; rows: Row[] } | Row | { kind: "projnote"; text: string; tip?: string };
 
 const Groups: Record<Group, { label: string; icon: string; tooltip: string }> = {
   desk: { label: "Props", icon: "package", tooltip: "Props added from EDGEfab's Desk" },
   library: { label: "Props from the Library", icon: "library", tooltip: "Props added from the EDGE Library: Refresh from Library brings newer versions" },
   cars: { label: "Car looks", icon: "dashboard", tooltip: "Car looks added from EDGEfab's Desk (Change Look...)" },
+  buildings: { label: "Buildings", icon: "home", tooltip: "Buildings stood in the city from EDGEfab's Desk (Place in the City...). Each is a scene that EDGEbuilder opens too." },
   meshes: { label: "Meshes", icon: "symbol-structure", tooltip: "The project's other meshes, such as ones added from the game in REDcode. Add to Desk opens one in EDGEfab." },
 };
 
@@ -52,11 +54,15 @@ export const projectPropOf = (item: unknown): ProjectProp | undefined =>
 export const projectMeshOf = (item: unknown): ProjectMesh | undefined =>
   item && typeof item === "object" && (item as ProjectNode).kind === "projmesh" ? (item as { mesh: ProjectMesh }).mesh : undefined;
 
+/** A Project view row's building. */
+export const projectBuildingOf = (item: unknown): PlacedBuilding | undefined =>
+  item && typeof item === "object" && (item as ProjectNode).kind === "projbuilding" ? (item as { building: PlacedBuilding }).building : undefined;
+
 /** The file a Project view row stands for, to show it in a file tree. */
 export function projectFileOf(item: unknown): string | undefined {
   if (!item || typeof item !== "object") return undefined;
   const n = item as ProjectNode;
-  return n.kind === "projprop" ? n.prop.entityFile : n.kind === "projmesh" ? n.mesh.file : n.kind === "projcar" ? n.look.appFile : undefined;
+  return n.kind === "projprop" ? n.prop.entityFile : n.kind === "projmesh" ? n.mesh.file : n.kind === "projcar" ? n.look.appFile : n.kind === "projbuilding" ? n.sceneFile : undefined;
 }
 
 export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
@@ -69,7 +75,7 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
   private project: OpenProject | undefined;
   private watchers: vscode.FileSystemWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;
-  private contents: Contents = { props: [], cars: [], meshes: [] };
+  private contents: Contents = { props: [], cars: [], buildings: [], meshes: [] };
 
   constructor(private readonly context: vscode.ExtensionContext) {
     context.subscriptions.push(this.changed, { dispose: () => this.unwatch() });
@@ -133,7 +139,7 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
 
   private read(): Contents {
     const p = this.project;
-    if (!p) return { props: [], cars: [], meshes: [] };
+    if (!p) return { props: [], cars: [], buildings: [], meshes: [] };
     const folders = { dir: p.dir, name: p.name, archive: p.archive, raw: p.raw ?? path.join(p.dir, "source", "raw") };
     const or = <T>(read: () => T[]): T[] => {
       try {
@@ -143,29 +149,31 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
       }
     };
     const props = or(() => projectProps(folders));
-    return { props, cars: or(() => projectCarLooks(folders)), meshes: or(() => projectMeshes(folders, props)) };
+    return { props, cars: or(() => projectCarLooks(folders)), buildings: or(() => projectBuildings(folders)), meshes: or(() => projectMeshes(folders, props)) };
   }
 
   /** "none" (no project), "empty" (a project with nothing for EDGEfab) or "rows", for the welcome texts. */
   private async setState(): Promise<void> {
-    const { props, cars, meshes } = this.contents;
-    const state = !this.project ? "none" : props.length + cars.length + meshes.length ? "rows" : "empty";
+    const { props, cars, buildings, meshes } = this.contents;
+    const state = !this.project ? "none" : props.length + cars.length + buildings.length + meshes.length ? "rows" : "empty";
     await vscode.commands.executeCommand("setContext", "edgefab.projectState", state);
   }
 
   getChildren(node?: ProjectNode): ProjectNode[] {
     if (node) return node.kind === "projgroup" ? node.rows : [];
-    const { props, cars, meshes } = this.contents;
+    const { props, cars, buildings, meshes } = this.contents;
     const q = this.query;
     // Filter: a row's name and game paths; the groups stay, those left empty go.
     const passes = (r: Row) =>
       r.kind === "projprop" ? q.passes([r.prop.name, r.prop.title, r.prop.entity, r.prop.mesh])
       : r.kind === "projcar" ? q.passes([r.look.title, r.look.car, r.look.app])
+      : r.kind === "projbuilding" ? q.passes([r.building.asset.name, r.building.name, r.building.sector ?? ""])
       : q.passes([r.mesh.mesh]);
     const groups: [Group, Row[]][] = [
       ["desk", props.filter((p) => !p.library).map((prop) => ({ kind: "projprop", prop }))],
       ["library", props.filter((p) => p.library).map((prop) => ({ kind: "projprop", prop }))],
       ["cars", cars.map((look) => ({ kind: "projcar", look }))],
+      ["buildings", buildings.map((building) => ({ kind: "projbuilding", building, sceneFile: path.join(this.project!.dir, ...building.scene.split("/")) }))],
       ["meshes", meshes.map((mesh) => ({ kind: "projmesh", mesh }))],
     ];
     const total = groups.reduce((n, [, rows]) => n + rows.length, 0);
@@ -210,6 +218,25 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
       t.iconPath = new vscode.ThemeIcon("dashboard");
       t.tooltip = new vscode.MarkdownString([`**${look.title}**`, `Appearance: \`${look.app}\``, look.record ? `Record: \`${look.record}\`` : ""].filter(Boolean).join("\n\n"));
       t.contextValue = "projcar";
+      t.command = { command: "edgefab.revealInRedcode", title: "Reveal in REDcode", arguments: [node] };
+      return t;
+    }
+    if (node.kind === "projbuilding") {
+      const b = node.building;
+      const t = new vscode.TreeItem(b.asset.name, C.None);
+      t.description = b.at.map((v) => Math.round(v * 10) / 10).join(", ");
+      t.iconPath = new vscode.ThemeIcon("home");
+      t.tooltip = new vscode.MarkdownString(
+        [
+          `**${b.asset.name}**`,
+          `Stands at ${b.at.join(", ")}, turned ${b.turn} degrees${b.base ? `, ${b.base} storey${b.base === 1 ? "" : "s"} of wall under the ground` : ""}`,
+          `Scene: \`${b.scene}\``,
+          b.sector ? `Baked: \`${b.sector}\`` : "Not baked: open its scene in EDGEbuilder",
+          `Placed ${new Date(b.added).toLocaleString()}`,
+        ].join("\n\n"),
+      );
+      t.contextValue = "projbuilding";
+      t.resourceUri = vscode.Uri.file(node.sceneFile);
       t.command = { command: "edgefab.revealInRedcode", title: "Reveal in REDcode", arguments: [node] };
       return t;
     }

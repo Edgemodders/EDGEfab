@@ -20,6 +20,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
+| [FSd: A building into the city](#fsd-a-building-into-the-city) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script; the game | FS | 2026-12-31 | Part A **pass** (35 checks). Parts B (VS Code, 6 steps) and C (the game, 6 steps) not run |
 | [FSc: A building's looks and weathering](#fsc-a-buildings-looks-and-weathering) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (37 checks). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix |
 | [FSb: A building from words](#fsb-a-building-from-words) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (83 checks, all 22 styles). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix. Three seen in the game the same night, right, with no collision yet |
 | [FSa: A kit read](#fsa-a-kit-read) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (30 checks). Part B **pass**, all 4 steps (EDGEweb by script), its findings mended and seen again the same day |
@@ -119,6 +120,49 @@ The first stage of Buildings ([plan](plan.html#buildings-the-owner-2026-12-07)),
 | 1, part B | 2026-12-30 | `6f800be`, REDcode `d24fe5a`, REDbridge 0.25.0, EDGEkit; EDGEweb's script | **Pass**, all 4 steps as expected. Kabuki F took about 2 minutes, its windows 77 s, in Tiles green 79 s. The Look: yes for walls, windows, doors, shopfronts, balconies, pillars, roofs, floors and ceilings; bands and awnings not without a name. Found: the full sheet 110 by 35 m, so its pieces start tiny; "the 33 the city uses most" with all 33 shown; no names; two flat panels looked bluer in Tiles green |
 | 2, part A | 2026-12-30 | after run 1 | **Pass**: 30 checks, 30 with `--draw`, the car check with them, all 22 styles laid out again. **Mended:** the sheet about square (Kabuki F 45 by 49 m), each piece's name on its rows, the message. The two panels didn't change (the same picture in both files, the same pixels in both screenshots): they have no green look, and seem bluer beside green. The cream ground floor has one of its own, white with green tiles. Found on the way: a quarter of the pieces keep their materials in the game's older lists, which weren't read (`meshInfo`, cars too) |
 | 2, part B | 2026-12-30 | `c9c18e2`, REDbridge 0.25.0, EDGEkit; EDGEweb's script | **Pass**: steps 2 and 3 seen again, run 1's findings mended (the sheet 45 by 49 m, each row with its piece's name, "Kabuki F: 33 windows") |
+
+## FSd: A building into the city
+
+The fourth stage of Buildings ([plan](plan.html#buildings-the-owner-2026-12-07)), started 2026-12-31 on the owner's yes. **Place in the City...** on a building on the Desk (its pin, its menu, **Change Building...**, the message after making one) and on its row in the Project view; MCP `fab_building` `place` and `take_out`. Core `buildingPlace.ts`.
+
+| Question | How it is answered |
+|---|---|
+| What goes into the project | An EDGEbuilder scene, format 1 (`source\scenes\<name>.scene.json`), its objects in one group; the building's own meshes and materials under `<mod>\buildings\<name>\`; the bake where EDGEbuilder's Bake tab puts it (a sector, a streaming block, an `.xl` for ArchiveXL); a record, `<name>.edgefab.json` |
+| Where | The foot of its front wall's middle, x, y and z, and which way the front faces. Typed or pasted (a place on the clipboard is filled in), or an assistant's, from where V stands |
+| Slopes | A row of the style's own plain wall under the ground, a storey deep. MCP `base`: 0 to 4 rows |
+| Solid | One unseen box from under the ground to the roof, of the kind that EDGEbuilder's solid meshes are (seen to stop V there). Balconies and roof edges aren't solid, and a door's or shop's recess is closed by it |
+| Weathering | Copies of the game's meshes, one look for each place a piece stands in, with layered materials and masks of their own. What the 3D view baked is used again |
+| Placed again | It takes its changes and stays where it stands, moved as a whole in EDGEbuilder or not. Pieces changed one by one stop it until the modder says so. What the modder added to the scene stays |
+
+**Part A, offline (Claude):** in `extensions/edgefab`, after `npm run build:edgemat` and `npm run build` in `packages/edgefab-mcp`: `node scripts/building-place-check.mjs`, with `--data <a scratch folder>` to keep what it reads and `--edgebuilder <its checkout>` for EDGEbuilder's word on the scene. `--fresh` bakes the weathering anew.
+
+**Expected:** a two-storey Kabuki F building placed, turned a quarter, weathered and baked; read back: its front at the place, a row under the ground on every side, one box of the building's size, a mask for every layer, a node for every piece; EDGEbuilder's `check` with no warnings, and its hash the same as the bake record's; moved as a whole it stays, changed by hand it asks, placed anew nothing old is left, taken out only the modder's own is left; the same through `fab_building`.
+
+**Part B, in VS Code** (EDGEweb's script; a scratch Desk with a weathered building on it; a scratch REDcode project open; no game running):
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | The pin on the building's row; `-1450.2, 1210.5, 19.8`; **East** | Its progress, then "stands in <project> at -1450.2, 1210.5, 19.8, facing east, solid and seen from ... m", with **Pack and Play** and **Reveal in REDcode** |
+| 2 | The Project view | **Buildings (1)** with its place beside its name; no **Meshes** group from the building's own meshes |
+| 3 | Its pencil, **In Words...**, "one more floor"; then the pin, **Where It Stands** | The same place; the message comes quickly |
+| 4 | In the scene file, move one piece's position by a metre; the pin, **Where It Stands** | It asks first: "1 piece of ... was changed by hand". Cancel leaves the file; **Place It Anew** puts the piece back |
+| 5 | The pin, **Another Spot...** | The place it has now filled in (or one copied), then the four ways to face with "as now" on one |
+| 6 | The Project view's row, **Take Out of the City...** | It asks, then the row and its files are gone; the building is still on the Desk |
+
+**Part C, in the game** (the test mod deployed, the game started after it):
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | Go to the building | It stands at its spot, whole, facing the way asked |
+| 2 | Walk and run into each side, and into its door | V stops at the wall everywhere |
+| 3 | Look along its foot where the ground slopes | Its wall goes on into the ground, no gap |
+| 4 | Look at its walls from near and far, by day and at night | **Look:** does the weathering look as in the 3D view, and as the city's own? |
+| 5 | Walk away to about 300 m and back | It is there from far off, and nothing flickers or comes in late when near |
+| 6 | In EDGEbuilder, open its scene, move the group a few metres, bake, start the game again | It stands at the new spot, solid there |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1, part A | 2026-12-31 | main, as built | **Pass**: 35 checks in 68 s. 42 pieces, 8 meshes of its own, 245 files (4.3 MB of them packed). The first placing takes 69 s when nothing was baked before, 36 s after the building was drawn, 3 s for a clean one. Found on the way: rounding took a building moved as a whole for one changed by hand; a project renamed since lost track of its building |
 
 ## FSc: A building's looks and weathering
 

@@ -15,6 +15,7 @@ import { onDisk } from "./gamePath";
 import { shineMap } from "./gameView";
 import { quiet } from "./quiet";
 import { ensureLibrary, meshInfo, plainKind, toGltfP, type MeshInfo } from "./vehicle";
+export type { MeshInfo };
 
 export interface PlacedThing {
   mesh: string;
@@ -176,7 +177,7 @@ export async function trianglesOf(store: string, mesh: string): Promise<PieceTri
  * EDGEmat's own working folder for these draws, kept between them: the game's masks, surface textures and microblends
  * it exports are the slow part. Its finished bakes are copied into the store, so those go once they are read.
  */
-const edgematDir = (store: string) => path.join(store, "edgemat");
+export const edgematDir = (store: string) => path.join(store, "edgemat");
 function tidyBakes(store: string): void {
   for (const sub of ["bakes", "setups"]) {
     const dir = path.join(edgematDir(store), sub);

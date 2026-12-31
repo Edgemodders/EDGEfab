@@ -64,6 +64,8 @@ export interface BuildingPart extends PlacedThing {
 export interface BuildingLayout {
   plan: BuildingPlan;
   parts: BuildingPart[];
+  /** One row of its own walls right under the ground floor's, for a street that slopes away (FSd); not drawn on the Desk. */
+  base: BuildingPart[];
   /** Metres, to the roof. */
   height: number;
   notes: string[];
@@ -673,7 +675,7 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
   plan.depth = sized(plan.depth, ["right", "left"]);
 
   // 4. Every piece where it stands.
-  const parts: BuildingPart[] = [];
+  const parts: BuildingPart[] = [], base: BuildingPart[] = [];
   const W = plan.width / 2, D = plan.depth / 2;
   const startOf: Record<Side, Vec2> = { front: [-W, -D], right: [W, -D], back: [W, D], left: [-W, D] };
   const swapped = (slot: string, p: KitPiece): KitPiece => {
@@ -717,6 +719,13 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
     }
   };
 
+  /** The same place a row further down, in plain wall. */
+  const under = (put: () => void): void => {
+    const from = parts.length;
+    put();
+    for (const p of parts.splice(from)) base.push({ ...p, slot: `base ${p.slot}`, name: `base ${p.name}`, role: p.role === "corner" || p.role === "glass" ? p.role : "wall" });
+  };
+
   let z = 0, bare = 0;
   const balcony = pickBalcony(kit, key("balcony"), unit);
   /** On each side and row, the first bay a balcony fits, for a building too narrow for every second one. */
@@ -728,7 +737,9 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
       const long = s === "front" || s === "back" ? plan.width : plan.depth;
       if (c.corner) {
         const slot = `${s} ${r + 1}-0`, p = swapped(slot, c.corner.p);
-        atCorner(s, p, cornerShape(p.box, faces.get(p.mesh)?.out) ?? c.corner.shape, z, slot, "corner");
+        const shape = cornerShape(p.box, faces.get(p.mesh)?.out) ?? c.corner.shape;
+        atCorner(s, p, shape, z, slot, "corner");
+        if (r === 0) under(() => atCorner(s, p, shape, -row.high, slot, "corner"));
       }
       const line = rowOf(c, long, s, r) ?? [];
       let taken = 0;
@@ -736,6 +747,13 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
         const past = c.corner ? 0 : thick;
         const slot = `${s} ${r + 1}-${n + 1}`, p = swapped(slot, e.s.p);
         onSide(s, p, e.at, z, slot, e.role, 0, past);
+        if (r === 0) {
+          let at = e.at;
+          for (const b of e.role === "wall" ? [e.s] : fill(c.walls, e.s.w) ?? fill(upper.walls, e.s.w) ?? [e.s]) {
+            under(() => onSide(s, b.p, at, -row.high, slot, "wall", 0, past));
+            at += b.w;
+          }
+        }
         // An opening with nothing in it would show an empty shell: a plain wall stands behind it.
         if ((faces.get(p.mesh)?.open ?? 0) > 0.015) {
           const back = fill(c.walls, e.s.w) ?? fill(upper.walls, e.s.w);
@@ -776,7 +794,7 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
   const last = rows.length, tops = parts.flatMap((p) => (p.role !== "behind" && p.role !== "glass" && p.role !== "balcony" && p.slot.includes(` ${last}-`) ? [faces.get(p.mesh)?.top ?? []] : [])).filter((t) => t.length === 2);
   const out = lid || !tops.length ? 0 : Math.max(0, Math.min(1, Math.max(...tops.map((t) => t[0]!)), Math.min(...tops.map((t) => t[1]!)) - 0.02));
   roofOver(kit, faces, borrowed, plan, key, z + (lid === undefined ? 0 : lid + 0.02), Math.round(out * 100) / 100, parts, notes);
-  return { plan, parts, height: z, notes };
+  return { plan, parts, base, height: z, notes };
 }
 
 /** The storeys' pieces, or the ground floor's for a style that has only those. */

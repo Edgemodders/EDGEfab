@@ -473,6 +473,17 @@
         "icon": "$(discard)"
       },
       {
+        "command": "edgefab.placeBuilding",
+        "title": "Place in the City...",
+        "category": "EDGEfab",
+        "icon": "$(location)"
+      },
+      {
+        "command": "edgefab.takeOutBuilding",
+        "title": "Take Out of the City...",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.buildingKits",
         "title": "Building Kits...",
         "category": "EDGEfab"
@@ -896,6 +907,31 @@
           "group": "1@1"
         },
         {
+          "command": "edgefab.placeBuilding",
+          "when": "view == edgefab.desk && viewItem =~ /^building/",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.placeBuilding",
+          "when": "view == edgefab.desk && viewItem =~ /^building/",
+          "group": "1@2"
+        },
+        {
+          "command": "edgefab.placeBuilding",
+          "when": "view == edgefab.project && viewItem == projbuilding",
+          "group": "inline"
+        },
+        {
+          "command": "edgefab.placeBuilding",
+          "when": "view == edgefab.project && viewItem == projbuilding",
+          "group": "1@1"
+        },
+        {
+          "command": "edgefab.takeOutBuilding",
+          "when": "view == edgefab.project && viewItem == projbuilding",
+          "group": "9@1"
+        },
+        {
           "command": "edgefab.undoBuilding",
           "when": "view == edgefab.desk && viewItem =~ /^building.*undo/",
           "group": "1@3"
@@ -1017,7 +1053,7 @@
         },
         {
           "command": "edgefab.revealInRedcode",
-          "when": "view == edgefab.project && viewItem =~ /^proj(mesh|car)$/",
+          "when": "view == edgefab.project && viewItem =~ /^proj(mesh|car|building)$/",
           "group": "0@3"
         },
         {
@@ -1305,6 +1341,14 @@
         },
         {
           "command": "edgefab.changeBuilding",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.placeBuilding",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.takeOutBuilding",
           "when": "false"
         },
         {

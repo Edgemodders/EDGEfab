@@ -12,7 +12,7 @@ import {
   DefaultCollision, DefaultGlowStrength, percent, DetailLevels, GlowLevels, ViewNames,
   removeWeather, weatherPart, DefaultWeatherAmount, WeatherAmounts, WeatherBases, WeatherPresets, gameDecals, placeDecal, removeDecal, DecalSides,
   allRecipes, describeWeathering, libraryRecipes, markRecipe, readWeather, saveRecipe, weatheringOf, StarterRecipes, type WeatheringRecipe,
-  findGameMeshes, openGameMesh, isGameItem, readGame,
+  findGameMeshes, openGameMesh, isGameItem, readGame, readRecord,
   findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
@@ -25,7 +25,8 @@ import {
 import { CloseColor, type BridgeCall } from "@edgemodders/edgemat-core";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
 import { entryOf, listDesk, partRowOf, DeskView, type DeskEntry } from "./deskView";
-import { projectFileOf, projectMeshOf, projectPropOf, ProjectView } from "./projectView";
+import { placeBuildingDesk, takeOutBuildingDesk } from "./buildingPlaceDesk";
+import { projectBuildingOf, projectFileOf, projectMeshOf, projectPropOf, ProjectView } from "./projectView";
 import { gameMeshOf, GameAssetsView } from "./gameAssetsView";
 import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryView";
 import { askForKey, clearKey, getKey, hasKeyStore, initKeys, keyOrAsk, keysPlace, knowsWhy, noKeyWhy, setKey, showNoKeyWhy } from "./keys";
@@ -2642,7 +2643,14 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   deskView = view;
-  const buildings: BuildingHooks = { withBridge, log, open: (glb) => openIn3D(glb), failed: carFailed, version, refresh: () => view.refresh(), release: releaseFolder };
+  const buildings: BuildingHooks = { withBridge, log, open: (glb) => openIn3D(glb), failed: carFailed, version, refresh: () => view.refresh(), release: releaseFolder,
+    pickProject,
+    openProject: () => {
+      const open = redcode()?.project?.();
+      return open ? projectFolders(open.dir) : undefined;
+    },
+    packAndPlay, revealLabel, reveal: revealInProject,
+  };
   buildingHooks = buildings;
   context.subscriptions.push(followMotions());
   void keepModelTabs().catch((e) => log(`3D tabs after a reload: ${message(e)}`));
@@ -2757,6 +2765,17 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("edgefab.changeBuilding", (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.building) return changeBuildingDesk(buildings, entry.folder);
+    }),
+    // From the Desk, or from the Project view: then the building of the Desk it was placed from.
+    vscode.commands.registerCommand("edgefab.placeBuilding", (item: unknown) => {
+      const placed = projectBuildingOf(item);
+      const entry = placed ? listDesk().find((e) => e.building && readRecord<{ id?: string }>(e.folder).id === placed.asset.id) : entryOf(item);
+      if (entry?.building) return placeBuildingDesk(buildings, entry.folder);
+      if (placed) void vscode.window.showInformationMessage(`EDGEfab: ${placed.asset.name} isn't on this Desk any more. Move it in EDGEbuilder: its scene is ${placed.scene}.`);
+    }),
+    vscode.commands.registerCommand("edgefab.takeOutBuilding", (item: unknown) => {
+      const placed = projectBuildingOf(item), project = buildings.openProject();
+      if (placed && project) return takeOutBuildingDesk(buildings, project, placed);
     }),
     vscode.commands.registerCommand("edgefab.undoBuilding", (item: unknown) => {
       const entry = entryOf(item);

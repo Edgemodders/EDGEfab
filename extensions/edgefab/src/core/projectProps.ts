@@ -6,6 +6,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { projectBuildings } from "./buildingPlace";
 import { carLooksInProject } from "./carProject";
 import { onDisk } from "./gamePath";
 import { readNote } from "./library";
@@ -79,11 +80,12 @@ export function propRecords(raw: string): string[] {
 
 /**
  * The project's other meshes: every .mesh under source\archive but the ones EDGEfab wrote (a prop's own, a car look's
- * patches and decals), by file name. A folder of thousands stops at MaxRecords.
+ * patches and decals, a building's weathered pieces and its solid), by file name. A folder of thousands stops at MaxRecords.
  */
 export function projectMeshes(project: { dir: string; name: string; raw: string; archive: string }, props: ProjectProp[]): ProjectMesh[] {
   const own = new Set(props.map((p) => p.mesh.toLowerCase()));
   for (const look of carLooksInProject(project)) for (const f of [...look.patches.map((p) => p.patch), ...look.decals]) own.add(f.toLowerCase());
+  for (const b of projectBuildings(project)) for (const f of b.files) if (/^source\/archive\/.*\.mesh$/i.test(f)) own.add(f.slice("source/archive/".length).split("/").join("\\").toLowerCase());
   const out: ProjectMesh[] = [];
   const walk = (dir: string, depth: number) => {
     if (out.length >= MaxRecords || depth > 24) return;

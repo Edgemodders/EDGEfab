@@ -6,15 +6,24 @@ import * as vscode from "vscode";
 import {
   allRecipes, BuildingKinds, buildingName, BuildingRecipes, changeBuilding, describeBuildingWeathering, describePlan, describeWeathering, findStyle, KitStyles, libraryRoot, LookAreas, looksOn, makeBuilding, paintOf, readBuilding, readKit,
   slotWords, styleFor, swapsFor, undoBuilding, WeatherAmounts,
-  type BuildingRecord, type BuildingResult, type LookArea, type PlanFields,
+  type BuildingRecord, type BuildingResult, type LookArea, type PlanFields, type ProjectFolders,
 } from "./core";
 import type { KitHooks } from "./buildingKits";
+import { placeBuildingDesk, placedNow, takeOutBuildingDesk } from "./buildingPlaceDesk";
 
 export interface BuildingHooks extends KitHooks {
   version: string;
   refresh(): void;
   /** Closes the item's 3D view before its file is replaced. */
   release(folder: string): Promise<boolean>;
+  pickProject(): Promise<ProjectFolders | undefined>;
+  /** REDcode's open project, without asking. */
+  openProject(): ProjectFolders | undefined;
+  /** REDcode's Pack and Play, when it has one. */
+  packAndPlay(): (() => Promise<unknown>) | undefined;
+  /** The button that shows a project file, and what it does. */
+  revealLabel(): string;
+  reveal(file: string): Promise<void>;
 }
 
 const plainLook = (name: string) => (name === "default" ? "The usual look" : name.replace(/_/g, " "));
@@ -50,8 +59,9 @@ async function show(hooks: BuildingHooks, r: BuildingResult, said: string): Prom
   hooks.refresh();
   await hooks.open(r.view, r.title);
   const notes = r.building.notes.length ? ` ${r.building.notes.join(" ")}` : "";
-  const next = await vscode.window.showInformationMessage(`${said}${notes}`, "Change...", "Another Version", ...(r.building.before ? ["Undo"] : []));
+  const next = await vscode.window.showInformationMessage(`${said}${notes}`, "Change...", "Another Version", "Place in the City...", ...(r.building.before ? ["Undo"] : []));
   if (next === "Change...") await changeBuildingDesk(hooks, r.folder);
+  if (next === "Place in the City...") await placeBuildingDesk(hooks, r.folder);
   if (next === "Another Version") await change(hooks, r.folder, { words: "another version" });
   if (next === "Undo") await undoBuildingDesk(hooks, r.folder);
 }
@@ -76,7 +86,7 @@ export async function undoBuildingDesk(hooks: BuildingHooks, folder: string): Pr
 
 export async function changeBuildingDesk(hooks: BuildingHooks, folder: string): Promise<void> {
   try {
-    const b = readBuilding(folder);
+    const b = readBuilding(folder), placed = placedNow(hooks, folder);
     const pick = await vscode.window.showQuickPick(
       [
         { label: "$(edit) In Words...", description: "two more floors, wider, many balconies, a plain back", id: "words" },
@@ -84,6 +94,8 @@ export async function changeBuildingDesk(hooks: BuildingHooks, folder: string): 
         { label: "$(symbol-color) Another Look...", description: looksNow(b), id: "look" },
         { label: "$(cloud) Weather It...", description: b.plan.weathering ? `now ${describeBuildingWeathering(b.plan.weathering)}` : "rust, grime, peeling walls, dust; a mix or your own recipe", id: "weather" },
         { label: "$(home) Another Style...", description: findStyle(b.plan.kit)?.title, id: "style" },
+        { label: "$(location) Place in the City...", description: placed ? `it stands in ${placed.project.name}: again with its changes, or at another spot` : "at a spot you name, solid, in a project", id: "place" },
+        ...(placed ? [{ label: "$(close) Take Out of the City...", description: placed.project.name, id: "out" }] : []),
         ...(b.before ? [{ label: "$(discard) Undo the Last Change", description: `back to ${describePlan(b.before.plan)}`, id: "undo" }] : []),
       ],
       { title: `Change ${buildingName(folder)}: ${describePlan(b.plan)}`, placeHolder: "What to change; one piece: right-click it in the 3D view", ignoreFocusOut: true },
@@ -94,6 +106,8 @@ export async function changeBuildingDesk(hooks: BuildingHooks, folder: string): 
     }
     if (pick?.id === "version") await change(hooks, folder, { words: "another version" });
     if (pick?.id === "undo") await undoBuildingDesk(hooks, folder);
+    if (pick?.id === "place") await placeBuildingDesk(hooks, folder);
+    if (pick?.id === "out") await takeOutBuildingDesk(hooks, placed!.project, placed!.b);
     if (pick?.id === "style") {
       const s = await vscode.window.showQuickPick(KitStyles.filter((x) => x.id !== b.plan.kit).map((x) => ({ label: x.title, description: x.words, x })), { title: "Another style", placeHolder: "The same building from another style's pieces", matchOnDescription: true, ignoreFocusOut: true });
       if (s) await change(hooks, folder, { plan: { kit: s.x.id } });
