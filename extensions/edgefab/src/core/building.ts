@@ -11,6 +11,8 @@ import type { Kit, KitPiece } from "./kit";
 import { findStyle, KitError, KitStyles, usable, type KitStyle } from "./kit";
 import { cornerShape, roofTiles, type CornerShape, type Face } from "./kitFaces";
 import type { PlacedThing } from "./placed";
+import { describeBuildingWeathering, sameWeathering, weatheringFromWords, type BuildingWeathering } from "./buildingWear";
+import type { WeatheringRecipe } from "./recipe";
 
 export type Side = "front" | "right" | "back" | "left";
 export const Sides: Side[] = ["front", "right", "back", "left"];
@@ -18,10 +20,23 @@ export const Sides: Side[] = ["front", "right", "back", "left"];
 export type SideKind = "street" | "windows" | "plain";
 export type Amount = "none" | "few" | "some" | "many";
 
+/** The parts of a building that can wear a look of their own (FSc). */
+export type LookArea = "ground" | "upper" | "balconies" | "roof";
+export const LookAreas: { id: LookArea; label: string }[] = [
+  { id: "ground", label: "ground floor" },
+  { id: "upper", label: "upper floors" },
+  { id: "balconies", label: "balconies" },
+  { id: "roof", label: "roof and its edge" },
+];
+
 export interface BuildingPlan {
   /** The kit's id. */
   kit: string;
   look: string;
+  /** Looks of a part of the building, over `look`. */
+  looks?: Partial<Record<LookArea, string>>;
+  /** What time and weather did to it (FSc); none is clean. */
+  weathering?: BuildingWeathering;
   /** Metres along the front, and back from it. */
   width: number;
   depth: number;
@@ -166,22 +181,100 @@ function readWords(words: string, plan: BuildingPlan, fresh: boolean): void {
 const Amounts: Amount[] = ["none", "few", "some", "many"];
 const step = (a: Amount, by: number): Amount => Amounts[Math.max(0, Math.min(3, Amounts.indexOf(a) + by))];
 
+/** Words about wear: they pick between looks ("dirty green"), but alone they ask for weathering, not a look. */
+const WearWord = /^(dirty|dirt|rusty|rusted|rust|worn|old|clean|damaged|broken|grime|grimy|dusty|dust|weathered|abandoned)$/;
+
 /** The kit's look words ask for: one of its look names, or the closest that has every color word in it. */
-export function lookFor(kit: Pick<Kit, "looks">, words: string): string | undefined {
+export const lookFor = (kit: Pick<Kit, "looks">, words: string): string | undefined => lookIn(kit, words)?.look;
+
+/** The look, and the words that named it. */
+function lookIn(kit: Pick<Kit, "looks">, words: string): { look: string; by: string[] } | undefined {
   const w = words.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const list = [...new Set(w.split(" "))].filter((x) => x.length > 2 && !/^(windows?|walls?|doors?|floors?|roofs?|corners?|shops?|building|block|house|street|ground|tiles?|big|small|new|the|and|with)$/.test(x));
-  if (/\b(default|usual|own) (look|colou?rs?|paint)\b/.test(w)) return "default";
+  if (/\b(default|usual|own) (look|colou?rs?|paint)\b/.test(w)) return { look: "default", by: [] };
   const scored = kit.looks
     .filter((l) => l.name !== "default" && !/^\d*$/.test(l.name))
     .map((l) => {
       const parts = l.name.toLowerCase().split(/[^a-z0-9]+/).filter((x) => x.length > 2);
-      return { l, hit: parts.filter((x) => list.includes(x)).length, of: parts.length };
+      const by = parts.filter((x) => list.includes(x));
+      return { l, by, hit: by.length, of: parts.length };
     })
-    .filter((x) => x.hit)
+    .filter((x) => x.by.some((y) => !WearWord.test(y)))
     .sort((a, b) => b.hit - a.hit || b.l.pieces - a.l.pieces || a.of - b.of);
   // One the kit has on two pieces only is not a look for a building.
   const most = kit.looks[0]?.pieces ?? 0;
-  return (scored.find((x) => x.l.pieces >= Math.max(3, most * 0.12)) ?? undefined)?.l.name;
+  const best = scored.find((x) => x.l.pieces >= Math.max(3, most * 0.12));
+  return best && { look: best.l.name, by: best.by };
+}
+
+const AreaWords: [LookArea, string][] = [
+  ["ground", "(?:ground floor|ground storey|ground level|first floor|street level|shop ?fronts?)"],
+  ["upper", "(?:upper (?:floors?|storeys?|levels?)|floors above|storeys above)"],
+  ["balconies", "balcon(?:y|ies)"],
+  ["roof", "(?:roof(?: and its)?(?: edge| line)?|parapet|top edge)"],
+];
+const Joint = /^(?:with|and|a|an|the|in|of|on|but|its|is|are|has|have|to|painted|keep|make|for|no|some|few|many|more|round|along|at|from)$/;
+
+/**
+ * What words say about a building's looks and weathering, put on a plan once its kit is read: "pink with a green ground
+ * floor", "dirty green", "abandoned". A word that named a look doesn't also weather it.
+ */
+export function readLooks(kit: Pick<Kit, "looks">, plan: BuildingPlan, words: string, recipes?: WeatheringRecipe[]): void {
+  let w = ` ${words.toLowerCase().replace(/[-_]/g, " ").replace(/[^a-z0-9., ]+/g, " ").replace(/[.,]/g, " , ").replace(/\s+/g, " ").trim()} `;
+  const looks = { ...plan.looks };
+  // The last place that is named with a look: "some balconies, the balconies in green".
+  for (const [area, r] of AreaWords) for (const m of [...w.matchAll(new RegExp(` ${r}(?= )`, "g"))].reverse()) {
+    // The words right before it ("a green ground floor"), else those after it ("the ground floor in green").
+    const before: string[] = [], after: string[] = [];
+    for (const x of w.slice(0, m.index).trim().split(" ").reverse()) {
+      if (!x || x === "," || Joint.test(x) || before.length === 4) break;
+      before.unshift(x);
+    }
+    const rest = w.slice(m.index! + m[0].length).trim().split(" ");
+    while (rest.length && /^(?:in|is|are|painted|to|a|the)$/.test(rest[0])) rest.shift();
+    for (const x of rest) {
+      if (!x || x === "," || Joint.test(x) || after.length === 4) break;
+      after.push(x);
+    }
+    const found = lookIn(kit, before.join(" ")) ?? lookIn(kit, after.join(" "));
+    if (!found) continue;
+    if (found.look === "default") delete looks[area];
+    else looks[area] = found.look;
+    const mine = before.length && lookIn(kit, before.join(" ")) ? before : after;
+    w = w.replace(` ${mine.join(" ")} `, " ");
+    break;
+  }
+  const whole = lookIn(kit, w);
+  if (whole) {
+    plan.look = whole.look;
+    if (/ (?:all|whole|everywhere|all over) /.test(w)) for (const a of LookAreas) if (looks[a.id] === plan.looks?.[a.id]) delete looks[a.id];
+    for (const x of whole.by) w = w.replace(` ${x} `, " ");
+  }
+  setLooks(plan, looks);
+  const wear = weatheringFromWords(w, plan.weathering, recipes);
+  if (wear === null) delete plan.weathering;
+  else if (wear) plan.weathering = wear;
+}
+
+/** Looks by area kept only where they differ from the whole building's. */
+export function setLooks(plan: BuildingPlan, looks: BuildingPlan["looks"]): void {
+  const mine = Object.fromEntries(Object.entries(looks ?? {}).filter(([, l]) => l && l !== plan.look));
+  if (Object.keys(mine).length) plan.looks = mine;
+  else delete plan.looks;
+}
+
+/** The part of the building a piece is in, for its look. */
+export const areaOf = (p: Pick<BuildingPart, "slot" | "role">): LookArea => (p.role === "balcony" ? "balconies" : p.role === "roof" || p.role === "edge" ? "roof" : / 1-/.test(p.slot) ? "ground" : "upper");
+
+/** The kit's looks that change pieces of this building, with how many of them each does; `area`: of one part of it. */
+export function looksOn(kit: Kit, parts: BuildingPart[], area?: LookArea): { name: string; pieces: number; of: number; used: number }[] {
+  const mine = parts.filter((p) => p.role !== "glass" && p.role !== "behind" && (!area || areaOf(p) === area));
+  const pieces = new Map(kit.pieces.map((p) => [p.mesh, p]));
+  return kit.looks
+    .filter((l) => l.name !== "default")
+    .map((l) => ({ name: l.name, used: l.used, of: mine.length, pieces: mine.filter((p) => { const k = pieces.get(p.mesh); return !!k && usable(k, l.name) !== "default"; }).length }))
+    .filter((l) => l.pieces)
+    .sort((a, b) => b.pieces - a.pieces || b.used - a.used);
 }
 
 export const newPlan = (kit: string, seed = 1): BuildingPlan => ({
@@ -205,13 +298,23 @@ export function changesIn(a: BuildingPlan, b: BuildingPlan): string[] {
   if (a.balconies !== b.balconies) said.push(`${AmountWords[b.balconies]} balconies`);
   if (a.edge !== b.edge) said.push(b.edge ? "an edge round the roof" : "no edge round the roof");
   if (a.look !== b.look) said.push(b.look === "default" ? "its usual look" : `the look ${b.look.replace(/_/g, " ")}`);
+  for (const { id, label } of LookAreas) if (a.looks?.[id] !== b.looks?.[id]) said.push(b.looks?.[id] ? `its ${label} ${b.looks[id]!.replace(/_/g, " ")}` : `its ${label} as the rest`);
+  if (!b.weathering && a.weathering) said.push("clean, no weathering");
+  if (b.weathering && !sameWeathering(a.weathering, b.weathering)) {
+    const now = a.weathering, but = (w: BuildingWeathering) => ({ ...b.weathering!, amount: w.amount, seed: w.seed });
+    said.push(
+      now && sameWeathering(now, but(now)) && now.seed !== b.weathering.seed ? "another version of its weathering"
+      : now && sameWeathering(now, but(now)) ? `${b.weathering.amount > now.amount ? "more" : "less"} of its weathering, ${Math.round(b.weathering.amount * 100)}%`
+      : `weathered (${describeBuildingWeathering(b.weathering)})`,
+    );
+  }
   if (a.seed !== b.seed) said.push("another version");
   return said;
 }
 
-const copy = (p: BuildingPlan): BuildingPlan => ({ ...p, sides: { ...p.sides }, swaps: { ...p.swaps } });
+const copy = (p: BuildingPlan): BuildingPlan => ({ ...p, sides: { ...p.sides }, swaps: { ...p.swaps }, ...(p.looks ? { looks: { ...p.looks } } : {}), ...(p.weathering ? { weathering: { ...p.weathering, kinds: [...p.weathering.kinds] } } : {}) });
 
-/** A new building's plan from words. The kit's look comes after its kit is read: `withLook`. */
+/** A new building's plan from words. Its looks and weathering come once its kit is read: `readLooks`. */
 export function planFromWords(words: string, opts: { kit?: string; seed?: number } = {}): BuildingPlan {
   const style = opts.kit ? findStyle(opts.kit) : styleFor(words);
   if (opts.kit && !style) throw new KitError(`EDGEfab knows no building style called ${opts.kit}. It knows: ${KitStyles.map((s) => s.title).join(", ")}.`);
@@ -221,17 +324,24 @@ export function planFromWords(words: string, opts: { kit?: string; seed?: number
 }
 
 /** A plan changed by words. `said` is empty when nothing in them was understood. */
-export function changePlan(plan: BuildingPlan, words: string, kit?: Pick<Kit, "id" | "looks">): { plan: BuildingPlan; said: string[] } {
+export function changePlan(plan: BuildingPlan, words: string, kit?: Pick<Kit, "id" | "looks">, recipes?: WeatheringRecipe[]): { plan: BuildingPlan; said: string[] } {
   const next = copy(plan);
   const style = styleFor(words);
   const named = style && (Places.some(([r]) => r.test(words.toLowerCase())) || words.toLowerCase().includes(style.title.toLowerCase()));
   if (named && style.id !== plan.kit) {
     next.kit = style.id;
     next.look = "default";
+    delete next.looks;
     next.swaps = {};
   }
+  // "another version of the weathering" is about the weathering, not the building.
+  const again = / ?\b(?:another|a different|a new|other|new|different) (?:version of (?:the |its )?)?(?:weathering|dirt|grime|rust|wear)\b|\bweather it (?:again|differently)\b/i;
+  if (next.weathering && again.test(words)) {
+    next.weathering.seed++;
+    words = words.replace(again, " ");
+  }
   readWords(words, next, false);
-  if (kit && kit.id === next.kit) next.look = lookFor(kit, words) ?? next.look;
+  if (kit && kit.id === next.kit) readLooks(kit, next, words, recipes);
   // A piece put somewhere by hand stays while its place does.
   if (next.width !== plan.width || next.depth !== plan.depth || next.seed !== plan.seed) next.swaps = {};
   return { plan: next, said: changesIn(plan, next) };
@@ -541,7 +651,7 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
   const place = (p: KitPiece, slot: string, role: BuildingPart["role"], at: [number, number, number], turn: number, stretch = 1): void => {
     const name = `${slot} ${p.name}`;
     const scale = stretch === 1 ? {} : { scale: [stretch, 1, 1] as [number, number, number] };
-    parts.push({ slot, role, mesh: p.mesh, look: usable(p, plan.look), at, turn, ...scale, name });
+    parts.push({ slot, role, mesh: p.mesh, look: usable(p, plan.looks?.[areaOf({ slot, role })] ?? plan.look), at, turn, ...scale, name });
     if (!p.whole) for (const w of p.with ?? []) {
       if (w.share < 0.5) continue;
       const [x, y] = turned([w.at[0] * stretch, w.at[1]], turn);
@@ -574,6 +684,8 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
 
   let z = 0, bare = 0;
   const balcony = pickBalcony(kit, key("balcony"), unit);
+  /** On each side and row, the first bay a balcony fits, for a building too narrow for every second one. */
+  const spare = new Map<string, () => void>();
   for (const [r, row] of rows.entries()) {
     const c = row.ground ? low : upper;
     const thick = Math.max(0, ...[...c.walls.values(), ...c.windows.values()].slice(0, 1).map((x) => Math.min(0.8, x.p.box.max[1])));
@@ -602,6 +714,10 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
         // A balcony as wide as two windows takes a pair of them.
         const pair = balcony && balcony.w > e.s.w ? line.find((o) => o.role === "window" && Math.abs(o.at - e.at - e.s.w) < 0.01 && o.s.w === e.s.w) : undefined;
         const fits = balcony && e.role === "window" && e.at >= taken && (balcony.w === e.s.w || (pair && balcony.w === 2 * e.s.w));
+        if (!row.ground && balcony && fits && plan.sides[s] !== "plain" && !spare.has(`${s} ${r}`)) {
+          const foot = z;
+          spare.set(`${s} ${r}`, () => onSide(s, balcony.p, e.at, foot, slot, "balcony", 0, past));
+        }
         if (!row.ground && balcony && fits && plan.sides[s] !== "plain" && balconied(e.bay ?? n, r, plan.balconies, /middle/.test(balcony.p.name))) {
           onSide(s, balcony.p, e.at, z, slot, "balcony", 0, past);
           taken = e.at + balcony.w;
@@ -609,6 +725,10 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
       }
     }
     z += row.high;
+  }
+  if (plan.balconies !== "none" && balcony && !parts.some((p) => p.role === "balcony")) {
+    if (!spare.size) notes.push(`No side of it has room for one of ${kit.title}'s balconies.`);
+    for (const [place, put] of spare) if (plan.balconies !== "few" || place.startsWith("front")) put();
   }
   if (plan.balconies !== "none" && !balcony) notes.push(`${kit.title} has no balcony that fits its windows.`);
   if (bare) notes.push(`${bare} openings have nothing behind them.`);
@@ -678,7 +798,7 @@ function roofOver(kit: Kit, faces: Map<string, Face>, borrowed: Kit | undefined,
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
     const at: [number, number, number] = [-plan.width / 2 + i * w - p.box.min[0] * sx, -plan.depth / 2 + j * d - p.box.min[1] * sy, z];
     const even = Math.abs(sx - 1) < 0.005 && Math.abs(sy - 1) < 0.005;
-    parts.push({ slot: `roof ${i + 1}-${j + 1}`, role: "roof", mesh: p.mesh, look: from === kit ? usable(p, plan.look) : "default", at, turn: 0, ...(even ? {} : { scale: [sx, sy, 1] as [number, number, number] }), name: `roof ${i + 1}-${j + 1} ${p.name}` });
+    parts.push({ slot: `roof ${i + 1}-${j + 1}`, role: "roof", mesh: p.mesh, look: from === kit ? usable(p, plan.looks?.roof ?? plan.look) : "default", at, turn: 0, ...(even ? {} : { scale: [sx, sy, 1] as [number, number, number] }), name: `roof ${i + 1}-${j + 1} ${p.name}` });
   }
 }
 
@@ -751,9 +871,11 @@ export function describePlan(plan: BuildingPlan): string {
   return [
     `${plan.storeys} ${plan.storeys === 1 ? "storey" : "storeys"}`, `${m(plan.width)} by ${m(plan.depth)} m`, style,
     ...(plan.look !== "default" ? [plan.look.replace(/_/g, " ")] : []),
+    ...LookAreas.flatMap(({ id, label }) => (plan.looks?.[id] ? [`its ${label} ${plan.looks[id]!.replace(/_/g, " ")}`] : [])),
     ...(plan.shops === "one" ? ["a shop"] : plan.shops === "all" ? ["shops along the street"] : []),
     ...(plan.windows !== "some" ? [`${AmountWords[plan.windows]} windows`] : []),
     ...(plan.balconies !== "none" ? [`${AmountWords[plan.balconies]} balconies`] : []),
     ...(plain.length ? [`plain ${plain.join(" and ")}`] : []),
+    ...(plan.weathering ? [`weathered (${describeBuildingWeathering(plan.weathering)})`] : []),
   ].join(", ");
 }

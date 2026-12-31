@@ -44,6 +44,8 @@ export {
 export { cornerShape, facadePieces, readFaces, roofTiles, type CornerShape, type Face } from "./kitFaces";
 export * from "./building";
 export * from "./buildingItem";
+export * from "./buildingWear";
+export { weatheredBuilding, wearZone } from "./buildingWeather";
 export { drawPlaced, keepMeshes, trianglesOf, type DrawPlacedRequest, type DrawPlacedResult, type PlacedThing } from "./placed";
 export { canUndoMatch, matchMaterials, undoMatch, whyKept, LitShare, PictureVariation, type MatchPassRequest, type MatchPassResult, type MatchRow, type MatchState } from "./matchMaterials";
 export { benchNormal, canMatch, kindsFor, NeedsMatch } from "./matchBuild";

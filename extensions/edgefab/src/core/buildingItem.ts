@@ -6,11 +6,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
-import { changePlan, changesIn, describePlan, layOutBuilding, lookFor, planFromWords, Sides, swapsFor, type BuildingLayout, type BuildingPart, type BuildingPlan } from "./building";
+import { changePlan, changesIn, describePlan, layOutBuilding, LookAreas, lookFor, planFromWords, readLooks, setLooks, Sides, swapsFor, type BuildingLayout, type BuildingPart, type BuildingPlan, type LookArea } from "./building";
+import { weatheringGiven } from "./buildingWear";
+import { weatheredBuilding } from "./buildingWeather";
 import { deskDir, slug } from "./config";
 import { findStyle, KitError, kitsDir, KitStyles, readKit, type Kit } from "./kit";
 import { readFaces } from "./kitFaces";
 import { drawPlaced } from "./placed";
+import type { WeatheringRecipe } from "./recipe";
 import { originOf } from "./record";
 
 export interface BuildingRecord {
@@ -41,12 +44,21 @@ export function readBuilding(folder: string): BuildingRecord {
 const RoofStyle = "wat_kab_building_c";
 
 /** The plan's own fields an assistant may set. */
-export type PlanFields = Partial<Omit<BuildingPlan, "sides" | "swaps">> & { sides?: Partial<BuildingPlan["sides"]>; swaps?: Record<string, string> };
+export type PlanFields = Partial<Omit<BuildingPlan, "sides" | "swaps" | "looks" | "weathering">> & {
+  sides?: Partial<BuildingPlan["sides"]>;
+  swaps?: Record<string, string>;
+  /** Looks by part of the building; null: that part as the rest, or all of them. */
+  looks?: Partial<Record<LookArea, string | null>> | null;
+  /** A recipe by its name, or kinds, how much, and a seed; null: clean. */
+  weathering?: { recipe?: string; kinds?: string[]; amount?: number; seed?: number } | null;
+};
 
 interface Work {
   call: BridgeCall;
   /** False: plain colors, in seconds. */
   render?: boolean;
+  /** Weathering recipes to find by name (FMc's starters and the Library's). */
+  recipes?: WeatheringRecipe[];
   /** Called when the new view is drawn, before it takes the old one's place: a tab showing that one closes. */
   ready?: () => unknown;
   log?: (line: string) => void;
@@ -72,14 +84,22 @@ async function kitFor(work: Work, plan: BuildingPlan) {
 }
 
 /** Fields given by name put on a plan, each checked, so a wrong one is said and not drawn. */
-function setFields(plan: BuildingPlan, f: PlanFields | undefined): BuildingPlan {
+function setFields(plan: BuildingPlan, f: PlanFields | undefined, recipes?: WeatheringRecipe[]): BuildingPlan {
   if (!f) return plan;
-  const { sides, swaps, kit, ...rest } = f;
+  const { sides, swaps, kit, looks: _looks, weathering, ...rest } = f;
   const next: BuildingPlan = { ...plan, ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)), sides: { ...plan.sides, ...sides }, swaps: { ...plan.swaps, ...swaps } };
   if (kit) {
     const style = findStyle(kit);
     if (!style) throw new KitError(`EDGEfab knows no building style called ${kit}. It knows: ${KitStyles.map((s) => s.title).join(", ")}.`);
-    if (style.id !== plan.kit) Object.assign(next, { kit: style.id, look: f.look ?? "default", swaps: swaps ?? {} });
+    if (style.id !== plan.kit) Object.assign(next, { kit: style.id, look: f.look ?? "default", looks: undefined, swaps: swaps ?? {} });
+  }
+  if (weathering === null) delete next.weathering;
+  else if (weathering) {
+    try {
+      next.weathering = weatheringGiven(weathering, next.weathering, recipes);
+    } catch (e) {
+      throw new KitError((e as Error).message);
+    }
   }
   if (!(next.storeys >= 1 && next.storeys <= 60)) throw new KitError("A building has 1 to 60 storeys.");
   if (![next.width, next.depth].every((v) => v >= 4 && v <= 120)) throw new KitError("A building is 4 to 120 m wide and deep.");
@@ -95,13 +115,26 @@ function lookNamed(kit: Kit, look: string): string {
   return found;
 }
 
+/** The looks given by name put on a plan, once its kit is read. */
+function setLookFields(kit: Kit, plan: BuildingPlan, f: PlanFields | undefined): void {
+  if (f?.look) plan.look = lookNamed(kit, f.look);
+  if (!f || (f.looks === undefined && !f.look)) return;
+  const looks = f.looks === null ? {} : { ...plan.looks };
+  for (const [area, look] of Object.entries(f.looks ?? {})) {
+    if (!LookAreas.some((a) => a.id === area)) throw new KitError(`A building has no part called ${area} to give a look. It has: ${LookAreas.map((a) => a.id).join(", ")}.`);
+    if (look) looks[area as LookArea] = lookNamed(kit, look);
+    else delete looks[area as LookArea];
+  }
+  setLooks(plan, looks);
+}
+
 /** Draws a layout and keeps both; the item's view and record change only once all of it is there. */
 async function keep(folder: string, title: string, layout: BuildingLayout, work: Work, words: string[], before?: BuildingRecord["before"]) {
   const raw = buildingRaw(folder);
   fs.mkdirSync(raw, { recursive: true });
   const fresh = path.join(raw, "view.new.glb"), view = path.join(raw, "view.glb");
   try {
-    const drawn = await drawPlaced({ call: work.call, things: layout.parts, store: kitsDir(), out: fresh, title, render: work.render, log: work.log });
+    const drawn = await drawPlaced({ call: work.call, things: layout.parts, store: kitsDir(), out: fresh, title, render: work.render, log: work.log, ...(layout.plan.weathering && work.render !== false ? { wear: weatheredBuilding(layout.parts, layout.plan.weathering) } : {}) });
     await work.ready?.();
     fs.renameSync(fresh, view);
     const record: BuildingRecord = { format: 1, words, plan: layout.plan, height: layout.height, parts: layout.parts, notes: layout.notes, ...(before ? { before } : {}) };
@@ -128,9 +161,12 @@ export async function makeBuilding(req: MakeBuildingRequest): Promise<BuildingRe
   const words = req.words?.trim() ?? "";
   if (!words && !req.plan) throw new KitError("Say what the building is, such as: a four-storey Kabuki corner block with a shop on the ground floor.");
   const log = req.log ?? (() => undefined);
-  const plan = setFields(planFromWords(words), req.plan);
+  const plan = setFields(planFromWords(words), req.plan, req.recipes);
   const { kit, faces, roof } = await kitFor(req, plan);
-  plan.look = req.plan?.look ? lookNamed(kit, req.plan.look) : (lookFor(kit, words) ?? "default");
+  const given = plan.weathering;
+  readLooks(kit, plan, words, req.recipes);
+  if (req.plan?.weathering !== undefined) plan.weathering = given; // the field wins over the words
+  setLookFields(kit, plan, req.plan);
   log("laying it out");
   const layout = layOutBuilding(kit, faces, plan, roof);
 
@@ -178,7 +214,7 @@ const titleOf = (folder: string): string => {
   }
 };
 
-const Examples = "Try: two more floors, wider, shops along the street, many balconies, plain back, no roof edge, another version, or a color or style by name.";
+const Examples = "Try: two more floors, wider, shops along the street, many balconies, plain back, no roof edge, another version, a color or style by name, a green ground floor, rusty, abandoned, or clean.";
 
 /** Change Building: by words, by fields, or both; the one before is kept for Undo. */
 export async function changeBuilding(req: ChangeBuildingRequest): Promise<BuildingResult> {
@@ -186,14 +222,14 @@ export async function changeBuilding(req: ChangeBuildingRequest): Promise<Buildi
   let plan = was.plan;
   if (req.words?.trim()) {
     const kit = await readKit(req.call, was.plan.kit, { log: req.log });
-    const read = changePlan(was.plan, req.words, kit);
+    const read = changePlan(was.plan, req.words, kit, req.recipes);
     plan = read.plan;
-    if (plan.kit !== was.plan.kit) plan.look = lookFor(await readKit(req.call, plan.kit, { log: req.log }), req.words) ?? "default";
+    if (plan.kit !== was.plan.kit) readLooks(await readKit(req.call, plan.kit, { log: req.log }), plan, req.words, req.recipes);
     if (!read.said.length && !req.plan) throw new KitError(`EDGEfab found nothing to change in "${req.words.trim()}". ${Examples}`);
   }
-  plan = setFields(plan, req.plan);
+  plan = setFields(plan, req.plan, req.recipes);
   const { kit, faces, roof } = await kitFor(req, plan);
-  if (req.plan?.look) plan.look = lookNamed(kit, req.plan.look);
+  setLookFields(kit, plan, req.plan);
   for (const [slot, piece] of Object.entries(req.plan?.swaps ?? {})) {
     const choices = swapsFor(kit, was, slot);
     if (!choices.length) throw new KitError(`${titleOf(req.folder)} has no wall, window, door or corner at "${slot}".`);

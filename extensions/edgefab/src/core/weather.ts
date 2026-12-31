@@ -199,31 +199,77 @@ export async function readShape(glb: string, material: PartPick, needUv = true):
   return readModel(await io.read(glb), material, needUv);
 }
 
-/** The same from a model already read; `lod` a prepared model's level of detail, "1" the full one. */
-export function readModel(doc: Document, material: PartPick, needUv = true, label = typeof material === "string" ? material : "part", lod = "1"): Model {
-  const points: number[] = [];
-  const ids = new Map<string, number>();
-  const id = (x: number, y: number, z: number) => {
+/** Triangles gathered into a Model: points welded, back faces and repeats dropped. */
+export class ModelBuilder {
+  private points: number[] = [];
+  private ids = new Map<string, number>();
+  private tris: number[] = [];
+  private inPart: number[] = [];
+  private nodeOf: number[] = [];
+  private uvs: number[][] = [];
+  private seen = new Set<string>();
+  readonly nodeNames: string[] = [];
+
+  id(x: number, y: number, z: number): number {
     const key = `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
-    let i = ids.get(key);
+    let i = this.ids.get(key);
     if (i === undefined) {
-      i = points.length / 3;
-      points.push(x, y, z);
-      ids.set(key, i);
+      i = this.points.length / 3;
+      this.points.push(x, y, z);
+      this.ids.set(key, i);
     }
     return i;
-  };
-  const tris: number[] = [];
-  const inPart: number[] = [];
-  const nodeOf: number[] = [];
-  const nodeNames: string[] = [];
-  const uvs: number[][] = [];
-  const seen = new Set<string>();
+  }
+
+  /** One triangle by its points' ids; `uv` its corners' UVs, six numbers. False when it has no area or is there already. */
+  add(ia: number, ib: number, ic: number, mine: boolean, node: number, uv?: () => number[]): boolean {
+    if (ia === ib || ib === ic || ia === ic) return false;
+    // A back face (prepare's, for double-sided parts) is the same three points: keep the first only.
+    const key = [ia, ib, ic].sort((x, y) => x - y).join(",");
+    if (this.seen.has(key)) return false;
+    this.seen.add(key);
+    this.tris.push(ia, ib, ic);
+    this.inPart.push(mine ? 1 : 0);
+    this.nodeOf.push(node);
+    if (uv) this.uvs[this.tris.length / 3 - 1] = uv();
+    return true;
+  }
+
+  model(needUv: boolean, label: string): Model {
+    const { tris } = this;
+    const p = Float64Array.from(this.points);
+    const T = tris.length / 3;
+    const fn = new Float64Array(T * 3);
+    for (let t = 0; t < T; t++) {
+      const a = tris[t * 3] * 3, b = tris[t * 3 + 1] * 3, c = tris[t * 3 + 2] * 3;
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+      const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      fn[t * 3] = nx; fn[t * 3 + 1] = ny; fn[t * 3 + 2] = nz;
+    }
+    const min: [number, number, number] = [Infinity, Infinity, Infinity];
+    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.length; i += 3) for (let c = 0; c < 3; c++) {
+      min[c] = Math.min(min[c], p[i + c]);
+      max[c] = Math.max(max[c], p[i + c]);
+    }
+    const uv = new Map<number, Float64Array>();
+    this.uvs.forEach((row, t) => row && uv.set(t, Float64Array.from(row)));
+    if (uv.size === 0 && needUv) throw new WeatherError(`The part ${label} has no UVs, so it can't take a mask.`);
+    return { p, tris: Uint32Array.from(tris), fn, inPart: Uint8Array.from(this.inPart), nodeOf: Uint32Array.from(this.nodeOf), nodeNames: this.nodeNames, uv, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]), min, max };
+  }
+}
+
+/** The same from a model already read; `lod` a prepared model's level of detail, "1" the full one. */
+export function readModel(doc: Document, material: PartPick, needUv = true, label = typeof material === "string" ? material : "part", lod = "1"): Model {
+  const made = new ModelBuilder();
   let partFound = false;
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
-    const nodeIndex = nodeNames.push(node.getName()) - 1;
+    const nodeIndex = made.nodeNames.push(node.getName()) - 1;
     const world = node.getWorldMatrix();
     for (const prim of mesh.listPrimitives()) {
       if (!full(mesh.getName(), lod) || prim.getMode() !== 4) continue;
@@ -241,7 +287,7 @@ export function readModel(doc: Document, material: PartPick, needUv = true, labe
         const x = world[0] * v[0] + world[4] * v[1] + world[8] * v[2] + world[12];
         const y = world[1] * v[0] + world[5] * v[1] + world[9] * v[2] + world[13];
         const z = world[2] * v[0] + world[6] * v[1] + world[10] * v[2] + world[14];
-        local[i] = id(x, y, z);
+        local[i] = made.id(x, y, z);
       }
       const index = prim.getIndices();
       const count = index ? index.getCount() : n;
@@ -249,49 +295,17 @@ export function readModel(doc: Document, material: PartPick, needUv = true, labe
       const t = [0, 0];
       for (let k = 0; k + 2 < count; k += 3) {
         const a = corner(k), b = corner(k + 1), c = corner(k + 2);
-        const ia = local[a], ib = local[b], ic = local[c];
-        if (ia === ib || ib === ic || ia === ic) continue;
-        // A back face (prepare's, for double-sided parts) is the same three points: keep the first only.
-        const key = [ia, ib, ic].sort((x, y) => x - y).join(",");
-        if (seen.has(key)) continue;
-        seen.add(key);
-        tris.push(ia, ib, ic);
-        inPart.push(mine ? 1 : 0);
-        nodeOf.push(nodeIndex);
-        if (mine && uv) {
-          const row: number[] = [];
-          for (const i of [a, b, c]) {
-            uv.getElement(i, t);
-            row.push(t[0], t[1]);
-          }
-          uvs[tris.length / 3 - 1] = row;
-        }
+        made.add(local[a], local[b], local[c], mine, nodeIndex, mine && uv
+          ? () => [a, b, c].flatMap((i) => {
+              uv.getElement(i, t);
+              return [t[0], t[1]];
+            })
+          : undefined);
       }
     }
   }
   if (!partFound) throw new WeatherError(typeof material === "string" ? `The model has no part with the material ${material}.` : `The model shows nothing of ${label}.`);
-  const p = Float64Array.from(points);
-  const T = tris.length / 3;
-  const fn = new Float64Array(T * 3);
-  for (let t = 0; t < T; t++) {
-    const a = tris[t * 3] * 3, b = tris[t * 3 + 1] * 3, c = tris[t * 3 + 2] * 3;
-    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
-    const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const len = Math.hypot(nx, ny, nz) || 1;
-    nx /= len; ny /= len; nz /= len;
-    fn[t * 3] = nx; fn[t * 3 + 1] = ny; fn[t * 3 + 2] = nz;
-  }
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < p.length; i += 3) for (let c = 0; c < 3; c++) {
-    min[c] = Math.min(min[c], p[i + c]);
-    max[c] = Math.max(max[c], p[i + c]);
-  }
-  const uv = new Map<number, Float64Array>();
-  uvs.forEach((row, t) => row && uv.set(t, Float64Array.from(row)));
-  if (uv.size === 0 && needUv) throw new WeatherError(`The part ${label} has no UVs, so it can't take a mask.`);
-  return { p, tris: Uint32Array.from(tris), fn, inPart: Uint8Array.from(inPart), nodeOf: Uint32Array.from(nodeOf), nodeNames, uv, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]), min, max };
+  return made.model(needUv, label);
 }
 
 // ---- shape ------------------------------------------------------------------------------------------
@@ -301,7 +315,7 @@ export function readModel(doc: Document, material: PartPick, needUv = true, labe
 // point's plane (a convex edge or corner, where wear shows) or rises from it (a corner or crease, where grime gathers).
 // A low-poly box and a dense scan read the same, and noise smaller than the radius averages out.
 
-interface Samples {
+export interface Samples {
   /** Points on the surface, x y z. */
   pos: Float32Array;
   /** Their face's normal. */
@@ -314,7 +328,7 @@ interface Samples {
 /** At most this many samples: the spacing grows on a big model. */
 const MaxSamples = 400_000;
 
-function sampleSurface(m: Model, spacing: number): Samples {
+export function sampleSurface(m: Model, spacing: number): Samples {
   const T = m.tris.length / 3;
   const areas = new Float64Array(T);
   let total = 0;
@@ -353,7 +367,7 @@ function sampleSurface(m: Model, spacing: number): Samples {
 }
 
 /** Points in a grid of cells, for "the samples within r". */
-class PointGrid {
+export class PointGrid {
   private cells = new Map<number, number[]>();
   constructor(private pos: Float32Array, count: number, private cell: number) {
     for (let i = 0; i < count; i++) {
@@ -386,7 +400,7 @@ class PointGrid {
  * (a convex edge or corner), above 0 it rises (a concave corner or crease). About -0.2 right on a box's edge,
  * 0 on a flat face. Samples facing the other way (the far side of a thin wall, a piece inside) don't count.
  */
-function bendAt(s: Samples, grid: PointGrid, r: number, px: number, py: number, pz: number, nx: number, ny: number, nz: number): number {
+export function bendAt(s: Samples, grid: PointGrid, r: number, px: number, py: number, pz: number, nx: number, ny: number, nz: number): number {
   let sum = 0, weight = 0;
   grid.near(px, py, pz, r, (i, d) => {
     const facing = nx * s.normal[i * 3] + ny * s.normal[i * 3 + 1] + nz * s.normal[i * 3 + 2];
@@ -401,7 +415,7 @@ function bendAt(s: Samples, grid: PointGrid, r: number, px: number, py: number, 
 // ---- occlusion --------------------------------------------------------------------------------------
 
 /** A bounding volume tree over the model's triangles, for rays. */
-class Bvh {
+export class Bvh {
   private nodes: number[] = []; // per node: minx miny minz maxx maxy maxz, left or -first-1, right or count
   private order: Uint32Array;
   constructor(private m: Model) {
@@ -520,7 +534,7 @@ const Rays = 16;
 const Dirs = hemisphere(Rays);
 
 /** Occlusion at one point, 0 (open sky) to 1 (closed in): rays over the hemisphere about n, turned by `turn`. */
-function occlusionAt(bvh: Bvh, m: Model, px: number, py: number, pz: number, nx: number, ny: number, nz: number, turn: number): number {
+function occlusionAt(bvh: Bvh, m: Model, px: number, py: number, pz: number, nx: number, ny: number, nz: number, turn: number, far = m.size * 0.35): number {
   const tx = Math.abs(nx) < 0.9 ? [1, 0, 0] : [0, 1, 0];
   let bx = nz * tx[1] - ny * tx[2], byy = nx * tx[2] - nz * tx[0], bz = ny * tx[0] - nx * tx[1];
   const bl = Math.hypot(bx, byy, bz) || 1;
@@ -528,7 +542,6 @@ function occlusionAt(bvh: Bvh, m: Model, px: number, py: number, pz: number, nx:
   const cx = ny * bz - nz * byy, cy = nz * bx - nx * bz, cz = nx * byy - ny * bx;
   const eps = m.size * 2e-4;
   const ox = px + nx * eps, oy = py + ny * eps, oz = pz + nz * eps;
-  const far = m.size * 0.35;
   const c = Math.cos(turn), s = Math.sin(turn);
   let hit = 0;
   for (const d of Dirs) {
@@ -543,7 +556,7 @@ function occlusionAt(bvh: Bvh, m: Model, px: number, py: number, pz: number, nx:
 
 // ---- noise ------------------------------------------------------------------------------------------
 
-function hash(x: number, y: number, z: number, seed: number): number {
+export function hash(x: number, y: number, z: number, seed: number): number {
   let h = (x * 374761393 + y * 668265263 + z * 2147483647 + seed * 144665) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
@@ -575,7 +588,7 @@ function fbm(x: number, y: number, z: number, seed: number): number {
   return sum / total;
 }
 
-const smooth = (lo: number, hi: number, x: number) => {
+export const smooth = (lo: number, hi: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
 };
@@ -606,6 +619,8 @@ export interface WeatherModel {
   model: Model;
   /** How wide wear runs along an edge, in metres: 2.5% of the model's size, 6 mm to 6 cm. */
   wear: number;
+  /** How far occlusion looks, in metres; about a third of the model when not given. */
+  reach?: number;
   /** The radius the surface's bend is read over. */
   radius: number;
   samples: Samples;
@@ -650,7 +665,7 @@ function streakSources(w: WeatherModel, cell: number): ColumnGrid {
  * columns around it, from its own height up, and stops in each at the first point close enough. A 3D grid searched
  * a drip's length (80 cm on a car) around every texel took minutes on the Type-66 (2026-12-14).
  */
-class ColumnGrid {
+export class ColumnGrid {
   private cols = new Map<number, Float32Array>(); // x y z, by y
   constructor(pos: Float32Array, private cell: number) {
     const lists = new Map<number, number[]>();
@@ -699,13 +714,13 @@ class ColumnGrid {
 }
 
 /** Where each texel of the part lies on the model: its point, its face's normal. */
-interface Texels {
+export interface Texels {
   covered: Uint8Array;
   pos: Float32Array;
   normal: Float32Array;
 }
 
-function rasterize(m: Model, size: number): Texels {
+export function rasterize(m: Model, size: number): Texels {
   const covered = new Uint8Array(size * size);
   const pos = new Float32Array(size * size * 3);
   const normal = new Float32Array(size * size * 3);
@@ -752,12 +767,12 @@ function rasterize(m: Model, size: number): Texels {
 }
 
 /** Occlusion per texel, softened over its neighbours on the same island. */
-function texelOcclusion(w: WeatherModel, tx: Texels, size: number): Float32Array {
+export function texelOcclusion(w: WeatherModel, tx: Texels, size: number): Float32Array {
   const raw = new Float32Array(size * size);
   for (let i = 0; i < raw.length; i++) {
     if (!tx.covered[i]) continue;
     const p = i * 3;
-    raw[i] = occlusionAt(w.bvh, w.model, tx.pos[p], tx.pos[p + 1], tx.pos[p + 2], tx.normal[p], tx.normal[p + 1], tx.normal[p + 2], hash(i, 7, 3, 11) * Math.PI * 2);
+    raw[i] = occlusionAt(w.bvh, w.model, tx.pos[p], tx.pos[p + 1], tx.pos[p + 2], tx.normal[p], tx.normal[p + 1], tx.normal[p + 2], hash(i, 7, 3, 11) * Math.PI * 2, w.reach);
   }
   const out = new Float32Array(size * size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -871,7 +886,7 @@ export function bakeMask(w: WeatherModel, recipe: WeatherRecipe, opts: MaskOptio
 }
 
 /** Grows each island's texels outwards a few pixels, so sampling at a UV seam doesn't catch black. */
-function dilate(grey: Uint8Array, covered: Uint8Array, size: number, steps: number): void {
+export function dilate(grey: Uint8Array, covered: Uint8Array, size: number, steps: number): void {
   let have = covered.slice();
   for (let s = 0; s < steps; s++) {
     const next = have.slice();

@@ -27,7 +27,7 @@ import {
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
   findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps, packPreview,
-  describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, readBuilding, swapsFor, undoBuilding, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
+  describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, readBuilding, swapsFor, undoBuilding, BuildingKinds, BuildingRecipes, keptKit, LookAreas, looksOn, type LookArea, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
   lookPainted, plainThing, sayPainted, thingsOn,
@@ -992,7 +992,8 @@ server.registerTool(
       "Buildings from words (the extension's Make a Building... and Change Building...), and the game's building kits they are put together from (Building Kits...): about 22 styles, each read into an index of its pieces. " +
       "The game's files are only read. A building is its outside only (walls, windows, doors, shop fronts, corners, balconies, a roof), kept on the Desk as a <name>.building.asset item; putting it into a project or the world is a later stage, not built yet. " +
       "action 'make': `words` (such as 'a four-storey Kabuki corner block with a shop on the ground floor'), read by simple rules, and `plan` for what you want exactly, which wins over the words: prefer `plan` for anything the words might not carry. Returns `view`, a GLB for REDcode's 3D view, the plan it got (sizes are rounded to whole pieces) and notes. The first building of a style takes one to three minutes, later ones seconds to a minute. " +
-      "action 'change': `building` (its Desk name or folder) with `words` ('two more floors', 'no balconies', 'another version') or `plan` fields; the rest stays. " +
+      "action 'change': `building` (its Desk name or folder) with `words` ('two more floors', 'no balconies', 'another version', 'a green ground floor', 'rusty', 'abandoned', 'clean') or `plan` fields; the rest stays. " +
+      "Looks and weathering: plan.look for the whole building, plan.looks for a part of it, plan.weathering for rust, grime, peeling walls and dust baked from the building's own shape. The mixes: " + BuildingRecipes.map((r) => `${r.title} (${r.detail})`).join("; ") + ". Weathered pieces take 5 to 10 seconds each the first time, so a minute or two a building, then are kept. " +
       "action 'describe': `building`: its plan and every piece by slot; with `slot`, the pieces that fit there instead. A slot is '<side> <row>-<piece>', such as 'front 2-3' (row 1 is the ground floor, piece 0 the corner); swap with action 'change' and plan.swaps { 'front 2-3': '<piece name>' }. " +
       "action 'undo': `building`: its last change undone (again: put back). " +
       "action 'kits': the styles, with what each looks like. " +
@@ -1007,7 +1008,19 @@ server.registerTool(
       plan: z
         .object({
           kit: z.string().optional().describe("The style: an id or title from 'kits'."),
-          look: z.string().optional().describe("One of the kit's looks (action 'kit'), or default."),
+          look: z.string().optional().describe("One of the kit's looks (action 'kit'), or default. A piece without it keeps its usual one."),
+          looks: z.object(Object.fromEntries(LookAreas.map((a) => [a.id, z.string().nullable().optional()])) as Record<LookArea, z.ZodOptional<z.ZodNullable<z.ZodString>>>).strict().nullable().optional().describe("A look for a part of the building, over look; null: as the rest. Action 'describe' lists the looks that change this building."),
+          weathering: z
+            .object({
+              recipe: z.string().optional().describe("A mix by its name, or a weathering recipe (fab_weather action 'recipes')."),
+              kinds: z.array(z.enum(BuildingKinds.map((k) => k.id) as [string, ...string[]])).optional().describe(BuildingKinds.map((k) => `${k.id}: ${k.detail}`).join(". ")),
+              amount: z.number().optional().describe("Over 0, up to 1: 0.3 light, 0.55 medium, 0.8 heavy."),
+              seed: z.number().int().optional().describe("Another number, the same in other places."),
+            })
+            .strict()
+            .nullable()
+            .optional()
+            .describe("The whole building's weathering; what is left out stays as it is; null: clean."),
           width: z.number().optional().describe("Metres along the front."),
           depth: z.number().optional().describe("Metres back from it."),
           storeys: z.number().int().optional(),
@@ -1040,14 +1053,14 @@ server.registerTool(
   async ({ action, kit: words, kind, kinds, storey, corner, width, look, used, broken, rebuild, words: said, plan, building, slot, name }) => {
     try {
       const made = (r: BuildingResult) => text({ building: r.name, folder: r.folder, title: r.title, view: r.view, is: describePlan(r.building.plan), did: r.said, plan: r.building.plan, height: r.building.height, pieces: r.drawn, notes: r.notes, undo: r.building.before ? "action 'undo'" : undefined });
-      if (action === "make") return made(await makeBuilding({ words: said, plan: plan as PlanFields | undefined, name, call: (await getBridge()).call, version: __VERSION__, base: deskDir(), log }));
+      if (action === "make") return made(await makeBuilding({ words: said, plan: plan as PlanFields | undefined, name, recipes: allRecipes(libraryRoot()), call: (await getBridge()).call, version: __VERSION__, base: deskDir(), log }));
       if (action === "change" || action === "describe" || action === "undo") {
         if (!building) throw new Error("Pass building: the building's name on the Desk (fab_desk lists them).");
         const folder = isBuildingItem(building) && path.isAbsolute(building) ? building : path.join(deskDir(), `${building.replace(/\.building\.asset$/, "")}.building.asset`);
         const b = readBuilding(folder); // says so when it isn't one
         if (action === "change") {
           if (!said && !plan) throw new Error("Pass words or plan: what to change.");
-          return made(await changeBuilding({ folder, words: said, plan: plan as PlanFields | undefined, call: (await getBridge()).call, log }));
+          return made(await changeBuilding({ folder, words: said, plan: plan as PlanFields | undefined, recipes: allRecipes(libraryRoot()), call: (await getBridge()).call, log }));
         }
         if (action === "undo") return made(await undoBuilding({ folder, call: (await getBridge()).call, log }));
         if (slot) {
@@ -1056,7 +1069,9 @@ server.registerTool(
           return text({ slot, fits: fits.map((f) => ({ piece: f.piece.name, kind: f.piece.kind, now: f.now || undefined, used: f.piece.used, broken: f.piece.broken })) });
         }
         const at = (role: string) => b.parts.filter((p) => p.role === role).map((p) => ({ slot: p.slot, piece: p.name.slice(p.slot.length + 1) }));
-        return text({ building, folder, is: describePlan(b.plan), plan: b.plan, height: b.height, words: b.words, notes: b.notes, slots: Object.fromEntries(["corner", "wall", "window", "door", "shop", "balcony"].map((r) => [r, at(r)]).filter(([, l]) => l.length)), roof: b.parts.filter((p) => p.role === "roof").length, edge: b.parts.filter((p) => p.role === "edge").length });
+        const kept = keptKit(b.plan.kit); // read when it was made
+        const looks = kept && Object.fromEntries([["whole", undefined], ...LookAreas.map((a) => [a.id, a.id])].map(([k, a]) => [k, looksOn(kept, b.parts, a as LookArea | undefined).map((l) => `${l.name} (${l.pieces} of ${l.of} pieces)`)]).filter(([, l]) => l!.length));
+        return text({ building, folder, looks, is: describePlan(b.plan), plan: b.plan, height: b.height, words: b.words, notes: b.notes, slots: Object.fromEntries(["corner", "wall", "window", "door", "shop", "balcony"].map((r) => [r, at(r)]).filter(([, l]) => l.length)), roof: b.parts.filter((p) => p.role === "roof").length, edge: b.parts.filter((p) => p.role === "edge").length });
       }
       if (action === "kits") return text({ count: KitStyles.length, kits: KitStyles.map((s) => ({ kit: s.id, title: s.title, looksLike: s.words })) });
       if (!words) throw new Error("Pass kit: a style from action 'kits', such as Kabuki F.");

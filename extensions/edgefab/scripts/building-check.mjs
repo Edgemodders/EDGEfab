@@ -147,6 +147,10 @@ try {
       const worst = Object.entries(h).sort((a, b) => b[1] - a[1])[0];
       check(`${s.title}, ${core.describePlan(l.plan)}`, worst[1] < 0.004 && !bad.length, `${l.parts.length} pieces, ${worst[1] ? `holes ${(worst[1] * 100).toFixed(2)}% of its ${worst[0]}` : "closed"}${bad.length ? `; ${bad.slice(0, 2).join("; ")}` : ""}, ${seconds(t)}`);
       const again = core.layOutBuilding(kit, faces, core.planFromWords(words, { kit: s.id }), roof);
+      if (/balconies/.test(words)) {
+        const small = core.layOutBuilding(kit, faces, core.planFromWords("4 storeys, 12 by 12 m, some balconies", { kit: s.id }), roof);
+        if (!small.parts.some((p) => p.role === "balcony") && !small.notes.some((x) => /balcon/.test(x))) check(`${s.title}, a narrow one: balconies, or why not`, false, small.notes.join(" "));
+      }
       if (JSON.stringify(again.parts) !== JSON.stringify(l.parts)) check("the same plan gives the same building", false);
     }
   }

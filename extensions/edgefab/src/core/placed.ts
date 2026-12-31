@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { Document, NodeIO, type Material, type Mesh, type Primitive, type Texture } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { copyToDocument, prune, unpartition } from "@gltf-transform/functions";
-import { bridgeOver, renderMaterials, type BridgeCall, type Library } from "@edgemodders/edgemat-core";
+import { bridgeOver, renderMaterials, type BridgeCall, type Library, type RenderedMaterial } from "@edgemodders/edgemat-core";
 import { slug } from "./config";
 import { onDisk } from "./gamePath";
 import { shineMap } from "./gameView";
@@ -38,8 +38,32 @@ export interface DrawPlacedRequest {
   title: string;
   /** False: plain colors. */
   render?: boolean;
+  /** Weathering on top of the things' own materials (buildingWeather.ts); only when they are rendered. */
+  wear?: WearHook;
   log?: (line: string) => void;
 }
+
+/** Some of the things weathered: `of` gives a thing's weathering a name, `pictures` each material's, by `name@entry`. */
+export interface Worn {
+  of(t: PlacedThing): string | undefined;
+  pictures: Map<string, Pictures>;
+}
+export type WearHook = (at: {
+  bridge: ReturnType<typeof bridgeOver>;
+  lib?: Library;
+  /** EDGEmat's working folder, kept between draws. */
+  dir: string;
+  /** Scratch, gone after the draw. */
+  work: string;
+  store: string;
+  texturesDir: string;
+  infos: Map<string, MeshInfo>;
+  chunksOf(mesh: string, look: string): string[];
+  /** A rendered material's pictures put into the store. */
+  keep(r: RenderedMaterial): Pictures | undefined;
+  notes: string[];
+  log(line: string): void;
+}) => Promise<Worn>;
 
 export interface DrawPlacedResult {
   view: string;
@@ -48,6 +72,8 @@ export interface DrawPlacedResult {
   /** Materials drawn with the game's own look, and those left a plain color. */
   rendered: number;
   plain: number;
+  /** Materials drawn weathered. */
+  worn: number;
   notes: string[];
 }
 
@@ -64,7 +90,7 @@ function keptInfo(file: string): MeshInfo | undefined {
   }
 }
 
-interface Pictures {
+export interface Pictures {
   color: string;
   normal?: string;
   shine?: string;
@@ -112,27 +138,59 @@ export async function keepMeshes(call: BridgeCall, wanted: string[], store: stri
   return infos;
 }
 
+export interface PieceTriangles {
+  /** The submesh. */
+  chunk: number;
+  /** Nine numbers a triangle. */
+  points: Float32Array;
+  /** Six a triangle, when it has UVs. */
+  uv?: Float32Array;
+}
+
 /** A kept mesh's first level of detail: its triangles in the game's metres (X right, Y forward, Z up), by submesh. */
-export async function trianglesOf(store: string, mesh: string): Promise<{ chunk: number; points: Float32Array }[]> {
+export async function trianglesOf(store: string, mesh: string): Promise<PieceTriangles[]> {
   const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(glbIn(store, mesh));
-  const out: { chunk: number; points: Float32Array }[] = [];
+  const out: PieceTriangles[] = [];
   for (const node of doc.getRoot().listNodes()) {
     const m = node.getMesh();
     const named = m ? /^submesh_(\d+)_LOD_(\d+)$/i.exec(m.getName() || node.getName()) : null;
     if (!m || !named) continue;
     for (const p of m.listPrimitives()) {
-      const at = p.getAttribute("POSITION"), idx = p.getIndices();
+      const at = p.getAttribute("POSITION"), tex = p.getAttribute("TEXCOORD_0"), idx = p.getIndices();
       if (!at) continue;
       const n = idx ? idx.getCount() : at.getCount();
-      const points = new Float32Array(n * 3), v = [0, 0, 0];
+      const points = new Float32Array(n * 3), uv = tex ? new Float32Array(n * 2) : undefined, v = [0, 0, 0], t = [0, 0];
       for (let i = 0; i < n; i++) {
-        at.getElement(idx ? idx.getScalar(i) : i, v);
+        const k = idx ? idx.getScalar(i) : i;
+        at.getElement(k, v);
         points.set([v[0], -v[2], v[1]], i * 3);
+        if (uv) uv.set(tex!.getElement(k, t) as number[], i * 2);
       }
-      out.push({ chunk: Number(named[1]), points });
+      out.push({ chunk: Number(named[1]), points, ...(uv ? { uv } : {}) });
     }
   }
   return out;
+}
+
+/**
+ * EDGEmat's own working folder for these draws, kept between them: the game's masks, surface textures and microblends
+ * it exports are the slow part. Its finished bakes are copied into the store, so those go once they are read.
+ */
+const edgematDir = (store: string) => path.join(store, "edgemat");
+function tidyBakes(store: string): void {
+  for (const sub of ["bakes", "setups"]) {
+    const dir = path.join(edgematDir(store), sub);
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      // Another window's draw may have just written one.
+      try {
+        const file = path.join(dir, f);
+        if (Date.now() - fs.statSync(file).mtimeMs > 20_000) fs.rmSync(file, { force: true });
+      } catch {
+        // gone already
+      }
+    }
+  }
 }
 
 export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResult> {
@@ -156,6 +214,7 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
 
     // 2. Each material once.
     const pictures = new Map<string, Pictures>();
+    let worn: Worn | undefined;
     if (req.render !== false) {
       const bridge = bridgeOver(req.call);
       const got = await ensureLibrary(bridge, log);
@@ -167,6 +226,11 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
         fs.mkdirSync(texturesDir, { recursive: true });
         if (!fs.existsSync(path.join(texturesDir, f))) fs.writeFileSync(path.join(texturesDir, f), bytes);
         return f;
+      };
+      const keepAll = (r: RenderedMaterial): Pictures | undefined => {
+        if (!r.baseColor) return undefined;
+        const shine = shineMap(r);
+        return { color: keep(r.baseColor), ...(r.normal ? { normal: keep(r.normal) } : {}), ...(shine ? { shine: keep(shine) } : {}) };
       };
       const tried = new Set<string>();
       const ready = (key: string) => {
@@ -194,7 +258,7 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
         const problems: string[] = [];
         try {
           const appearance = infos.get(mesh)!.appearances.has(look) ? look : "default";
-          made = await renderMaterials(bridge, lib, path.join(work, "materials"), { mesh, appearance }, (l) => {
+          made = await renderMaterials(bridge, lib, edgematDir(req.store), { mesh, appearance }, (l) => {
             problems.push(l);
             log(`  ${path.win32.basename(mesh)}: ${l}`);
           });
@@ -207,18 +271,15 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
           if (tried.has(key)) continue;
           tried.add(key);
           const r = made[entry];
-          let p: Pictures | null = null;
-          if (r?.baseColor) {
-            const shine = shineMap(r);
-            p = { color: keep(r.baseColor), ...(r.normal ? { normal: keep(r.normal) } : {}), ...(shine ? { shine: keep(shine) } : {}) };
-            pictures.set(key, p);
-          }
+          const p = (r && keepAll(r)) ?? null;
+          if (p) pictures.set(key, p);
           if (lib && !problems.length) {
             fs.mkdirSync(texturesDir, { recursive: true });
             fs.writeFileSync(kept(key), JSON.stringify({ library: lib.key, material: key, pictures: p }));
           }
         }
       }
+      if (req.wear) worn = await req.wear({ bridge, lib, dir: edgematDir(req.store), work, store: req.store, texturesDir, infos, chunksOf, keep: keepAll, notes, log });
     }
 
     // 3. All of it in one file: a glTF mesh per piece and look, a node per copy.
@@ -231,7 +292,7 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
     const materials = new Map<string, Material>();
     const textures = new Map<string, Texture>();
     const made = new Map<string, Mesh>();
-    const rendered = new Set<string>(), plain = new Set<string>();
+    const rendered = new Set<string>(), weathered = new Set<string>(), plain = new Set<string>();
     const picture = (f: string) => {
       const t = textures.get(f) ?? doc.createTexture(path.basename(f, ".png")).setImage(new Uint8Array(fs.readFileSync(path.join(texturesDir, f)))).setMimeType("image/png");
       textures.set(f, t);
@@ -241,7 +302,8 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
     for (const t of req.things) {
       const info = infos.get(t.mesh);
       if (!info) continue;
-      const key = `${t.mesh}@${t.look}@${t.name}`;
+      const wear = worn?.of(t);
+      const key = `${t.mesh}@${t.look}@${t.name}@${wear ?? ""}`;
       let mesh = made.get(key);
       if (!mesh) {
         let byChunk = prims.get(t.mesh);
@@ -264,17 +326,18 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
           const entry = chunks[i] ?? "";
           const base = info.bases.get(entry) ?? "";
           if (/chunk_invisible/i.test(base)) continue;
-          const matKey = keyOf(t.mesh, entry);
+          const dirty = wear ? worn!.pictures.get(`${wear}@${entry}`) : undefined;
+          const matKey = dirty ? `${wear}@${entry}` : keyOf(t.mesh, entry);
           // The 3D view names a row by its material, so each piece has its own, on the same pictures.
           const own = `${t.name}@${matKey}`;
           let mat = materials.get(own);
           if (!mat) {
-            const p = pictures.get(matKey);
+            const p = dirty ?? pictures.get(matKey);
             const kind = plainKind(base, entry);
             const decal = /decal/i.test(`${base} ${entry}`);
             mat = doc.createMaterial(t.name).setMetallicFactor(kind.metal).setRoughnessFactor(kind.rough);
             if (p) {
-              rendered.add(matKey);
+              (dirty ? weathered : rendered).add(matKey);
               mat.setBaseColorTexture(picture(p.color));
               if (p.normal) mat.setNormalTexture(picture(p.normal));
               if (p.shine) mat.setMetallicRoughnessTexture(picture(p.shine)).setRoughnessFactor(1).setMetallicFactor(1);
@@ -305,8 +368,9 @@ export async function drawPlaced(req: DrawPlacedRequest): Promise<DrawPlacedResu
     await doc.transform(unpartition(), prune({ keepAttributes: true }));
     fs.mkdirSync(path.dirname(req.out), { recursive: true });
     await io.write(req.out, doc);
-    return { view: req.out, drawn, meshes: made.size, rendered: rendered.size, plain: plain.size, notes };
+    return { view: req.out, drawn, meshes: made.size, rendered: rendered.size, plain: plain.size, worn: weathered.size, notes };
   } finally {
+    tidyBakes(req.store);
     fs.rmSync(work, { recursive: true, force: true });
   }
 }

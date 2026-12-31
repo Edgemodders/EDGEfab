@@ -1,11 +1,12 @@
 // Make a Building... and Change Building... (FSb, plan.md "Buildings"): a building's outside from words, put together
 // from one of the game's building kits, onto the Desk and into REDcode's 3D view; changed by words, a piece at a time
-// from a right-click in the view, and the last change undone.
+// from a right-click in the view, and the last change undone. Its looks and weathering too (FSc).
 
 import * as vscode from "vscode";
 import {
-  buildingName, changeBuilding, describePlan, findStyle, KitStyles, makeBuilding, readBuilding, readKit, slotWords, styleFor, swapsFor, undoBuilding,
-  type BuildingResult, type PlanFields,
+  allRecipes, BuildingKinds, buildingName, BuildingRecipes, changeBuilding, describeBuildingWeathering, describePlan, describeWeathering, findStyle, KitStyles, libraryRoot, LookAreas, looksOn, makeBuilding, readBuilding, readKit,
+  slotWords, styleFor, swapsFor, undoBuilding, WeatherAmounts,
+  type BuildingRecord, type BuildingResult, type LookArea, type PlanFields,
 } from "./core";
 import type { KitHooks } from "./buildingKits";
 
@@ -36,7 +37,7 @@ export async function makeBuildingDesk(hooks: BuildingHooks): Promise<void> {
       if (!pick) return;
       plan = { kit: pick.s.id };
     }
-    const r = await hooks.withBridge("EDGEfab: making the building", (call, step) => makeBuilding({ words, plan, call, version: hooks.version, log: step }));
+    const r = await hooks.withBridge("EDGEfab: making the building", (call, step) => makeBuilding({ words, plan, call, version: hooks.version, recipes: allRecipes(libraryRoot()), log: step }));
     await show(hooks, r, `EDGEfab put ${r.title} on the Desk: ${r.said.join(", ")}.`);
   } catch (e) {
     await hooks.failed("Make a Building", e);
@@ -57,7 +58,7 @@ async function show(hooks: BuildingHooks, r: BuildingResult, said: string): Prom
 
 async function change(hooks: BuildingHooks, folder: string, by: { words?: string; plan?: PlanFields }): Promise<void> {
   try {
-    const r = await hooks.withBridge(`EDGEfab: changing ${buildingName(folder)}`, async (call, step) => changeBuilding({ folder, ...by, call, log: step, ready: () => hooks.release(folder) }));
+    const r = await hooks.withBridge(`EDGEfab: changing ${buildingName(folder)}`, async (call, step) => changeBuilding({ folder, ...by, call, recipes: allRecipes(libraryRoot()), log: step, ready: () => hooks.release(folder) }));
     await show(hooks, r, `EDGEfab changed ${r.title}: ${r.said.join(", ")}.`);
   } catch (e) {
     await hooks.failed("Change Building", e);
@@ -80,7 +81,8 @@ export async function changeBuildingDesk(hooks: BuildingHooks, folder: string): 
       [
         { label: "$(edit) In Words...", description: "two more floors, wider, many balconies, a plain back", id: "words" },
         { label: "$(sync) Another Version", description: "the same plan with other pieces of its style", id: "version" },
-        { label: "$(symbol-color) Another Look...", description: plainLook(b.plan.look).toLowerCase(), id: "look" },
+        { label: "$(symbol-color) Another Look...", description: looksNow(b), id: "look" },
+        { label: "$(cloud) Weather It...", description: b.plan.weathering ? `now ${describeBuildingWeathering(b.plan.weathering)}` : "rust, grime, peeling walls, dust; a mix or your own recipe", id: "weather" },
         { label: "$(home) Another Style...", description: findStyle(b.plan.kit)?.title, id: "style" },
         ...(b.before ? [{ label: "$(discard) Undo the Last Change", description: `back to ${describePlan(b.before.plan)}`, id: "undo" }] : []),
       ],
@@ -96,17 +98,73 @@ export async function changeBuildingDesk(hooks: BuildingHooks, folder: string): 
       const s = await vscode.window.showQuickPick(KitStyles.filter((x) => x.id !== b.plan.kit).map((x) => ({ label: x.title, description: x.words, x })), { title: "Another style", placeHolder: "The same building from another style's pieces", matchOnDescription: true, ignoreFocusOut: true });
       if (s) await change(hooks, folder, { plan: { kit: s.x.id } });
     }
+    if (pick?.id === "weather") await weatherIt(hooks, folder, b);
     if (pick?.id === "look") {
-      const kit = await hooks.withBridge("EDGEfab: reading its looks", (call, step) => readKit(call, b.plan.kit, { log: step }));
-      const l = await vscode.window.showQuickPick(
-        kit.looks.filter((x) => x.pieces > 2 && x.name !== b.plan.look).map((x) => ({ label: plainLook(x.name), description: `${x.pieces} pieces${x.used ? ", seen in the city" : ""}`, name: x.name })),
-        { title: `${kit.title}: its looks`, placeHolder: "Pick a look; a piece without it keeps its usual one", ignoreFocusOut: true },
+      const area = await vscode.window.showQuickPick(
+        [
+          { label: "The whole building", description: plainLook(b.plan.look).toLowerCase(), area: undefined as LookArea | undefined },
+          ...LookAreas.filter((a) => a.id !== "balconies" || b.parts.some((p) => p.role === "balcony")).map((a) => ({ label: `Its ${a.label}`, description: b.plan.looks?.[a.id] ? plainLook(b.plan.looks[a.id]!).toLowerCase() : "as the rest", area: a.id as LookArea | undefined })),
+        ],
+        { title: `A look for ${buildingName(folder)}`, placeHolder: "Which part of it?", ignoreFocusOut: true },
       );
-      if (l) await change(hooks, folder, { plan: { look: l.name } });
+      if (!area) return;
+      const kit = await hooks.withBridge("EDGEfab: reading its looks", (call, step) => readKit(call, b.plan.kit, { log: step }));
+      const now = area.area ? b.plan.looks?.[area.area] : b.plan.look;
+      const back = area.area ? (now ? [{ label: "As the rest", description: plainLook(b.plan.look).toLowerCase(), name: null as string | null }] : []) : now !== "default" || b.plan.looks ? [{ label: plainLook("default"), description: "every piece", name: "default" as string | null }] : [];
+      const looks = looksOn(kit, b.parts, area.area).filter((x) => x.name !== now);
+      if (!looks.length && !back.length) {
+        void vscode.window.showInformationMessage(`EDGEfab: ${kit.title} has no other look for ${area.area ? "that part of this building" : "this building's pieces"}. Another Version uses other pieces, which may have some.`);
+        return;
+      }
+      const l = await vscode.window.showQuickPick(
+        [...back, ...looks.map((x) => ({ label: plainLook(x.name), description: `changes ${x.pieces === x.of ? "every piece" : `${x.pieces} of ${x.of} pieces`}${x.used ? ", seen in the city" : ""}`, name: x.name as string | null }))],
+        { title: `${kit.title}: looks for ${area.label.toLowerCase()}`, placeHolder: "Pick a look; a piece without it keeps its usual one", ignoreFocusOut: true },
+      );
+      if (l) await change(hooks, folder, { plan: area.area ? { looks: { [area.area]: l.name } } : { look: l.name!, looks: null } });
     }
   } catch (e) {
     await hooks.failed("Change Building", e);
   }
+}
+
+const looksNow = (b: BuildingRecord): string =>
+  [plainLook(b.plan.look).toLowerCase(), ...LookAreas.flatMap((a) => (b.plan.looks?.[a.id] ? [`its ${a.label} ${plainLook(b.plan.looks[a.id]!).toLowerCase()}`] : []))].join(", ");
+
+/** Weather It...: a mix, a recipe or kinds picked one by one; more, less, another version of it, or off. */
+async function weatherIt(hooks: BuildingHooks, folder: string, b: BuildingRecord): Promise<void> {
+  const now = b.plan.weathering, recipes = allRecipes(libraryRoot());
+  type How = vscode.QuickPickItem & { set?: PlanFields["weathering"]; kinds?: true };
+  const line = (label: string): How => ({ label, kind: vscode.QuickPickItemKind.Separator });
+  const by = (n: number) => Math.round(Math.max(0.1, Math.min(1, now!.amount + n)) * 100) / 100;
+  const mine = recipes.filter((r) => r.from === "library"), starters = recipes.filter((r) => r.from === "starter");
+  const how = await vscode.window.showQuickPick<How>(
+    [
+      ...(now
+        ? [
+            ...(now.amount < 1 ? [{ label: "$(add) More of It", set: { amount: by(0.2) } }] : []),
+            ...(now.amount > 0.1 ? [{ label: "$(remove) Less of It", set: { amount: by(-0.2) } }] : []),
+            { label: "$(sync) Another Version of It", description: "the same, in other places", set: { seed: now.seed + 1 } },
+            { label: "$(discard) Take It Off", description: "the building clean again", set: null },
+          ]
+        : []),
+      line("Mixes for buildings"),
+      ...BuildingRecipes.map((r) => ({ label: `$(home) ${r.title}`, detail: r.detail, set: { recipe: r.title } })),
+      { label: "$(checklist) Pick the Kinds...", description: BuildingKinds.map((k) => k.label.toLowerCase()).join(", "), kinds: true as const },
+      ...(mine.length ? [line("Your recipes"), ...mine.map((r) => ({ label: `$(library) ${r.title}`, description: describeWeathering(r), detail: r.rel, set: { recipe: r.title } }))] : []),
+      line("Starter recipes"),
+      ...starters.map((r) => ({ label: `$(beaker) ${r.title}`, description: describeWeathering(r), detail: r.detail, set: { recipe: r.title } })),
+    ],
+    { title: `Weather ${buildingName(folder)}${now ? `: now ${describeBuildingWeathering(now)}` : ""}`, placeHolder: "What time and weather did to it; the whole building wears it", matchOnDescription: true, ignoreFocusOut: true },
+  );
+  if (!how) return;
+  if (!how.kinds) return change(hooks, folder, { plan: { weathering: how.set } });
+  const kinds = await vscode.window.showQuickPick(
+    BuildingKinds.map((k) => ({ label: k.label, detail: k.detail, picked: now?.kinds.includes(k.id), id: k.id })),
+    { title: "Which kinds of weathering?", placeHolder: "Tick one or more", canPickMany: true, ignoreFocusOut: true },
+  );
+  if (!kinds?.length) return;
+  const amount = await vscode.window.showQuickPick(WeatherAmounts.map((a) => ({ label: a.label, amount: a.amount })), { title: "How much?", ignoreFocusOut: true });
+  if (amount) await change(hooks, folder, { plan: { weathering: { kinds: kinds.map((k) => k.id), amount: amount.amount } } });
 }
 
 /** Swap This Piece... on a piece right-clicked in the 3D view: `name` is its row's name there. */
