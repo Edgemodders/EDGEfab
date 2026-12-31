@@ -125,11 +125,19 @@ globalThis.__rednode = {
     },
   },
   channel: { post: (d) => g.posts.push(d), on: (h) => on.channel.push(h) },
+  // The wheels' sizes, as the game's records have them: Vehicle.x is one TweakDB hasn't got.
+  tweakdb: {
+    record: async (id) => {
+      if (id === "Vehicle.broken") throw new Error("no answer");
+      const r = { "Vehicle.v_sport2_quadra_type66_player": 0.4, "Vehicle.av_x": 0.34 }[id];
+      return r ? { VehWheelDimensionsSetup: async () => ({ FrontPreset: async () => ({ TireRadius: async () => r - 0.02 }), BackPreset: async () => ({ TireRadius: async () => r }) }) } : null;
+    },
+  },
   service: { caller: () => g.caller, emit: (name, data) => g.events.push({ name, data }) },
 };
 registerHooks({
   resolve: (s, c, next) => (s === "rednode" ? { url: "stand-in:rednode", shortCircuit: true } : next(s, c)),
-  load: (u, c, next) => (u === "stand-in:rednode" ? { format: "module", shortCircuit: true, source: "export const { pkg, game, api, archives, world, ui, channel, service } = globalThis.__rednode;" } : next(u, c)),
+  load: (u, c, next) => (u === "stand-in:rednode" ? { format: "module", shortCircuit: true, source: "export const { pkg, game, api, archives, world, tweakdb, ui, channel, service } = globalThis.__rednode;" } : next(u, c)),
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 40));
@@ -237,7 +245,10 @@ try {
   g.refuseSpawn = null;
 
   // ---- the player's mouse ------------------------------------------------------------------------------------------
+  const stands = async (record) => (await s.show([{ record }]), Math.round((find((o) => o.record === record).at.z - 1500.02) * 100) / 100);
+  check("an AV, a car TweakDB hasn't got and one it can't read stand on their own middle", (await stands("Vehicle.av_x")) === 0 && (await stands("Vehicle.x")) === 0 && (await stands("Vehicle.broken")) === 0);
   await s.show([{ record: "Vehicle.v_sport2_quadra_type66_player", title: "Type-66" }]);
+  check("a car stands on its tyres, by its own wheels' size", Math.abs(find((o) => /type66/.test(o.record ?? "")).at.z - 1500.39) < 0.001, `${(find((o) => /type66/.test(o.record ?? "")).at.z - 1500.02).toFixed(2)} m up`);
   await gameState({ overlay: "interactive" });
   check("F10 pressed: the box knows it has the mouse", s.state().mouse === true && g.posts.at(-1).state.mouse === true);
   const yaw = s.state().yaw;

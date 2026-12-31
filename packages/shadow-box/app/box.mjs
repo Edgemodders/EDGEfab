@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { api, archives, channel, game, pkg, service, ui, world } from 'rednode';
+import { api, archives, channel, game, pkg, service, tweakdb, ui, world } from 'rednode';
 
 const ARCHIVE = 'edge_shadowbox.archive';
 const ROOM = 'edge\\shadowbox\\room.ent';
@@ -222,7 +222,7 @@ function poseOf(o) {
     at: {
       x: box.centre.x + o.at.x * Math.cos(t) - o.at.y * Math.sin(t),
       y: box.centre.y + o.at.x * Math.sin(t) + o.at.y * Math.cos(t),
-      z: box.centre.z + Lift + o.at.z,
+      z: box.centre.z + Lift + (o.lift ?? 0) + o.at.z,
     },
     orientation: { i: 0, j: 0, k: Math.sin(half), r: Math.cos(half) },
   };
@@ -316,9 +316,28 @@ async function letGo(id) {
   await world.remove(id).catch(() => false);
 }
 
+/**
+ * How far a vehicle is raised to stand on its tyres. Its own middle is at the height of its wheel hubs (its rig), so on
+ * the floor as it is it stands half a wheel deep in it (EDGEweb, 2026-12-31). The tyre's radius is in its record; 3 cm
+ * less touches the floor, as measured on a car, a pickup and a truck. An AV has no wheels and stands on its own middle.
+ */
+async function tyres(record) {
+  if (!/^Vehicle\./i.test(record ?? '') || /^Vehicle\.av_/i.test(record)) return 0;
+  try {
+    const wheels = await (await tweakdb.record(record, 'Vehicle'))?.VehWheelDimensionsSetup();
+    const radii = [];
+    for (const preset of [await wheels?.FrontPreset(), await wheels?.BackPreset()]) if (preset) radii.push(num(await preset.TireRadius(), 0));
+    return clamp(Math.max(0, ...radii) - 0.03, 0, 2);
+  } catch (err) {
+    console.log(`${record}: its wheels' size isn't known, so it may stand in the floor: ${err.message}`);
+    return 0;
+  }
+}
+
 async function put(o) {
   const old = objects.get(o.key);
   if (!old && objects.size >= MostObjects) throw new Error(`The Shadow Box holds ${MostObjects} objects at most.`);
+  o.lift = await tyres(o.what.record);
   const p = poseOf(o);
   let id;
   try {
