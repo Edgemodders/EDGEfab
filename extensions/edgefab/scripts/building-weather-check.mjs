@@ -52,6 +52,11 @@ for (const [w, ok] of cases) {
   const p = plan(w);
   check(`"${w}"`, ok(p), core.describePlan(p));
 }
+{
+  // The game's own "pink" on this style is a deep red; its pink plaster is pink.
+  const both = { ...looks, looks: [...looks.looks, { name: "pink_plaster", pieces: 16, used: 1 }] };
+  check("pink is the look that is pink, and the red one is said to be", core.lookFor(both, "a pink one") === "pink_plaster" && /pink \(a deep red\)/.test(core.describePlan(plan("a pink block"))));
+}
 const was = plan("an abandoned pink block with a green ground floor");
 const to = [
   ["no rust", (p) => p.weathering && !/rust/.test(kinds(p)) && p.look === "pink"],
@@ -154,7 +159,7 @@ if (!process.argv.includes("--words")) {
     t = Date.now();
     const look = await core.changeBuilding({ folder, plan: { looks: { ground: ground[0].name }, weathering: null }, call, recipes, log });
     const worn = look.building.parts.filter((p) => p.look !== "default" && p.role !== "behind");
-    check("a look on the ground floor only, and clean again", !look.building.plan.weathering && worn.length === ground[0].pieces && worn.every((p) => core.areaOf(p) === "ground"), `${look.said.join(", ")}, ${seconds(t)}`);
+    check("a look on the ground floor only, and clean again", !look.building.plan.weathering && worn.length >= ground[0].pieces && worn.every((p) => core.areaOf(p) === "ground"), `${look.said.join(", ")}, ${seconds(t)}`);
     await refused("a weathering there isn't is said with those there are", () => core.changeBuilding({ folder, plan: { weathering: { recipe: "Atlantis" } }, call, recipes, log }), /It knows: Street-worn/);
     await refused("a kind there isn't too", () => core.changeBuilding({ folder, plan: { weathering: { kinds: ["mould"] } }, call, recipes, log }), /The kinds: peeling/);
     await refused("a look it hasn't too", () => core.changeBuilding({ folder, plan: { looks: { roof: "Atlantis" } }, call, recipes, log }), /It has: /);

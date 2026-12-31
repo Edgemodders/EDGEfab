@@ -30,6 +30,8 @@ export interface KitStyle {
   title: string;
   /** What it looks like, in a few words. */
   words: string;
+  /** Looks whose name in the game isn't what they look like: their paint, read from their layers. */
+  paint?: Record<string, string>;
   /** Places it stands in the city: the middle of a 120 m square. */
   places: [number, number][];
 }
@@ -100,11 +102,11 @@ const KitVersion = 2;
 /** The styles EDGEfab knows: where each stands was found by reading every sector of the city once (2026-12-30). */
 export const KitStyles: KitStyle[] = [
   { id: "wat_kab_building_a", title: "Kabuki A", words: "worn concrete with peeling teal paint, long bands of glass, glazed balconies", places: [[-1080, 1500], [-540, 720], [-600, 840], [-780, -180]] },
-  { id: "wat_kab_building_c", title: "Kabuki C", words: "plain grey concrete, slanted corners, teal shutters and sun blinds", places: [[-780, 1020], [-600, 840], [-1380, 1380]] },
+  { id: "wat_kab_building_c", title: "Kabuki C", words: "plain grey concrete, slanted corners, teal shutters and sun blinds", paint: { pink: "a deep red" }, places: [[-780, 1020], [-600, 840], [-1380, 1380]] },
   { id: "wat_kab_building_d", title: "Kabuki D", words: "plain beige concrete, long open balconies, round corners, rusty ledges", places: [[-1140, 1740], [-480, 660], [-1140, 1560], [-480, 540]] },
-  { id: "wat_kab_building_e", title: "Kabuki E", words: "green painted metal, round and barred windows, rounded bays, red columns", places: [[-1080, 1560], [-420, 300], [-480, 660], [-1620, 1500]] },
-  { id: "wat_kab_building_f", title: "Kabuki F", words: "teal plaster with louvred windows, a cream ground floor, awnings, curved tile roofs", places: [[-480, 1320], [-540, 720], [-1200, 1980], [-600, 840]] },
-  { id: "wat_lch_building_c", title: "Little China C", words: "smooth grey concrete, ribbon windows, round corners, slanted walls", places: [[-720, 1020], [-1440, 1140], [-1500, 1140], [-1080, -600]] },
+  { id: "wat_kab_building_e", title: "Kabuki E", words: "green painted metal, round and barred windows, rounded bays, red columns", paint: { pink: "a deep red" }, places: [[-1080, 1560], [-420, 300], [-480, 660], [-1620, 1500]] },
+  { id: "wat_kab_building_f", title: "Kabuki F", words: "teal plaster with louvred windows, a cream ground floor, awnings, curved tile roofs", paint: { pink: "a deep red" }, places: [[-480, 1320], [-540, 720], [-1200, 1980], [-600, 840]] },
+  { id: "wat_lch_building_c", title: "Little China C", words: "smooth grey concrete, ribbon windows, round corners, slanted walls", paint: { pink: "a dusty red" }, places: [[-720, 1020], [-1440, 1140], [-1500, 1140], [-1080, -600]] },
   { id: "wat_lch_building_d", title: "Little China D", words: "a glass front in thin dusty red frames, round corners, arched and slanted panes", places: [[-1680, 1500], [-1860, -1860], [-1500, -1980], [-1380, 1020]] },
   { id: "wat_lch_building_e", title: "Little China E", words: "dark old apartment block, sash windows in rows, ribbed walls, heavy ledges", places: [[-1680, -660], [-1140, 1860], [-720, 960]] },
   { id: "wat_nhr_building_b", title: "Northside B", words: "pale green-grey concrete, barred factory windows, simple ledges", places: [[-960, 1860], [-1620, -1140]] },

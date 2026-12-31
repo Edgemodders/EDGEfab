@@ -27,7 +27,7 @@ import {
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
   findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps, packPreview,
-  describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, readBuilding, swapsFor, undoBuilding, BuildingKinds, BuildingRecipes, keptKit, LookAreas, looksOn, type LookArea, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
+  describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, readBuilding, swapsFor, undoBuilding, BuildingKinds, BuildingRecipes, keptKit, LookAreas, looksOn, paintOf, type LookArea, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
   lookPainted, plainThing, sayPainted, thingsOn,
@@ -1070,7 +1070,7 @@ server.registerTool(
         }
         const at = (role: string) => b.parts.filter((p) => p.role === role).map((p) => ({ slot: p.slot, piece: p.name.slice(p.slot.length + 1) }));
         const kept = keptKit(b.plan.kit); // read when it was made
-        const looks = kept && Object.fromEntries([["whole", undefined], ...LookAreas.map((a) => [a.id, a.id])].map(([k, a]) => [k, looksOn(kept, b.parts, a as LookArea | undefined).map((l) => `${l.name} (${l.pieces} of ${l.of} pieces)`)]).filter(([, l]) => l!.length));
+        const looks = kept && Object.fromEntries([["whole", undefined], ...LookAreas.map((a) => [a.id, a.id])].map(([k, a]) => [k, looksOn(kept, b.parts, a as LookArea | undefined).map((l) => `${l.name} (${l.pieces} of ${l.of} pieces${paintOf(b.plan.kit, l.name) ? `; ${paintOf(b.plan.kit, l.name)} in the game` : ""})`)]).filter(([, l]) => l!.length));
         return text({ building, folder, looks, is: describePlan(b.plan), plan: b.plan, height: b.height, words: b.words, notes: b.notes, slots: Object.fromEntries(["corner", "wall", "window", "door", "shop", "balcony"].map((r) => [r, at(r)]).filter(([, l]) => l.length)), roof: b.parts.filter((p) => p.role === "roof").length, edge: b.parts.filter((p) => p.role === "edge").length });
       }
       if (action === "kits") return text({ count: KitStyles.length, kits: KitStyles.map((s) => ({ kit: s.id, title: s.title, looksLike: s.words })) });

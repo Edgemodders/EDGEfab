@@ -29,18 +29,32 @@ const check = (what, ok, detail = "") => {
 };
 const seconds = (t) => `${((Date.now() - t) / 1000).toFixed(1)} s`;
 
-/** Holes in a building, by its triangles: cells of 10 cm on each side and the roof with nothing behind them. */
-async function holes(call, l) {
+/**
+ * Holes in a building, by its triangles: cells of 10 cm on each side and the roof with nothing behind them. Only what
+ * faces the eye counts, as the game draws it. `rim`: gaps between the roof and the walls' tops, square metres; `back`:
+ * the share of the roof's edge that is see-through from the roof.
+ */
+async function holes(call, kit, l) {
   const store = core.kitsDir();
   await core.keepMeshes(call, l.parts.map((p) => p.mesh), store);
   const W = l.plan.width, D = l.plan.depth, H = l.height, Step = 0.1;
-  const sheets = { front: [W, H], back: [W, H], left: [D, H], right: [D, H], roof: [W, D] };
+  const sheets = { front: [W, H], back: [W, H], left: [D, H], right: [D, H], roof: [W, D], rim: [W + 3, D + 3] };
+  for (const k of ["front", "back", "left", "right"]) for (const w of ["out", "in"]) sheets[`${k} edge ${w}`] = [k === "front" || k === "back" ? W : D, 2.2];
+  const roofs = l.parts.filter((p) => p.role === "roof");
+  const lid = Math.max(H, ...roofs.map((p) => p.at[2] + (kit.pieces.find((x) => x.mesh === p.mesh)?.box.max[2] ?? 0))) + 0.25; // a lip lower than this is seen from above
   const hit = Object.fromEntries(Object.entries(sheets).map(([k, [a, b]]) => [k, { cols: Math.round(a / Step), rows: Math.round(b / Step), on: new Uint8Array(Math.round(a / Step) * Math.round(b / Step)) }]));
   // Along, up, and how far inside the outline: more than 2 m in is another side's.
   const views = {
     front: (x, y, z) => [x + W / 2, z, y + D / 2], back: (x, y, z) => [x + W / 2, z, D / 2 - y],
     left: (x, y, z) => [y + D / 2, z, x + W / 2], right: (x, y, z) => [y + D / 2, z, W / 2 - x], roof: (x, y, z) => [x + W / 2, y + D / 2, H - z],
+    rim: (x, y, z) => [x + W / 2 + 1.5, y + D / 2 + 1.5, H - z],
   };
+  const eye = { front: [0, -1, 0], back: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0], roof: [0, 0, 1], rim: [0, 0, 1] };
+  for (const k of ["front", "back", "left", "right"]) for (const w of ["out", "in"]) {
+    const v = views[k];
+    views[`${k} edge ${w}`] = (x, y, z) => { const [a, , d] = v(x, y, z); return [a, z - lid, d]; };
+    eye[`${k} edge ${w}`] = eye[k].map((e) => (w === "in" ? -e : e));
+  }
   const meshes = new Map();
   for (const p of l.parts) {
     if (!meshes.has(p.mesh)) meshes.set(p.mesh, await core.trianglesOf(store, p.mesh));
@@ -48,7 +62,11 @@ async function holes(call, l) {
     const at = (q, i) => [p.at[0] + q[i] * sx * c - q[i + 1] * sy * s, p.at[1] + q[i] * sx * s + q[i + 1] * sy * c, p.at[2] + q[i + 2] * sz];
     for (const { points } of meshes.get(p.mesh)) for (let i = 0; i + 8 < points.length; i += 9) {
       const tri = [at(points, i), at(points, i + 3), at(points, i + 6)];
+      const [e, f] = [1, 2].map((q) => tri[q].map((v, j) => v - tri[0][j]));
+      const normal = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
       for (const [k, view] of Object.entries(views)) {
+        if (/edge/.test(k) && p.role !== "edge") continue;
+        if (normal[0] * eye[k][0] + normal[1] * eye[k][1] + normal[2] * eye[k][2] <= 0) continue;
         const [a, b, d] = tri.map((v) => view(...v));
         if (Math.min(a[2], b[2], d[2]) > 2) continue;
         const area = (b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1]);
@@ -63,11 +81,25 @@ async function holes(call, l) {
       }
     }
   }
-  return Object.fromEntries(Object.entries(hit).map(([k, g]) => [k, g.on.filter((v) => !v).length / g.on.length]));
+  const empty = (g) => g.on.filter((v) => !v).length;
+  // What of the open cells round the roof can't be reached from outside.
+  const g = hit.rim, queue = [];
+  for (let i = 0; i < g.on.length; i++) if (!g.on[i] && (i % g.cols === 0 || i % g.cols === g.cols - 1 || i < g.cols || i >= g.on.length - g.cols)) queue.push(i), (g.on[i] = 2);
+  while (queue.length) {
+    const i = queue.pop(), x = i % g.cols;
+    for (const j of [x ? i - 1 : -1, x < g.cols - 1 ? i + 1 : -1, i - g.cols, i + g.cols]) if (j >= 0 && j < g.on.length && !g.on[j]) queue.push(j), (g.on[j] = 2);
+  }
+  const edge = ["front", "back", "left", "right"].map((k) => [hit[`${k} edge out`], hit[`${k} edge in`]]);
+  const outside = edge.reduce((s, [a]) => s + a.on.length - empty(a), 0);
+  return {
+    sides: Object.fromEntries(["front", "back", "left", "right", "roof"].map((k) => [k, empty(hit[k]) / hit[k].on.length])),
+    rim: empty(g) * Step * Step,
+    back: outside ? edge.reduce((s, [a, b]) => s + a.on.filter((v, i) => v && !b.on[i]).length, 0) / outside : 0,
+  };
 }
 
 /** Each row of each side filled end to end, with no gap and no two pieces over each other. */
-function rowsFit(kit, l) {
+function rowsFit(kit, faces, l) {
   const bad = [];
   const boxes = new Map(kit.pieces.map((p) => [p.mesh, p]));
   const run = { front: [1, 0], right: [0, 1], back: [-1, 0], left: [0, -1] };
@@ -77,7 +109,7 @@ function rowsFit(kit, l) {
     const [side, row] = [p.slot.split(" ")[0], p.slot.split(" ")[1].split("-")[0]];
     const piece = boxes.get(p.mesh), long = side === "front" || side === "back" ? l.plan.width : l.plan.depth;
     if (p.role === "corner") {
-      const arm = core.cornerShape(piece.box).arms[0];
+      const arm = core.cornerShape(piece.box, faces.get(p.mesh)?.out).arms[0];
       const before = core.Sides[(core.Sides.indexOf(side) + 3) % 4], other = before === "front" || before === "back" ? l.plan.width : l.plan.depth;
       (rows.get(`${side} ${row}`) ?? rows.set(`${side} ${row}`, []).get(`${side} ${row}`)).push([0, arm]);
       (rows.get(`${before} ${row}`) ?? rows.set(`${before} ${row}`, []).get(`${before} ${row}`)).push([other - arm, other]);
@@ -143,9 +175,9 @@ try {
     const kit = await core.readKit(bridge.call, s.id), faces = await core.readFaces(bridge.call, kit);
     for (const words of ["a four-storey corner block with shops and balconies", "2 floors, 12 by 9 m, few windows, another version"]) {
       const l = core.layOutBuilding(kit, faces, core.planFromWords(words, { kit: s.id }), roof);
-      const h = await holes(bridge.call, l), bad = rowsFit(kit, l);
-      const worst = Object.entries(h).sort((a, b) => b[1] - a[1])[0];
-      check(`${s.title}, ${core.describePlan(l.plan)}`, worst[1] < 0.004 && !bad.length, `${l.parts.length} pieces, ${worst[1] ? `holes ${(worst[1] * 100).toFixed(2)}% of its ${worst[0]}` : "closed"}${bad.length ? `; ${bad.slice(0, 2).join("; ")}` : ""}, ${seconds(t)}`);
+      const h = await holes(bridge.call, kit, l), bad = rowsFit(kit, faces, l);
+      const worst = Object.entries(h.sides).sort((a, b) => b[1] - a[1])[0];
+      check(`${s.title}, ${core.describePlan(l.plan)}`, worst[1] < 0.004 && !bad.length && h.rim < 0.1 && h.back < 0.1, `${l.parts.length} pieces, ${worst[1] ? `holes ${(worst[1] * 100).toFixed(2)}% of its ${worst[0]}` : "closed"}${h.rim >= 0.1 ? `; ${h.rim.toFixed(1)} m² open round the roof` : ""}${h.back >= 0.1 ? `; ${Math.round(h.back * 100)}% of the roof edge see-through from the roof` : ""}${bad.length ? `; ${bad.slice(0, 2).join("; ")}` : ""}, ${seconds(t)}`);
       const again = core.layOutBuilding(kit, faces, core.planFromWords(words, { kit: s.id }), roof);
       if (/balconies/.test(words)) {
         const small = core.layOutBuilding(kit, faces, core.planFromWords("4 storeys, 12 by 12 m, some balconies", { kit: s.id }), roof);

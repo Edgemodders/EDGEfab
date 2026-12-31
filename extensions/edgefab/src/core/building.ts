@@ -9,7 +9,7 @@
 
 import type { Kit, KitPiece } from "./kit";
 import { findStyle, KitError, KitStyles, usable, type KitStyle } from "./kit";
-import { cornerShape, roofTiles, type CornerShape, type Face } from "./kitFaces";
+import { cornerShape, edgePieces, roofTiles, type CornerShape, type Face } from "./kitFaces";
 import type { PlacedThing } from "./placed";
 import { describeBuildingWeathering, sameWeathering, weatheringFromWords, type BuildingWeathering } from "./buildingWear";
 import type { WeatheringRecipe } from "./recipe";
@@ -184,11 +184,22 @@ const step = (a: Amount, by: number): Amount => Amounts[Math.max(0, Math.min(3, 
 /** Words about wear: they pick between looks ("dirty green"), but alone they ask for weathering, not a look. */
 const WearWord = /^(dirty|dirt|rusty|rusted|rust|worn|old|clean|damaged|broken|grime|grimy|dusty|dust|weathered|abandoned)$/;
 
+/** What a look's paint is, when its name in the game says another color: Kabuki F's "pink" is a deep red. */
+export const paintOf = (kit: string | undefined, look: string): string | undefined => KitStyles.find((s) => s.id === kit)?.paint?.[look.toLowerCase()];
+
+/** A look in plain words, with its paint where the name misleads: "pink (a deep red)". */
+const lookSaid = (kit: string, look: string): string => {
+  const paint = paintOf(kit, look);
+  return look.replace(/_/g, " ") + (paint ? ` (${paint})` : "");
+};
+
+type Looks = Pick<Kit, "looks"> & { id?: string };
+
 /** The kit's look words ask for: one of its look names, or the closest that has every color word in it. */
-export const lookFor = (kit: Pick<Kit, "looks">, words: string): string | undefined => lookIn(kit, words)?.look;
+export const lookFor = (kit: Looks, words: string): string | undefined => lookIn(kit, words)?.look;
 
 /** The look, and the words that named it. */
-function lookIn(kit: Pick<Kit, "looks">, words: string): { look: string; by: string[] } | undefined {
+function lookIn(kit: Looks, words: string): { look: string; by: string[] } | undefined {
   const w = words.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const list = [...new Set(w.split(" "))].filter((x) => x.length > 2 && !/^(windows?|walls?|doors?|floors?|roofs?|corners?|shops?|building|block|house|street|ground|tiles?|big|small|new|the|and|with)$/.test(x));
   if (/\b(default|usual|own) (look|colou?rs?|paint)\b/.test(w)) return { look: "default", by: [] };
@@ -203,8 +214,16 @@ function lookIn(kit: Pick<Kit, "looks">, words: string): { look: string; by: str
     .sort((a, b) => b.hit - a.hit || b.l.pieces - a.l.pieces || a.of - b.of);
   // One the kit has on two pieces only is not a look for a building.
   const most = kit.looks[0]?.pieces ?? 0;
-  const best = scored.find((x) => x.l.pieces >= Math.max(3, most * 0.12));
-  return best && { look: best.l.name, by: best.by };
+  const wide = (l: { pieces: number }) => l.pieces >= Math.max(3, most * 0.12);
+  const best = scored.find((x) => wide(x.l));
+  // A name that isn't its color gives way to one that is: "pink" is the pink plaster, not the red paint called pink.
+  const truer = best && paintOf(kit.id, best.l.name) && scored.find((x) => x.l.pieces >= 10 && !paintOf(kit.id, x.l.name) && best.by.every((y) => x.by.includes(y)));
+  if (best) return { look: (truer || best).l.name, by: best.by };
+  for (const l of kit.looks) {
+    const by = paintOf(kit.id, l.name)?.split(" ").filter((x) => x.length > 2 && x !== "deep" && list.includes(x)) ?? [];
+    if (by.length && wide(l)) return { look: l.name, by };
+  }
+  return undefined;
 }
 
 const AreaWords: [LookArea, string][] = [
@@ -219,7 +238,7 @@ const Joint = /^(?:with|and|a|an|the|in|of|on|but|its|is|are|has|have|to|painted
  * What words say about a building's looks and weathering, put on a plan once its kit is read: "pink with a green ground
  * floor", "dirty green", "abandoned". A word that named a look doesn't also weather it.
  */
-export function readLooks(kit: Pick<Kit, "looks">, plan: BuildingPlan, words: string, recipes?: WeatheringRecipe[]): void {
+export function readLooks(kit: Looks, plan: BuildingPlan, words: string, recipes?: WeatheringRecipe[]): void {
   let w = ` ${words.toLowerCase().replace(/[-_]/g, " ").replace(/[^a-z0-9., ]+/g, " ").replace(/[.,]/g, " , ").replace(/\s+/g, " ").trim()} `;
   const looks = { ...plan.looks };
   // The last place that is named with a look: "some balconies, the balconies in green".
@@ -297,8 +316,8 @@ export function changesIn(a: BuildingPlan, b: BuildingPlan): string[] {
   if (a.windows !== b.windows) said.push(`${AmountWords[b.windows]} windows`);
   if (a.balconies !== b.balconies) said.push(`${AmountWords[b.balconies]} balconies`);
   if (a.edge !== b.edge) said.push(b.edge ? "an edge round the roof" : "no edge round the roof");
-  if (a.look !== b.look) said.push(b.look === "default" ? "its usual look" : `the look ${b.look.replace(/_/g, " ")}`);
-  for (const { id, label } of LookAreas) if (a.looks?.[id] !== b.looks?.[id]) said.push(b.looks?.[id] ? `its ${label} ${b.looks[id]!.replace(/_/g, " ")}` : `its ${label} as the rest`);
+  if (a.look !== b.look) said.push(b.look === "default" ? "its usual look" : `the look ${lookSaid(b.kit, b.look)}`);
+  for (const { id, label } of LookAreas) if (a.looks?.[id] !== b.looks?.[id]) said.push(b.looks?.[id] ? `its ${label} ${lookSaid(b.kit, b.looks[id]!)}` : `its ${label} as the rest`);
   if (!b.weathering && a.weathering) said.push("clean, no weathering");
   if (b.weathering && !sameWeathering(a.weathering, b.weathering)) {
     const now = a.weathering, but = (w: BuildingWeathering) => ({ ...b.weathering!, amount: w.amount, seed: w.seed });
@@ -416,7 +435,7 @@ function tierOf(kit: Kit, faces: Map<string, Face>, ground: boolean, high: numbe
     doors: doors.length ? doors : straight((p, f) => ground && p.kind === "wall" && f.open > 0.2 && f.open < 0.7 && !Odd.test(p.name.replace(/gate/, ""))),
     shops: straight((p) => p.kind === "shopfront" || (ground && p.kind === "door" && /double|large|garage/.test(p.name) && p.width > 2.5)),
     corners: all.flatMap((p) => {
-      const shape = p.corner === "outer" && ["wall", "window", "pillar"].includes(p.kind) ? cornerShape(p.box) : undefined;
+      const shape = p.corner === "outer" && ["wall", "window", "pillar"].includes(p.kind) ? cornerShape(p.box, faces.get(p.mesh)?.out) : undefined;
       return shape && (faces.get(p.mesh)?.open ?? 0) < 0.12 ? [{ p, shape, face: faces.get(p.mesh) }] : [];
     }),
   };
@@ -530,12 +549,27 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
   const near = main ? family(main.p.name) : "";
   const upper = choose(up, "up", near), low = choose(ground, "ground", near);
   if (main) upper.windows.set(main.w, main);
+  // One of the same size that comes in the look asked for, where the one picked doesn't: a look few pieces have.
+  const wearing = <T extends { p: KitPiece; face?: Face }>(now: T, list: T[], what: string, ground: boolean): T => {
+    const look = plan.looks?.[ground ? "ground" : "upper"] ?? plan.look;
+    if (look === "default" || usable(now.p, look) !== "default") return now;
+    const holes = holed(now);
+    return pick(list.filter((s) => usable(s.p, look) !== "default" && (holes || !holed(s)) && !Odd.test(s.p.name)), key(what), near, 0.4) ?? now;
+  };
+  for (const c of new Set([upper, low])) {
+    const g = c === low, name = g ? "ground" : "up";
+    for (const [w, s] of c.walls) c.walls.set(w, wearing(s, c.tier.walls.filter((x) => x.w === w), `${name}-wall-${w}`, g));
+    for (const [w, s] of c.windows) c.windows.set(w, wearing(s, c.tier.windows.filter((x) => x.w === w), `${name}-window-${w}`, g));
+    for (const [w, s] of c.shops) c.shops.set(w, wearing(s, c.tier.shops.filter((x) => x.w === w), `${name}-shop-${w}`, g));
+    if (c.doors) c.doors = wearing(c.doors, c.tier.doors.filter((x) => x.w === c.doors!.w), `${name}-door`, g);
+  }
   /** `like`: metres the corners above take along a side, which this row's must match by whole metres. */
   const cornerFor = (tier: Tier, name: string, like?: number) => {
     const whole = (c: { shape: CornerShape }) => c.shape.arms.every((a) => Math.abs(a - Math.round(a)) < 0.03);
     const fits = tier.corners.filter((c) => (like === undefined || Math.abs((2 * c.shape.arms[0] - like) - Math.round(2 * c.shape.arms[0] - like)) < 0.02) && c.shape.arms[0] === c.shape.arms[1] && c.shape.arms[0] <= 6);
     const pool = fits.filter(whole).length ? fits.filter(whole) : fits;
-    return pick(pool, key(`${name}-corner`), near, 0.6);
+    const best = pick(pool, key(`${name}-corner`), near, 0.6);
+    return best && wearing(best, pool.filter((c) => c.shape.arms[0] === best.shape.arms[0]), `${name}-corner`, tier === ground);
   };
   const armOf = (c: Chosen) => c.corner?.shape.arms[0] ?? 0;
   upper.corner = cornerFor(up, "up");
@@ -662,11 +696,12 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
    * A straight piece on a side, `along` metres from the side's start and `inward` of its line. With no corner piece, the
    * front and the back reach `past` both ends, over the sides' thickness, so no notch is left at the corner.
    */
-  const onSide = (s: Side, p: KitPiece, along: number, z: number, slot: string, role: BuildingPart["role"], inward = 0, past = 0): void => {
+  const onSide = (s: Side, p: KitPiece, along: number, z: number, slot: string, role: BuildingPart["role"], inward = 0, past = 0, facing?: "in"): void => {
     const run = turned([-1, 0], Turn[s]), out = turned([0, 1], Turn[s]), hi = Math.round(p.box.max[0]);
     const reach = s === "front" || s === "back" ? past : 0, stretch = 1 + (2 * reach) / plan.width;
-    const k = (along + hi) * stretch - reach;
-    place(p, slot, role, [startOf[s][0] + run[0] * k - out[0] * inward, startOf[s][1] + run[1] * k - out[1] * inward, z], Turn[s], stretch);
+    // Turned about, it runs the other way: its pivot is at its far end.
+    const k = (facing ? along - Math.round(p.box.min[0]) : along + hi) * stretch - reach;
+    place(p, slot, role, [startOf[s][0] + run[0] * k - out[0] * inward, startOf[s][1] + run[1] * k - out[1] * inward, z], (Turn[s] + (facing ? 180 : 0)) % 360, stretch);
   };
   /** A corner where a side starts, meeting the side before it. */
   const atCorner = (s: Side, p: KitPiece, shape: CornerShape, z: number, slot: string, role: BuildingPart["role"]): void => {
@@ -693,7 +728,7 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
       const long = s === "front" || s === "back" ? plan.width : plan.depth;
       if (c.corner) {
         const slot = `${s} ${r + 1}-0`, p = swapped(slot, c.corner.p);
-        atCorner(s, p, cornerShape(p.box) ?? c.corner.shape, z, slot, "corner");
+        atCorner(s, p, cornerShape(p.box, faces.get(p.mesh)?.out) ?? c.corner.shape, z, slot, "corner");
       }
       const line = rowOf(c, long, s, r) ?? [];
       let taken = 0;
@@ -736,8 +771,11 @@ export function layOutBuilding(kit: Kit, faces: Map<string, Face>, wanted: Build
   if (plan.sides.front === "street" && !low.doors) notes.push(`${kit.title} has no door piece.`);
 
   // 5. The roof, and an edge round it.
-  roofOver(kit, faces, borrowed, plan, key, z, parts, notes);
-  if (plan.edge) edgeRound(kit, plan, key, near, z, onSide, atCorner);
+  const lid = plan.edge ? edgeRound(kit, faces, plan, key, near, z, onSide, atCorner) : undefined;
+  // The walls' tops can stand out from the walls' line: the roof goes out to them, never past the ones further in.
+  const last = rows.length, tops = parts.flatMap((p) => (p.role !== "behind" && p.role !== "glass" && p.role !== "balcony" && p.slot.includes(` ${last}-`) ? [faces.get(p.mesh)?.top ?? []] : [])).filter((t) => t.length === 2);
+  const out = lid || !tops.length ? 0 : Math.max(0, Math.min(1, Math.max(...tops.map((t) => t[0]!)), Math.min(...tops.map((t) => t[1]!)) - 0.02));
+  roofOver(kit, faces, borrowed, plan, key, z + (lid === undefined ? 0 : lid + 0.02), Math.round(out * 100) / 100, parts, notes);
   return { plan, parts, height: z, notes };
 }
 
@@ -773,7 +811,8 @@ function pickBalcony(kit: Kit, key: string, unit: number): { p: KitPiece; w: num
 }
 
 /** Flat tiles over the whole outline, each stretched a little so that whole ones fill it. */
-function roofOver(kit: Kit, faces: Map<string, Face>, borrowed: Kit | undefined, plan: BuildingPlan, key: (s: string) => string, top: number, parts: BuildingPart[], notes: string[]): void {
+function roofOver(kit: Kit, faces: Map<string, Face>, borrowed: Kit | undefined, plan: BuildingPlan, key: (s: string) => string, top: number, out: number, parts: BuildingPart[], notes: string[]): void {
+  const width = plan.width + 2 * out, depth = plan.depth + 2 * out;
   // Some have holes in them: a broken roof, or half a floor.
   const flat = (k: Kit) => roofTiles(k).filter((p) => (faces.get(p.mesh)?.open ?? 0) < 0.01);
   let from = kit, tiles = flat(kit);
@@ -788,34 +827,33 @@ function roofOver(kit: Kit, faces: Map<string, Face>, borrowed: Kit | undefined,
   }
   const rank = (p: KitPiece) => (p.kind === "roof" ? 0 : p.kind === "floor" ? 1 : 2);
   const kind = Math.min(...tiles.map(rank));
-  const cost = (size: number) => [plan.width, plan.depth].reduce((c, l) => c + Math.abs(l / (Math.max(1, Math.round(l / size)) * size) - 1), 0) - size * 0.004;
+  const cost = (size: number) => [width, depth].reduce((c, l) => c + Math.abs(l / (Math.max(1, Math.round(l / size)) * size) - 1), 0) - size * 0.004;
   const p = tiles.filter((t) => rank(t) === kind).sort((a, b) => cost(Math.round(a.width)) - cost(Math.round(b.width)) || b.used - a.used || random(key(a.name)) - random(key(b.name)))[0];
-  const nx = Math.max(1, Math.round(plan.width / p.width)), ny = Math.max(1, Math.round(plan.depth / p.width));
-  const w = plan.width / nx, d = plan.depth / ny;
+  const nx = Math.max(1, Math.round(width / p.width)), ny = Math.max(1, Math.round(depth / p.width));
+  const w = width / nx, d = depth / ny;
   const sx = w / (p.box.max[0] - p.box.min[0]), sy = d / (p.box.max[1] - p.box.min[1]);
   // A hair under the walls' top, so the two never flicker through each other.
   const z = top - p.box.max[2] - 0.02;
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-    const at: [number, number, number] = [-plan.width / 2 + i * w - p.box.min[0] * sx, -plan.depth / 2 + j * d - p.box.min[1] * sy, z];
+    const at: [number, number, number] = [-width / 2 + i * w - p.box.min[0] * sx, -depth / 2 + j * d - p.box.min[1] * sy, z];
     const even = Math.abs(sx - 1) < 0.005 && Math.abs(sy - 1) < 0.005;
     parts.push({ slot: `roof ${i + 1}-${j + 1}`, role: "roof", mesh: p.mesh, look: from === kit ? usable(p, plan.looks?.roof ?? plan.look) : "default", at, turn: 0, ...(even ? {} : { scale: [sx, sy, 1] as [number, number, number] }), name: `roof ${i + 1}-${j + 1} ${p.name}` });
   }
 }
 
-const EdgeOdd = /hole|_end|gutter|deco|cap_|slope|roof_top|drywall|basement|pocket|spidertank/;
-
+/** An edge all round. A deep one with a front and a lid but no back is made for a roof level with its top: how high that is. */
 function edgeRound(
-  kit: Kit, plan: BuildingPlan, key: (s: string) => string, near: string, top: number,
-  onSide: (s: Side, p: KitPiece, along: number, z: number, slot: string, role: BuildingPart["role"], inward?: number, past?: number) => void,
+  kit: Kit, faces: Map<string, Face>, plan: BuildingPlan, key: (s: string) => string, near: string, top: number,
+  onSide: (s: Side, p: KitPiece, along: number, z: number, slot: string, role: BuildingPart["role"], inward?: number, past?: number, facing?: "in") => void,
   atCorner: (s: Side, p: KitPiece, shape: CornerShape, z: number, slot: string, role: BuildingPart["role"]) => void,
-): void {
-  const base = kit.pieces.filter((p) => !p.broken && !p.angle && (p.kind === "roof edge" || (p.kind === "wall" && p.box.max[2] < 2.3)) && p.box.max[2] < 2.6 && p.box.max[2] - p.box.min[2] > 0.15 && p.box.min[1] > -3.2);
+): number | undefined {
+  const base = edgePieces(kit);
   // Straight ones by family, so a side is one kind of edge all along.
   const straight = base.flatMap((p) => {
-    const s = !p.corner && !EdgeOdd.test(p.name) ? straightOf(p) : undefined;
+    const s = !p.corner ? straightOf(p) : undefined;
     return s && p.box.max[1] > 0.05 && p.box.max[1] < 2 ? [{ p, ...s, face: { window: 0, open: 0 } }] : [];
   });
-  if (!straight.length) return;
+  if (!straight.length) return undefined;
   const stem = (n: string) => n.replace(/_?[lw]_?\d+/g, "").replace(/_h\d+/g, "").replace(/_corner|_convex|_a?90/g, "");
   const kinds = new Map<string, Straight[]>();
   for (const s of straight) kinds.set(stem(s.p.name), [...(kinds.get(stem(s.p.name)) ?? []), s]);
@@ -824,7 +862,7 @@ function edgeRound(
     const by = new Map<number, Straight>();
     for (const w of new Set(list.map((s) => s.w))) by.set(w, pick(list.filter((s) => s.w === w), key(`edge-${w}`), near, 0.3)!);
     const corners = base.flatMap((p) => {
-      const shape = p.corner === "outer" && !EdgeOdd.test(p.name) && Math.abs(p.box.max[2] - list[0].p.box.max[2]) < 0.15 ? cornerShape(p.box) : undefined;
+      const shape = p.corner === "outer" && Math.abs(p.box.max[2] - list[0].p.box.max[2]) < 0.15 ? cornerShape(p.box) : undefined;
       return shape && shape.arms[0] === shape.arms[1] && shape.arms[0] <= 6 ? [{ p, shape }] : [];
     });
     const like = corners.filter((c) => stem(c.p.name) === name);
@@ -840,9 +878,22 @@ function edgeRound(
           at += e.w;
         }
       }
-      return;
+      const kind = [...by.values()], open = kind.some((s) => (faces.get(s.p.mesh)?.back ?? 1) < 0.5);
+      if (!open || list[0].p.box.max[2] < 0.1) return undefined;
+      const lid = kind.every((s) => s.p.box.max[1] > 1 && (faces.get(s.p.mesh)?.top?.[0] ?? 1) < 0.1);
+      if (lid) return Math.min(...kind.map((s) => s.p.box.max[2]));
+      // Seen from the roof there would be nothing there: the same wall again, facing in.
+      for (const s of Sides) {
+        let at = 0;
+        for (const [n, e] of (fill(by, s === "front" || s === "back" ? plan.width : plan.depth) ?? []).entries()) {
+          onSide(s, e.p, at, top, `edge ${s}-in-${n + 1}`, "edge", 0, 0, "in");
+          at += e.w;
+        }
+      }
+      return undefined;
     }
   }
+  return undefined;
 }
 
 // ---------------------------------------------------------------- by hand
@@ -870,8 +921,8 @@ export function describePlan(plan: BuildingPlan): string {
   const plain = Sides.filter((s) => plan.sides[s] === "plain");
   return [
     `${plan.storeys} ${plan.storeys === 1 ? "storey" : "storeys"}`, `${m(plan.width)} by ${m(plan.depth)} m`, style,
-    ...(plan.look !== "default" ? [plan.look.replace(/_/g, " ")] : []),
-    ...LookAreas.flatMap(({ id, label }) => (plan.looks?.[id] ? [`its ${label} ${plan.looks[id]!.replace(/_/g, " ")}`] : [])),
+    ...(plan.look !== "default" ? [lookSaid(plan.kit, plan.look)] : []),
+    ...LookAreas.flatMap(({ id, label }) => (plan.looks?.[id] ? [`its ${label} ${lookSaid(plan.kit, plan.looks[id]!)}`] : [])),
     ...(plan.shops === "one" ? ["a shop"] : plan.shops === "all" ? ["shops along the street"] : []),
     ...(plan.windows !== "some" ? [`${AmountWords[plan.windows]} windows`] : []),
     ...(plan.balconies !== "none" ? [`${AmountWords[plan.balconies]} balconies`] : []),

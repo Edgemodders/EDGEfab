@@ -4,7 +4,7 @@
 
 import * as vscode from "vscode";
 import {
-  allRecipes, BuildingKinds, buildingName, BuildingRecipes, changeBuilding, describeBuildingWeathering, describePlan, describeWeathering, findStyle, KitStyles, libraryRoot, LookAreas, looksOn, makeBuilding, readBuilding, readKit,
+  allRecipes, BuildingKinds, buildingName, BuildingRecipes, changeBuilding, describeBuildingWeathering, describePlan, describeWeathering, findStyle, KitStyles, libraryRoot, LookAreas, looksOn, makeBuilding, paintOf, readBuilding, readKit,
   slotWords, styleFor, swapsFor, undoBuilding, WeatherAmounts,
   type BuildingRecord, type BuildingResult, type LookArea, type PlanFields,
 } from "./core";
@@ -117,8 +117,8 @@ export async function changeBuildingDesk(hooks: BuildingHooks, folder: string): 
         return;
       }
       const l = await vscode.window.showQuickPick(
-        [...back, ...looks.map((x) => ({ label: plainLook(x.name), description: `changes ${x.pieces === x.of ? "every piece" : `${x.pieces} of ${x.of} pieces`}${x.used ? ", seen in the city" : ""}`, name: x.name as string | null }))],
-        { title: `${kit.title}: looks for ${area.label.toLowerCase()}`, placeHolder: "Pick a look; a piece without it keeps its usual one", ignoreFocusOut: true },
+        [...back, ...looks.map((x) => ({ label: plainLook(x.name), description: `${paintOf(b.plan.kit, x.name) ? `${paintOf(b.plan.kit, x.name)}, ` : ""}changes ${x.pieces === x.of ? "every piece" : `${x.pieces} of ${x.of} pieces`}${x.used ? ", seen in the city" : ""}`, name: x.name as string | null }))],
+        { title: `${kit.title}: looks for ${area.label.toLowerCase()}`, placeHolder: "Pick a look; a piece without it gives way to one that has it, or keeps its usual look", ignoreFocusOut: true },
       );
       if (l) await change(hooks, folder, { plan: area.area ? { looks: { [area.area]: l.name } } : { look: l.name!, looks: null } });
     }
