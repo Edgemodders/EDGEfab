@@ -1,4 +1,5 @@
-// FVa4, the script that makes a mod's cars V's (docs/testing.md, "FVa4: The unlock script"): core's unlockScript
+// The scripts EDGEfab writes: a mod's cars made V's (docs/testing.md, "FVa4: The unlock script") and what V wears given
+// to V ("FW: Worn things given to V"): core's unlockScript and giveScript
 // compiled by the game's own script compiler (engine\tools\scc.exe, redscript) against the game's own scripts, in a
 // scratch copy of the game's folder layout: alone, for two mods side by side, with names that need care, and beside the
 // scripts of the mods in the game. A script that doesn't compile stops every mod's, so a broken one has to be seen to
@@ -75,6 +76,15 @@ try {
   r = compile({ "carcheck/edgefab_cars.reds": one, "2077_cars/edgefab_cars.reds": two });
   check("two mods side by side, awkward names", r.ok, r.errors.join(" | "));
 
+  // What V wears, given once: alone, and a mod with both, beside another.
+  const worn = core.giveScript("carcheck", [{ record: "Items.carcheck_watch", title: "Watch\nthis.Broken();" }, { record: "Items.carcheck_watch_rusty", title: '*/ "Rusty"' }]);
+  r = compile({ "carcheck/edgefab_items.reds": worn });
+  check("worn things: compiles with the game's scripts alone", r.ok, r.errors.join(" | "));
+  const other = core.giveScript("2077_hats", [{ record: "Items.2077_hats_hat", title: "Hat" }]);
+  r = compile({ "carcheck/edgefab_cars.reds": one, "carcheck/edgefab_items.reds": worn, "2077_hats/edgefab_items.reds": other });
+  check("a car and worn things in one mod, beside another mod's", r.ok, r.errors.join(" | "));
+  check("each thing remembered under its own name", new Set([...(worn + other).matchAll(/n"(edgefab_given_[^"]+)"/g)].map((m) => m[1])).size === 3);
+
   // Beside what is in the game: the mods' scripts and the frameworks' own.
   const r6 = path.join(game, "r6", "scripts");
   const plugins = path.join(game, "red4ext", "plugins");
@@ -82,12 +92,14 @@ try {
   for (const p of fs.existsSync(plugins) ? fs.readdirSync(plugins) : []) if (fs.existsSync(path.join(plugins, p, "Scripts"))) folders.push([path.join(plugins, p, "Scripts"), `plugins_${p}`]);
   const without = compile({}, folders);
   if (without.ok) {
-    r = compile({ "carcheck/edgefab_cars.reds": one }, folders);
+    r = compile({ "carcheck/edgefab_cars.reds": one, "carcheck/edgefab_items.reds": worn }, folders);
     check("beside the scripts of the mods in the game", r.ok, r.ok ? folders.map((f) => path.basename(path.dirname(f[0])) === "r6" ? "r6\\scripts" : path.basename(path.dirname(f[0]))).join(", ") : r.errors.slice(0, 3).join(" | "));
   } else console.log(`     skipped, beside the mods in the game: they don't compile here without EDGEfab's either (${without.errors[0] ?? "no reason given"})`);
 
   // The check sees a script that doesn't compile.
   r = compile({ "carcheck/edgefab_cars.reds": one.replace("GetPlayerUnlockedVehicles", "GetNoSuchVehicles") });
+  const broken = compile({ "carcheck/edgefab_items.reds": worn.replace("IsReplacer", "IsNobody") });
+  check("a broken one for worn things too", !broken.ok && broken.errors.length > 0, broken.errors[0] ?? "");
   check("a broken script is seen to fail", !r.ok && r.errors.length > 0, r.errors[0] ?? "");
 } finally {
   if (args.includes("--keep")) console.log(`     kept: ${root}`);

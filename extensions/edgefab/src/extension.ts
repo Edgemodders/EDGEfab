@@ -2381,7 +2381,7 @@ async function addItemToProject(folder: string, title: string, startOver = false
   try {
     const layerPart = await edgematLayers(project.dir);
     const result = await withBridge(`EDGEfab: adding ${title} to ${project.name}`, (call, step) =>
-      addToProject({ item: folder, project, call, collision, layerPart, log: step, ...(startOver ? { textures: "remake" as const, parts: "model" as const } : {}) }),
+      addToProject({ item: folder, project, call, collision, layerPart, log: step, giveWorn: vscode.workspace.getConfiguration("edgefab").get<boolean>("giveWornItems") ?? true, ...(startOver ? { textures: "remake" as const, parts: "model" as const } : {}) }),
     );
     log(`Added ${title} to ${project.name}${result.replaced ? " (replacing the earlier one)" : ""}: ${result.entity}`);
     for (const f of result.files) log(`  ${f}`);
@@ -2410,7 +2410,7 @@ async function addItemToProject(folder: string, title: string, startOver = false
     if (thenEdgemat) await openInEdgemat(meshFile);
     const reveal = revealLabel();
     const actions = [...(hasEdgemat() && !thenEdgemat ? ["Open in EDGEmat"] : []), ...(packAndPlay() ? ["Pack and Play"] : []), ...(result.worn ? ["Copy Item Command"] : []), reveal, ...again];
-    const wornWords = result.worn ? ` V can wear it: it goes in Equipment-EX's ${result.worn.slots.extraWords.toLowerCase()} slot, or takes the place of ${result.worn.slots.baseWords} without that mod.${result.worn.items.length > 1 ? " Each look is an item of its own." : ""} It needs ArchiveXL and TweakXL.` : "";
+    const wornWords = result.worn ? ` V can wear it: it goes in Equipment-EX's ${result.worn.slots.extraWords.toLowerCase()} slot, or takes the place of ${result.worn.slots.baseWords} without that mod.${result.worn.items.length > 1 ? " Each look is an item of its own." : ""} ${result.worn.give ? `The mod gives V ${result.worn.items.length > 1 ? "them" : "it"} once, as a save loads; it needs ArchiveXL, TweakXL and redscript.` : "It needs ArchiveXL and TweakXL."}` : "";
     const pick = await vscode.window.showInformationMessage(
       `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${texturesWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${wornWords}${motionSaid(result)}${lookWords}${gameWords}`,
       ...actions,

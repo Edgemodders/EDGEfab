@@ -1460,9 +1460,10 @@ server.registerTool(
       textures: z.enum(["keep-unchanged", "remake"]).default("keep-unchanged").describe("from 'desk', adding it again: keep the materials and textures whose pictures didn't change (default), or make them all again."),
       parts: z.enum(["keep", "model"]).default("keep").describe("from 'desk', adding it again: keep the parts given another material since the last add (default), or put every part back on the model's own textures."),
       worn: z.boolean().default(true).describe("from 'desk': a prop V wears (fab_wear) goes in as an item V equips too."),
+      give: z.boolean().optional().describe("from 'desk', a prop V wears: write the script (redscript) that gives V the item once in a save, a few seconds after it loads; default true, or as last time. false when the mod gives it another way."),
     },
   },
-  async ({ prop, project, from, name, mod, collision, textures, parts, worn }) => {
+  async ({ prop, project, from, name, mod, collision, textures, parts, worn, give }) => {
     try {
       const folders = projectFolders(project);
       if (!folders) throw new Error(`${project} is not a WolvenKit project: it has no .cpmodproj and no source\\archive folder.`);
@@ -1474,10 +1475,10 @@ server.registerTool(
       const { call, client } = await getBridge();
       // Weathered looks through EDGEmat's layerPart, when this edgemat-core has it (0.4.0 and later).
       const layerPart = layerPartFrom(edgematCore, client, folders.archive);
-      const r = await addToProject({ item: deskItem(prop), project: folders, call, name, mod, collision, textures, parts, worn, layerPart, log });
+      const r = await addToProject({ item: deskItem(prop), project: folders, call, name, mod, collision, textures, parts, worn, giveWorn: give, layerPart, log });
       return text({
         ...r,
-        next: `Pack the project (REDcode: Pack and Play), then place ${r.entity} with EDGEbuilder, or spawn it with REDnode. The entity is the one to place; the mesh alone has no collision.${r.worn ? ` To give V the item, in Cyber Engine Tweaks' console: ${r.worn.items.map((i) => `Game.AddToInventory("${i.record}", 1)`).join("; ")}. The game reads new records only as it starts.` : ""}`,
+        next: `Pack the project (REDcode: Pack and Play), then place ${r.entity} with EDGEbuilder, or spawn it with REDnode. The entity is the one to place; the mesh alone has no collision.${r.worn ? ` ${r.worn.give ? "The mod's script gives V the item once, a few seconds after a save loads (redscript). By hand, in" : "To give V the item, in"} Cyber Engine Tweaks' console: ${r.worn.items.map((i) => `Game.AddToInventory("${i.record}", 1)`).join("; ")}. The game reads new records only as it starts.` : ""}`,
       });
     } catch (e) {
       return failure(e);

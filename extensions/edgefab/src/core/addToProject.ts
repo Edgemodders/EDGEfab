@@ -93,6 +93,8 @@ export interface AddRequest {
   modelTextures?: boolean;
   /** false: a prop V wears goes in as a prop only, not as an item V equips too (wornItem.ts). Default true. */
   worn?: boolean;
+  /** A script (redscript) that gives V the worn item once in a save. Default: as last time, else true. */
+  giveWorn?: boolean;
   log?: (line: string) => void;
 }
 

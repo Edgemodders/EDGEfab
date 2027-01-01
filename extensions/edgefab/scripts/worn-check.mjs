@@ -131,6 +131,9 @@ try {
     check("the icons: the watch on nothing, the look's with its decal", clear > 2000 && clear < 23000 && differ > 100, `${clear} clear, ${differ} differ of 25600`);
   }
   check("the watch's look is an item of its own", added.watch.worn.items.length === 2, added.watch.worn.items.map((i) => `${i.record} "${i.title}"`).join(", "));
+  const reds = path.join(proj, "source", "resources", "r6", "scripts", mod, "edgefab_items.reds"), script = () => (fs.existsSync(reds) ? fs.readFileSync(reds, "utf8") : "");
+  const gives = () => [...script().matchAll(/GiveOnce\(player, t"([^"]+)"/g)].map((m) => m[1]).sort().join();
+  check("the script gives V every one of them", gives() === Object.values(added).flatMap((a) => a.worn.items.map((i) => i.record)).sort().join(), gives());
   check("its description", texts.some((t) => t.femaleVariant === "It runs eleven minutes late."));
   const shown = core.projectProps(project);
   check("the Project view knows what V can wear, and lists no mesh of it as another's", shown.filter((p) => p.worn).length === 3 && core.projectMeshes(project, shown).length === 0);
@@ -145,6 +148,10 @@ try {
   try { core.findSlot("tail"); } catch (e) { no = e.message; }
   check("a slot there isn't: the ones there are", /no slot called tail/.test(no) && /Left wrist/.test(no));
   core.setWornItem(item("watch"), { slot: "" });
+  const hand = await core.addToProject({ item: item("pouch"), project, call, name: "pouch", giveWorn: false });
+  check("given some other way: left out of the script, still an item", hand.worn.give === false && !/pouch/.test(gives()) && /watch/.test(gives()));
+  const kept2 = await core.addToProject({ item: item("pouch"), project, call, name: "pouch" });
+  check("and so the next time, until asked", kept2.worn.give === false && !/pouch/.test(gives()));
   const plain = await core.addToProject({ item: item("pouch"), project, call, name: "crate", worn: false });
   check("worn: false adds the prop alone", !plain.worn && !files(proj).some((f) => /crate\/worn/.test(f)));
 
@@ -182,7 +189,7 @@ try {
     }
     const folders = fs.readdirSync(path.join(proj, "source"), { recursive: true, withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(e.parentPath ?? e.path, e.name));
     check("nor an empty folder", !folders.some((d) => /[\\/](worn|edgefab)$|tweaks[\\/]./.test(d)), folders.filter((d) => !fs.readdirSync(d).length).map((d) => path.relative(proj, d)).join(", "));
-    check("the last one off: nothing of it left", !files(proj).some((f) => /\/worn\/|edgefab_items|\/edgefab\/items/.test(f)), files(proj).filter((f) => /\/worn\/|edgefab_items|\/edgefab\/items/.test(f)).join(", "));
+    check("the last one off: nothing of it left", !files(proj).some((f) => /\/worn\/|edgefab_items|\/edgefab\/items/.test(f)) && !fs.existsSync(path.dirname(reds)), files(proj).filter((f) => /\/worn\/|edgefab_items|\/edgefab\/items/.test(f)).join(", "));
   }
 } finally {
   bridge.client?.dispose?.();

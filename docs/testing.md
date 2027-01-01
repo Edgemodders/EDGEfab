@@ -12,7 +12,7 @@ F1's tests come first, then F0's checks.
 
 ## At a glance
 
-Last updated 2027-01-01. Each row links to its test. **Still open of what the next release needs:** GM1's part C step 2 and Connect an Assistant's part C (the owner's), GM8d's parts B and C and FW3's last steps (EDGEweb's). Linux's part B waits for the Linux builds and holds nothing up, since nothing is published for Linux.
+Last updated 2027-01-01. Each row links to its test. **Still open of what the next release needs:** GM1's part C step 2 and Connect an Assistant's part C (the owner's), GM8d's parts B and C, FW3's last steps and the worn things' script (EDGEweb's). Linux's part B waits for the Linux builds and holds nothing up, since nothing is published for Linux.
 
 Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ran offline through REDbridge. A prop's decals are submeshes of its own mesh, EDGEfab's own mask goes into an `.mlmask` and back, and REDcode's 3D view draws layered materials through EDGEmat. One round in the game waits for FMe. **FMa Weathering on a part built the same day:** part A passed offline (34 checks), its six VS Code steps wait (by script or the owner); the game material waits for EDGEmat #22. **A model without normals comes out smooth, and a dense one is simplified, not refused** (2026-12-02): its own offline check passed, with the smoke test, and its three VS Code steps passed by script the same night (EDGEweb, on `7e67fde`). **F3c's steps 3 and 4 and F3d's save warning seen in VS Code 2026-11-30** (EDGEweb, by script), as expected; two small findings fixed 2026-12-01 with a new offline check, `names-check.mjs`, and seen fixed in VS Code the same day (EDGEweb, on `266349b`). **F3d Assistants in Blender built 2026-11-30** (the owner's go the same day): part A passed offline (24 checks, a stand-in assistant in Blender's window); part B needs a Blender MCP server, installed by the owner. F3c's check 53 of 53 with it. **F3c Edit in Blender built 2026-11-29:** part A passed offline (51 checks, and Blender's window by timer; 52 since 2026-11-30). Its VS Code steps 1 to 5 ran by script on 2026-11-29, as expected, with two small findings fixed on 2026-11-30; step 6 is the owner's. **F3b Fix Mesh built 2026-11-28:** part A passed offline (35 checks since 2026-11-29). Its VS Code steps 1 to 4 ran by script, as expected (step 1's per-level message on 2026-11-29); step 5 is the owner's. **F3a:** step 2 seen again on 2026-11-28 with the part names and the turn forward, as expected; only step 5, the owner's, is left. **F3 started 2026-11-26:** F3a (Blender files onto the Desk) passed part A offline. Its VS Code steps 1 to 4 ran by script on 2026-11-27 and found the parts unnamed, fixed on 2026-11-28 (part A 37 checks, the smoke test passed). The same day, at the owner's word, Blender models and GLBs from anywhere are turned to face forward (part A 47 checks with `--add`, the facing check 3 of 3, the smoke test passed). **0.2.1, 2026-11-25:** the release tests passed on its build (the core package, the smoke test, the typecheck, both keys checks, the bridge check and the package check: 11 files, no PowerShell, the fix in the bundled server), and the one test since 0.2.0 passed (EDGEFAB_REDBRIDGE reaches the game bridge). **0.2.0, 2026-11-22:** the release tests passed on its build (the core package, the smoke test, the typecheck, both keys checks and the package check: 11 files, no PowerShell), and every test since 0.1.0 has passed (the keys test, all 6 steps). **Every test for 0.1.0 has passed; the release waits for part materials in EDGEmat's UI** (EDGEmat #12; the owner, 2026-11-18). The Pictures tab passed (offline, and the owner's 11 VS Code steps), and the three release tests (the smoke test, the core package, the keys test's package check) passed again on main `af59fb8` on 2026-11-18 (after Add to Project learned to keep what didn't change), with that change's own check, Rename's check and the Pictures tab's offline check. They run once more on the build that is released. A failed rename's message naming another window's 3D view, and its closed tabs put back, was seen in VS Code on 2026-11-25 (the Pictures tab's Run 3, scripted by the EDGEweb session on 0.2.1): passed.
 
@@ -23,6 +23,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 | [FW1: Fit on Body](#fw1-fit-on-body) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by Claude in a test window, then EDGEweb's script | FW | 2026-12-31 | Part A **pass** (33 checks). Part B **pass**, all 8 steps (EDGEweb by script, step 3 after a fix) |
 | [FW2: The item](#fw2-the-item) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by EDGEweb's script | FW | 2026-12-31 | Part A **pass** (93 checks). Part B **pass**, all 7 steps (EDGEweb by script) |
 | [FW3: Worn in the game](#fw3-worn-in-the-game) | In the game, by the owner or EDGEweb | FW | 2026-12-31 | **Partly run.** Run 1 failed: nothing was drawn on V. Mended, and V wears all five, on both bodies: steps 2 to 7 and 9 pass, in first person too since the mend of run 5. Left: 1 (the pictures, after a restart), 8 (one new save, allowed by the owner 2027-01-01), and step 4's walking |
+| [FW: Worn things given to V](#fw-worn-things-given-to-v) | Offline by Claude (the game's script compiler in a scratch copy); in the game by EDGEweb or the owner | FW | 2027-01-01 | Part A **pass**. Part B (4 steps in the game) not run |
 | [FSd: A building into the city](#fsd-a-building-into-the-city) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script; the game | FS | 2026-12-31 | Part A **pass** (38 checks). Part B **pass** (6 steps, step 3 again after its wait was mended). Part C: **pass**, all 6 steps (step 2 after a fix: the solid broke once) |
 | [FSc: A building's looks and weathering](#fsc-a-buildings-looks-and-weathering) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (37 checks). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix |
 | [FSb: A building from words](#fsb-a-building-from-words) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (83 checks, all 22 styles). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix. Three seen in the game the same night, right, with no collision yet |
@@ -203,6 +204,7 @@ The second stage of Wearables ([plan](plan.html#wearables-the-owner-2026-12-07))
 | 3, part A | 2026-12-31 | main, after FW3's run 1 | **Pass**: 85 checks. New: each look is built from a part entity holding its mesh, and an icon is no larger than the game's own |
 | 4, part A | 2026-12-31 | main, after FW3's run 3 | **Pass**: 93 checks. New: what is on V's arm is in the arm's layer in first person |
 | 5, part A | 2027-01-01 | main, after FW3's run 5 | **Pass**: 93 checks, the layer now the sleeves' |
+| 6, part A | 2027-01-01 | main, with the script that gives V the items | **Pass**: 96 checks. `wear-check.mjs --keep` left the glasses renamed and the watch on the other wrist, so the two checks didn't run one after the other as written here; it puts both back now |
 
 ## FW3: Worn in the game
 
@@ -238,6 +240,28 @@ for _, n in ipairs({"watch", "watch_rusty", "pouch", "night_shades", "hat", "rin
 **A helmet hides the Face slot:** with one of the game's visored helmets on, nothing in the game's Face slot is drawn, so a watch or a ring worn there goes too. Equipment-EX's slots don't have this.
 
 **Unverified until the rest has run:** the icons at their new size, what a save keeps, and how things sit while V walks.
+
+## FW: Worn things given to V
+
+Built 2027-01-01 (the owner took the recommendation the same day; core `wornGive.ts`, `giveScript`). An item in a mod is only there to be had: without this a player's one way to it is the console.
+
+- **Add to Project** on a worn prop writes `source\resources\r6\scripts\<mod>\edgefab_items.reds`, one script per mod folder with every worn item in it, made again with each one added or taken out. Three seconds after V arrives in a save it gives V each item that save wasn't given yet, and the save remembers it, so one V sold or threw away doesn't come back. Not while V is someone else (Johnny). Needs redscript.
+- **Off** with the setting `edgefab.giveWornItems`, or `fab_add` `give: false`, for a mod that gives the item some other way. Adding it again through the MCP server without saying keeps its choice.
+
+**Part A, offline (Claude):** in `extensions/edgefab`, after `npm run build:edgemat`: `node scripts/carunlock-check.mjs` compiles the script with the game's own compiler, in a scratch copy: alone, beside a car's script in the same mod and beside another mod's, and a broken one is seen to fail. `worn-check.mjs` has the rest: every item named in it, one given some other way left out and remembered, nothing left when the last is taken off.
+
+**Part B, in the game.** **Before:** the game closed; EDGEdeck's `edgefab-worn-things-test-3` deployed in place of `edgefab-worn-things-test-2` (the same six things, with the script). Two saves from before, where V has none of the six.
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | Start the game, load the first save, wait five seconds, open the inventory | No message about scripts at the start. All six items are there, one of each, with nothing typed |
+| 2 | Drop the hat, make one new save, load it, wait five seconds | No hat comes back; the other five are there once each |
+| 3 | Load the second older save, wait five seconds | All six are there again: this save never had them |
+| 4 | Leave the game, start it again, load the new save | As step 2 |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1, part A | 2027-01-01 | main, as built; game 2.51's scripts | **Pass**: both checks. Beside the mods in the game it couldn't be tried: one of them doesn't compile in the scratch copy by itself |
 
 ## FSd: A building into the city
 

@@ -27,6 +27,7 @@ import { quiet } from "./quiet";
 import { readRecord } from "./record";
 import { readWear, turned, wearOutOfDate, wearProp, WearSpots, type WearPlace, type WearRecord } from "./wear";
 import { readWeather } from "./weather";
+import { giveScript } from "./wornGive";
 
 type Json = any;
 const cn = (v: string) => ({ $type: "CName", $storage: "string", $value: v });
@@ -256,6 +257,8 @@ export interface WornRecord {
   meshes: Partial<Record<DollBody, string>>;
   items: WornItem[];
   description?: string;
+  /** false: the mod gives V the item some other way, so it is left out of the script (wornGive.ts). */
+  give?: boolean;
   /** Its own files, from the project's folder. */
   files: string[];
 }
@@ -435,14 +438,15 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
     for (const f of [png, at(xbm), at(atlas)]) wrote(f);
 
     // 5. Into the prop's record, then what all the project's worn items share.
-    const record: WornRecord = { spot: wear.spot, slots, entityName: `${id}_worn`, ent: entPath, app: appPath, atlas, meshes, items, description: wear.item?.description?.trim() || undefined, files: [...files] };
+    const record: WornRecord = { spot: wear.spot, slots, entityName: `${id}_worn`, ent: entPath, app: appPath, atlas, meshes, items, description: wear.item?.description?.trim() || undefined, give: req.giveWorn ?? before?.give ?? true, files: [...files] };
     gone(new Set([...files].map((f) => path.resolve(project.dir, f).toLowerCase())));
     const kept = JSON.parse(fs.readFileSync(added.record, "utf8")) as { files?: string[] };
     fs.writeFileSync(added.record, JSON.stringify({ ...kept, worn: record, files: [...new Set([...(kept.files ?? []), ...files])] }, null, 2));
     const shared = await writeWornShared(project, call);
     notes.unshift(
       `V can wear it${items.length > 1 ? `, in ${items.length} looks, an item each` : ""}: ${items.map((i) => i.record).join(", ")}.`,
-      `It goes in Equipment-EX's ${slots.extraWords.toLowerCase()} slot; without Equipment-EX it takes the place of ${slots.baseWords}. It needs ArchiveXL and TweakXL.`,
+      `It goes in Equipment-EX's ${slots.extraWords.toLowerCase()} slot; without Equipment-EX it takes the place of ${slots.baseWords}. It needs ArchiveXL and TweakXL${record.give ? ", and redscript for the script" : ""}.`,
+      record.give ? "The mod's script gives V each item once, a few seconds after a save loads." : "No script gives it to V: your mod does, or the game's console.",
     );
     if (added.motion?.length) notes.push("What moves by itself stands still on V.");
     return { ...record, notes, shared };
@@ -462,6 +466,7 @@ function lookView(raw: string, itemName: string, suffix: string): string | undef
 const sharedFiles = (project: ProjectFolders, mod: string) => ({
   xl: path.join(project.dir, "source", "resources", `${slug(project.name, "mod")}.edgefab_items.archive.xl`),
   yaml: path.join(project.dir, "source", "resources", "r6", "tweaks", mod, "edgefab_items.yaml"),
+  script: path.join(project.dir, "source", "resources", "r6", "scripts", mod, "edgefab_items.reds"),
   factory: game(mod, "edgefab", "items.csv"),
   texts: game(mod, "edgefab", "items.en-us.json"),
 });
@@ -485,7 +490,7 @@ export function wornInProject(project: { dir: string; raw: string; archive: stri
 export function wornYaml(worn: WornInProject[]): string {
   const lines = [
     "# Made by EDGEfab: what V can wear. Each takes one of the game's slots, and Equipment-EX's when that is installed.",
-    "# To have one, in the game's console: Game.AddToInventory(\"<the item>\", 1)",
+    "# V is given each by edgefab_items.reds, or in the game's console: Game.AddToInventory(\"<the item>\", 1)",
   ];
   for (const w of worn) for (const it of w.items) {
     const key = it.record.replace(/^Items\./, "");
@@ -497,7 +502,7 @@ export function wornYaml(worn: WornInProject[]): string {
   return lines.join("\n") + "\n";
 }
 
-/** ArchiveXL's file, TweakXL's records, the texts and the factory, made again from every worn item in the project. */
+/** ArchiveXL's file, TweakXL's records, the script that gives V each item, the texts and the factory, made again from every worn item in the project. */
 export async function writeWornShared(project: ProjectFolders, call: BridgeCall): Promise<string[]> {
   const all = wornInProject(project), mods = [...new Set(all.map((w) => w.mod))].sort(), out: string[] = [];
   const xl = sharedFiles(project, "").xl;
@@ -506,7 +511,7 @@ export async function writeWornShared(project: ProjectFolders, call: BridgeCall)
   for (const m of fs.existsSync(tweaks) ? fs.readdirSync(tweaks) : []) {
     const f = sharedFiles(project, m);
     if (mods.includes(m) || !fs.existsSync(f.yaml)) continue;
-    const files = [f.yaml, onDisk(project.archive, f.factory), onDisk(project.archive, f.texts)];
+    const files = [f.yaml, f.script, onDisk(project.archive, f.factory), onDisk(project.archive, f.texts)];
     for (const file of files) fs.rmSync(file, { force: true });
     dropEmpty(new Set(files.map((x) => path.dirname(x))));
   }
@@ -527,6 +532,15 @@ export async function writeWornShared(project: ProjectFolders, call: BridgeCall)
     await writeJson(call, onDisk(project.archive, f.texts), resource({ $type: "JsonResource", cookingPlatform: "PLATFORM_None", root: { HandleId: "0", Data: { $type: "localizationPersistenceOnScreenEntries", entries } } }));
     fs.mkdirSync(path.dirname(f.yaml), { recursive: true });
     fs.writeFileSync(f.yaml, wornYaml(mine));
+    const given = mine.filter((w) => w.give !== false).flatMap((w) => w.items);
+    if (given.length) {
+      fs.mkdirSync(path.dirname(f.script), { recursive: true });
+      fs.writeFileSync(f.script, giveScript(mod, given));
+      out.push(path.relative(project.dir, f.script));
+    } else {
+      fs.rmSync(f.script, { force: true });
+      dropEmpty([path.dirname(f.script), path.dirname(path.dirname(f.script))]);
+    }
     out.push(...[onDisk(project.archive, f.factory), onDisk(project.archive, f.texts), f.yaml].map((x) => path.relative(project.dir, x)));
   }
   const list = (key: (m: string) => string, indent: string) => mods.map((m) => `${indent}- ${key(m)}`);

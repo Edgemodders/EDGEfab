@@ -56,6 +56,19 @@
     "onCommand:edgefab.makeProp",
     "onCommand:edgefab.openFromEditor"
   ],
+  "edgemodders": {
+    "opens": [
+      {
+        "files": {
+          "also": [
+            "mesh"
+          ]
+        },
+        "command": "edgefab.openInEdgefab",
+        "label": "Open in EDGEfab"
+      }
+    ]
+  },
   "contributes": {
     "icons": {
       "edgefab-search-filled": {
@@ -1724,6 +1737,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "A car look added to a project comes with a small script (redscript) that makes the car V's when a save loads, so anyone with your mod finds it in the phone's vehicle list. Off: the car is in the game, and your mod gives it to V some other way, such as a quest. Used the next time a car look is added to a project."
+        },
+        "edgefab.giveWornItems": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "A worn prop added to a project comes with a small script (redscript) that gives V the item once, a few seconds after a save loads, so anyone with your mod has it. One V sells or throws away doesn't come back. Off: your mod gives V the item some other way, such as a shop or a quest. Used the next time a worn prop is added to a project."
         },
         "edgefab.blenderPath": {
           "type": "string",

@@ -198,6 +198,11 @@ try {
   } finally {
     await client.close();
   }
+  // Kept for worn-check.mjs and worn-mod.mjs: the glasses back under their own name, and on; the watch on the left wrist.
+  if (kept) {
+    await core.wearAt({ item: (await core.renameItem(renamed, "night_shades", V)).folder, spot: "eyes" });
+    await core.wearAt({ item: watch, spot: "left wrist" });
+  }
 } finally {
   if (!kept) fs.rmSync(data, { recursive: true, force: true }); // made by this run
 }

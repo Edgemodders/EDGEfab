@@ -96,6 +96,7 @@ export {
   addMotion, describeMotions, hasMotion, motionsWords, planMotion, readMotions, removeMotion, viewMotions, PivotWords, MotionError,
   type MotionDraft, type MotionPlan, type MotionRecord, type MotionTarget, type PivotPlace, type PropMotion, type ViewMotion, type ViewMotions,
 } from "./propMotion";
+export { givenFact, giveScript } from "./wornGive";
 export { addWorn, ExtraSlots, findSlot, wornInProject, wornSlots, type WornItem, type WornRecord, type WornResult, type WornSlots } from "./wornItem";
 export { bodyBones, DollBodies, DollClips, DollError, dollFile, hasDoll, makeDoll, readDoll, type Doll, type DollBody } from "./doll";
 export {
