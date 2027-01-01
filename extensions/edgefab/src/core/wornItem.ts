@@ -84,6 +84,9 @@ export function findSlot(words: string): string {
 }
 
 /** Not drawn in first person: V's own eyes would look out of it. As the game's glasses, whose first person look is empty. */
+/** In first person the game draws V's arms, and what is on them, in a layer over the world, the left arm in one of its
+ * own; V's legs stand in the world. A thing left in the world is hidden behind the arm it is on (FW3's run 2). */
+const layerOf = (spot: string) => (/^left (wrist|ring finger|upper arm)$/.test(spot) ? "renderPlaneLeftArm" : /^right (wrist|ring finger|upper arm)$|^(chest|back|neck)$/.test(spot) ? "renderPlane" : "None");
 const NotInFirstPerson = new Set(["eyes", "head", "left ear", "right ear", "neck"]);
 
 // ---- the mesh ------------------------------------------------------------------------------------------------
@@ -386,7 +389,7 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
       if (!mesh) continue;
       const json = structuredClone(partEnt), root = json.Data.RootChunk, skin = (root.components as Json[]).find((c) => c.$type === "entSkinnedMeshComponent");
       if (!skin) throw new AddError("The game's glasses aren't as EDGEfab knows them: EDGEfab needs an update for this version of the game.");
-      Object.assign(skin, { name: cn(partName(body)), mesh: rp(mesh), meshAppearance: cn(items[0].look), castShadows: shade, castLocalShadows: shade });
+      Object.assign(skin, { name: cn(partName(body)), mesh: rp(mesh), meshAppearance: cn(items[0].look), castShadows: shade, castLocalShadows: shade, renderingPlaneAnimationParam: cn(layerOf(wear.spot)) });
       root.resolvedDependencies = [rp(mesh, "Soft")];
       // Its cooked copy (compiledData) stays as it is here, since its handles are named there; REDbridge makes it again.
       const file = mesh.replace(/mesh$/, "ent");
@@ -400,7 +403,7 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
       for (const body of DollBodies) for (const camera of ["TPP", "FPP"]) {
         const mesh = meshes[body], own = `${it.icon}_${Codes[body].app}${camera === "FPP" ? "_fpp" : ""}`;
         const see = mesh && (camera === "TPP" || !NotInFirstPerson.has(wear.spot));
-        const component = see && { ...structuredClone(part), name: cn(partName(body)), id: String(7_300_000_000_000_000 + n * 8 + definitions.length), mesh: rp(mesh), meshAppearance: cn(it.look), castShadows: shade, castLocalShadows: shade };
+        const component = see && { ...structuredClone(part), name: cn(partName(body)), id: String(7_300_000_000_000_000 + n * 8 + definitions.length), mesh: rp(mesh), meshAppearance: cn(it.look), castShadows: shade, castLocalShadows: shade, renderingPlaneAnimationParam: cn(layerOf(wear.spot)) };
         const def = { ...structuredClone(empty), name: cn(own), components: component ? [component] : [], resolvedDependencies: see ? [rp(mesh, "Soft")] : [], ...partsOf(see ? parts[body] : undefined, partName(body), it.look) };
         delete def.compiledData;
         definitions.push(newHandles({ HandleId: "def", Data: def }, next));

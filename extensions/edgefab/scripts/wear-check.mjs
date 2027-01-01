@@ -49,8 +49,10 @@ const hat = (r, h) => {
   const out = [], n = 28, p = (q, i, y) => { const a = (i / n) * 2 * Math.PI; return [q * 0.85 * Math.cos(a), y, q * Math.sin(a)]; };
   for (let i = 0; i < n; i++) out.push(
     [p(r, i, 0), p(r, i + 1, 0), p(r, i + 1, h), p(r, i, h)], [p(r - 0.01, i + 1, 0), p(r - 0.01, i, 0), p(r - 0.01, i, h - 0.01), p(r - 0.01, i + 1, h - 0.01)],
-    [p(0, i, h), p(r, i, h), p(r, i + 1, h), p(0, i, h)], [p(0, i, h - 0.01), p(r, i + 1, h - 0.01), p(r, i, h - 0.01), p(0, i, h - 0.01)], [p(r, i, 0), p(r + 0.04, i, 0), p(r + 0.04, i + 1, 0), p(r, i + 1, 0)]);
-  return out;
+    [p(0, i, h), p(r, i, h), p(r, i + 1, h), p(0, i, h)], [p(0, i, h - 0.01), p(r, i + 1, h - 0.01), p(r, i, h - 0.01), p(0, i, h - 0.01)], [p(r, i, 0), p(r + 0.04, i, 0), p(r + 0.04, i + 1, 0), p(r, i + 1, 0)],
+    [p(r, i, -0.003), p(r, i + 1, -0.003), p(r + 0.04, i + 1, -0.003), p(r + 0.04, i, -0.003)]);
+  // Listed clockwise above; a face is seen from where its corners run the other way.
+  return out.map((f) => [...f].reverse());
 };
 async function make(name, parts) {
   const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene();
