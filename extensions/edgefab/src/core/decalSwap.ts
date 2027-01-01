@@ -9,7 +9,7 @@ import { drawnDecals, drawnLarge, lookOver, type DrawnDecal } from "./drawnDecal
 import { bareColor, keepDrawn, overlayOf, withDrawing } from "./drawings";
 import { fitTo, spotsOn, straight } from "./drawnSpots";
 import { partPicture } from "./matchBuild";
-import { drawingOf, drawnNow, lookPainted, maskFile, PaintedOnError, readPaintedOn, writePaintedOn, type PaintedSwap } from "./paintedOn";
+import { drawingOf, drawnNow, lookPainted, maskFile, PaintedOnError, readPaintedOn, writePaintedOn, type PaintedOn, type PaintedSwap } from "./paintedOn";
 import { maskId } from "./paintSort";
 import { isLocked, lockedWords, paintParts, readPartMaterials, wornMaterials, writePartMaterials } from "./partMaterials";
 import { decode, encodePng } from "./pixels";
@@ -119,17 +119,13 @@ export interface SwapRequest {
   log?: (line: string) => void;
 }
 
-export interface SwapResult {
+export interface SwapResult extends Redrawn {
   part: string;
   material: string;
   /** What is in the drawing's place now, in plain words. */
   now: string;
   /** Its size on the part in metres, when it is a decal. */
   size?: { width: number; height: number };
-  /** The part's material as it shows now, to put on an open 3D view; undefined when it has to be drawn again. */
-  drawn?: RenderedMaterial;
-  /** The part has no matched material yet: it goes on when Match Materials makes one. */
-  waiting: boolean;
 }
 
 /** Puts one of the game's decals where a drawing is painted, or nothing, or its own picture again. */
@@ -167,22 +163,37 @@ export async function swapDrawing(req: SwapRequest): Promise<SwapResult> {
   if (!painted.swaps.length) delete painted.swaps;
   writePaintedOn(raw, material, painted);
 
-  // The part's game material carries it, when it has one matched.
+  return { part, material, now, ...(size ? { size } : {}), ...(await redrawn(req.item, material, painted, req.beforeView)) };
+}
+
+/** What a change to a part's drawings comes to. */
+export interface Redrawn {
+  /** The part's material as it shows now, to put on an open 3D view; undefined when it has to be drawn again. */
+  drawn?: RenderedMaterial;
+  /** The part has no matched material yet: it goes on when Match Materials makes one. */
+  waiting: boolean;
+}
+
+/** The part's game material with its drawings as they are kept now, in its choice and in the prop's view, without matching it again. */
+export async function redrawn(item: string, material: string, painted: PaintedOn, beforeView?: () => Promise<void>): Promise<Redrawn> {
+  const { raw, prepared } = itemOf(item);
+  const record = readPartMaterials(raw);
   const choice = record.parts[material];
-  if (choice?.kind !== "match" && choice?.kind !== "edited") return { part, material, now, ...(size ? { size } : {}), waiting: true };
+  // The part's game material carries them, when it has one matched.
+  if (choice?.kind !== "match" && choice?.kind !== "edited") return { waiting: true };
   const worn = await wornMaterials(raw);
+  // A part with nothing drawn on it until now shows its color bare; any other's was put aside when it was drawn.
+  const over = !!choice.drawing || !!choice.decals, bare = bareColor(raw, material);
   delete choice.drawing;
   delete choice.decals;
   Object.assign(choice, keepDrawn(raw, drawnNow(raw, painted)));
   writePartMaterials(raw, record);
-  const bare = bareColor(raw, material);
-  const { prepared } = itemOf(req.item);
-  if (!worn[material] || !fs.existsSync(bare) || !prepared.view) return { part, material, now, ...(size ? { size } : {}), waiting: false };
-  const drawn = withDrawing(raw, material, { ...worn[material], baseColor: fs.readFileSync(bare) });
+  if (!worn[material] || !prepared.view || (over && !fs.existsSync(bare))) return { waiting: false };
+  const drawn = withDrawing(raw, material, { ...worn[material], ...(over ? { baseColor: fs.readFileSync(bare) } : {}) });
   worn[material] = drawn;
-  await req.beforeView?.();
+  await beforeView?.();
   await paintParts({ raw, view: prepared.view, made: worn, names: Object.keys(record.parts).filter((m) => worn[m]) });
-  return { part, material, now, ...(size ? { size } : {}), drawn, waiting: false };
+  return { drawn, waiting: false };
 }
 
 /** A few decals' pictures on one sheet, in rows of `across`, on a middle grey: for an assistant to look at. */

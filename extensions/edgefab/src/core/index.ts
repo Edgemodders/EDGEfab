@@ -104,10 +104,13 @@ export {
 } from "./wear";
 export { motionWords, readMotion, AxisWords, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
 export { isWear, maskId, PaintWords, sortPaint, SortSize, WearKinds, type PaintKind, type PaintLayer, type PaintSort, type Where } from "./paintSort";
-export { drawingOf, drawnNow, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, thinWear, thingsOn, writePaintedOn, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";
+export { drawingOf, drawnNow, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, thinWear, thingsOn, writePaintedOn, type PaintedKeep, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";
 export { drawnDecals, drawnLarge, drawnPicture, lookOver, type DrawnDecal } from "./drawnDecals";
 export { fitTo, layIn, patchIn, placesOf, spotsOn, straight, type Place as DrawnPlace, type Spot as DrawnSpot } from "./drawnSpots";
 export { readShape } from "./weather";
-export { decalSheet, likeDrawing, partDrawings, swapDrawing, type PartDrawing, type SwapRequest, type SwapResult } from "./decalSwap";
+export { decalSheet, likeDrawing, partDrawings, swapDrawing, type PartDrawing, type SwapRequest, type Redrawn, type SwapResult } from "./decalSwap";
+export { keepAsPainted, keptPicture, unkeep, type KeepRequest, type KeepResult } from "./keepPainted";
+export { spotSizes, type SpotSizes } from "./keepSpot";
+export { partPicture } from "./matchBuild";
 export { decalsOn, writeSwapPatch } from "./drawings";
 export { drawingPicture, drawingsOn, withDrawing, withItemDrawing, writeDrawingPatch, type Drawing } from "./drawings";

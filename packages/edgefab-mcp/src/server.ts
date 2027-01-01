@@ -31,8 +31,8 @@ import {
   describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, placeBuilding, projectBuildings, takeOutBuilding, readRecord, readBuilding, swapsFor, undoBuilding, BuildingKinds, BuildingRecipes, keptKit, LookAreas, looksOn, paintOf, type LookArea, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
-  lookPainted, plainThing, sayPainted, thingsOn,
-  decalSheet, drawnDecals, drawnPicture, partMaterialsView, likeDrawing, partDrawings, swapDrawing, editPartLayers, choosePartMaterial, describeParts, drawModel, CoverageWords, DefaultMicroblends, WearPatterns, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials, lockPart, matchMaterials, undoMatch,
+  lookPainted, readPaintedOn, plainThing, sayPainted, thingsOn,
+  decalSheet, keepAsPainted, keptPicture, unkeep, drawnDecals, drawnPicture, partMaterialsView, likeDrawing, partDrawings, swapDrawing, editPartLayers, choosePartMaterial, describeParts, drawModel, CoverageWords, DefaultMicroblends, WearPatterns, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials, lockPart, matchMaterials, undoMatch,
 } from "../../../extensions/edgefab/src/core";
 import { addToShadowBox, callShadowBox, closeShadowBox, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
@@ -610,6 +610,8 @@ server.registerTool(
       "or those with `words` in their names ('tyger claws', 'danger', 'arasaka'), with a sheet of their pictures in that order. The first use reads the game's drawings (about 20 seconds). " +
       "action 'swap': puts one of them where `drawing` is painted: `to` its .mi from 'drawings', 'nothing' to leave it out, 'own' for the painted picture again; `scale` against what just fits (1). Matching the part again keeps it. " +
       "Look at the sheet and pick by what the object is and where it stands (a gang's tag on a street prop, a warning on a machine), and ask the user when it is a matter of taste. " +
+      "action 'keep' (the extension's Keep as Painted): one thing painted on `part`, such as a paper notice or a tray, keeps its painted look while the part around it wears a game material. Say where it is: `side` and `spot` ([across, up] that side of the part, 0 to 1, as you face it), or `point` in the prop's own metres. " +
+      "It answers with a picture of what was kept, straight on, and how many sizes there are: look at it, and when it holds too much or too little call again with the next `size` (1 the smallest) and `instead` the id it gave. action 'unkeep': gives it back, by `id`, or all on the part without one. " +
       "action 'layers' (the extension's Edit in EDGEmat): the layers of `part`'s game material, the one covering the most first: each one's number, surface, color, share of the part, roughness, metal, bumps, tile. " +
       "action 'edit': changes some of them, `layers: [{ layer, color, surface, roughness, metal, bumps, tile, opacity, ... }]`, by words ('darker red', 'matte') or names; what isn't given stays, and a color the surface has nothing close to is made on a copy of it. " +
       "Use it for a part that is nearly right ('make the front's orange deeper', 'less shiny'). The part wears the result at once; matching it again replaces it. " +
@@ -618,7 +620,7 @@ server.registerTool(
       "pick the surface whose look fits and, from its colors, the one closest to the part's own color; (4) 'set' with `why`; (5) 'draw' and look; (6) fab_shadowbox to see it in the game's light, and tell the user what you chose and why, part by part.",
     inputSchema: {
       prop: z.string().describe("The Desk prop: its name (fab_desk lists them) or its folder."),
-      action: z.enum(["parts", "find", "set", "clear", "draw", "match", "undo_match", "lock", "unlock", "layers", "edit", "painted", "drawings", "swap"]).default("parts"),
+      action: z.enum(["parts", "find", "set", "clear", "draw", "match", "undo_match", "lock", "unlock", "layers", "edit", "painted", "keep", "unkeep", "drawings", "swap"]).default("parts"),
       part: z.string().optional().describe("For 'set', 'clear', 'layers', 'edit', 'lock' and 'unlock': the part, by its name (action 'parts' lists them) or its material."),
       words: z.string().optional().describe("For 'find': the material in words, such as 'painted metal', 'brushed aluminium', 'rubber', 'concrete'. For 'match': words every surface must fit, for the parts not in part_words."),
       parts: z.array(z.string()).optional().describe("For 'match': only these parts, pictures too."),
@@ -649,6 +651,12 @@ server.registerTool(
       to: z.string().optional().describe("For 'swap': a game decal's .mi from 'drawings', 'nothing', or 'own'."),
       scale: z.number().min(0.25).max(4).optional().describe("For 'swap': how large, against what just fits the drawing's place."),
       kind: z.enum(["base", "paint", "rust", "grime", "mold", "chips", "drawing"]).optional().describe("For 'painted': what it is."),
+      side: z.enum(["front", "back", "left", "right", "top"]).optional().describe("For 'keep': the side of the part it is seen from; left and right as you face the prop's front. Default front."),
+      spot: z.array(z.number().min(0).max(1)).length(2).optional().describe("For 'keep': where on that side of the part, [across, up], 0 to 1."),
+      point: z.array(z.number()).length(3).optional().describe("For 'keep', in place of side and spot: a point on the part, metres."),
+      size: z.number().int().min(1).optional().describe("For 'keep': which size of it, 1 the smallest; the likeliest when left out."),
+      instead: z.string().optional().describe("For 'keep': the id of one kept before that this takes the place of."),
+      id: z.string().optional().describe("For 'unkeep': which one; all of the part's when left out."),
       layers: z
         .array(z.object({
           layer: z.number().int().min(0).describe("Its number, from 'layers'."),
@@ -662,7 +670,7 @@ server.registerTool(
         .describe("For 'edit': the layers to change, and to what."),
     },
   },
-  async ({ prop, action, part, parts: only, part_words: partWords, replace_all: replaceAll, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why, exact, compose, layers, thing, kind, drawing, to, scale }) => {
+  async ({ prop, action, part, parts: only, part_words: partWords, replace_all: replaceAll, words, materials, near, textures, surface, color, tile, roughness, metal, bumps, mi, force, why, exact, compose, layers, thing, kind, drawing, to, scale, side, spot, point, size, instead, id }) => {
     try {
       const item = deskItem(prop);
       const raw = path.join(item, "source", "raw", path.basename(item, ".prop.asset"));
@@ -707,9 +715,29 @@ server.registerTool(
             ...(painted.busy ? { note: "It is many colors all over (a screen, a camouflage, a sign), so no wear was looked for." } : {}),
             surface: painted.things[0].color,
             things: painted.things.slice(1).map((t, i) => ({ thing: i + 1, kind: t.kind, ...(t.found ? { foundAs: t.found } : {}), color: t.color, share: t.share })),
+            ...(painted.kept?.length ? { keptAsPainted: painted.kept.map((k) => ({ id: k.id, sizeMetres: { width: k.width, height: k.height } })) } : {}),
           }),
           ...(thing !== undefined ? { next: "action 'match' with parts: [part] builds it so" } : {}),
         });
+      }
+      if (action === "keep" || action === "unkeep") {
+        if (!part) throw new Error("Pass part (action 'parts' lists them).");
+        if (action === "keep" && !spot && !point) throw new Error("Pass spot ([across, up] the side, 0 to 1) or point: where the thing to keep is.");
+        const r = action === "keep"
+          ? await keepAsPainted({ item, part, at: (point as [number, number, number] | undefined) ?? { side: side ?? "front", spot: spot as [number, number] }, size, instead })
+          : await unkeep({ item, part, id });
+        // Matched before EDGEfab kept its colors apart, or renamed since: drawn again, what is kept in it.
+        if (!r.drawn && !r.waiting) await showPartMaterials({ item, call: (await getBridge()).call, log });
+        const left = (readPaintedOn(raw, r.material)?.kept ?? []).map((k) => ({ id: k.id, sizeMetres: { width: k.width, height: k.height } }));
+        const note = r.waiting ? "The part wears its own picture now: what is kept shows once the part is matched ('match')." : undefined;
+        if (!("kept" in r)) return text({ part: r.part, gaveBack: r.gone, kept: left, ...(note ? { note } : {}) });
+        const seen = await keptPicture(item, part, r.kept.id);
+        return {
+          content: [
+            text({ part: r.part, id: r.kept.id, size: r.kept.size, sizes: r.sizes, sizeMetres: { width: r.kept.width, height: r.kept.height }, kept: left, ...(note ? { note } : {}), next: "Look at the picture: 'keep' again with another size and instead: id when it isn't right, or 'draw' to see the prop" }).content[0],
+            ...(seen ? [png(seen)] : []),
+          ],
+        };
       }
       if (action === "drawings") {
         if (!part) throw new Error("Pass part (action 'parts' lists them).");

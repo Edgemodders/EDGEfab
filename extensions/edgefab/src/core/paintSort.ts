@@ -117,7 +117,7 @@ const PlainPiece = 0.85, OneTone = 0.4, WholePiece = 0.9;
 const SamePaint = 0.7, SomePaint = 0.3;
 
 const lin = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-function lab(r: number, g: number, b: number): [number, number, number] {
+export function oklab(r: number, g: number, b: number): [number, number, number] {
   const R = lin[r], G = lin[g], B = lin[b];
   const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
   const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
@@ -167,7 +167,7 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
       const k = (Y * S + X) * 4, q = dx || dy ? 1 : 2;
       r += p.data[k] * q; g += p.data[k + 1] * q; b += p.data[k + 2] * q; w += q;
     }
-    const c = lab(Math.round(r / w), Math.round(g / w), Math.round(b / w));
+    const c = oklab(Math.round(r / w), Math.round(g / w), Math.round(b / w));
     L[i] = c[0]; U[i] = c[1] / Math.max(0.12, c[0]); V[i] = c[2] / Math.max(0.12, c[0]);
   }
 
@@ -712,7 +712,7 @@ export function sortPaint(picture: Pixels, used?: Pixels, sides: boolean | (() =
   /** The middle tone of some of the part, seen in the picture itself where the part has it: around a thin piece lies what no one sees. */
   function ownTone(of: number[]): Tone {
     const spots = of.map((i) => { if (!touched?.on[i]) return { of: p, i }; const [x, y] = [0, 1].map((k) => touched.uv[i * 2 + k]); return { of: picture, i: Math.min(picture.height - 1, Math.floor(y * picture.height)) * picture.width + Math.min(picture.width - 1, Math.floor(x * picture.width)) }; });
-    const [r, g, b] = [0, 1, 2].map((k) => median(spots.map((q) => q.of.data[q.i * 4 + k]))), [l, x, y] = lab(r, g, b);
+    const [r, g, b] = [0, 1, 2].map((k) => median(spots.map((q) => q.of.data[q.i * 4 + k]))), [l, x, y] = oklab(r, g, b);
     return { L: l, u: x / Math.max(0.12, l), v: y / Math.max(0.12, l) };
   }
   /**

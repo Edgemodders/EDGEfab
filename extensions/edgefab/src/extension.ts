@@ -17,7 +17,7 @@ import {
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
   choosePartMaterial, drawnBeforeLive, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
-  drawnDecals, partDrawings, swapDrawing, lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
+  drawnDecals, partDrawings, swapDrawing, keepAsPainted, unkeep, type Redrawn, lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
   canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials, keptPartPictures, partPictures,
   deskDir, DollBodies, makeDoll, wearWords, viewMotions, type MotionDraft, type ViewMotions,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
@@ -774,6 +774,8 @@ function meshOnDisk(file: string): MeshTarget {
  */
 function meshTargetOf(arg: unknown): MeshTarget | undefined {
   if (arg instanceof vscode.Uri) return arg.scheme === "file" ? meshOnDisk(arg.fsPath) : { mesh: arg.path.replace(/^\//, "").replace(/\//g, "\\") };
+  // A plain game path, as another tool may give it (EDGEfab #16).
+  if (typeof arg === "string" && arg.trim()) return { mesh: arg.trim().replace(/^[\\/]+/, "").replace(/\//g, "\\").toLowerCase() };
   const game = gameMeshOf(arg);
   if (game) return { mesh: game };
   const own = projectMeshOf(arg);
@@ -1350,7 +1352,7 @@ async function setPartLock(entry: DeskEntry, view: DeskView, part: string, locke
   await refreshLive(entry, false);
 }
 
-const plainPainted = (p: PaintedOn | undefined) => thingsOn(p).map(plainThing).join(", ");
+const plainPainted = (p: PaintedOn | undefined) => [...thingsOn(p).map(plainThing), ...(p?.kept?.length ? [`${p.kept.length} kept as painted`] : [])].join(", ");
 
 /**
  * What's Painted On It (GM8): what was found on a part's picture, each to be called something else. The part is matched
@@ -1361,15 +1363,17 @@ async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string)
   try {
     const { painted } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `EDGEfab: looking at what's painted on ${part}` }, () => lookPainted(entry.folder, part));
     const things = painted ? painted.things.slice(1) : [];
-    if (!things.length) {
+    let kept = painted?.kept ?? [];
+    if (!things.length && !kept.length) {
       const why = painted ? "is one surface: nothing was found on it" : "is a plain color, with no picture";
-      return void vscode.window.showInformationMessage(`EDGEfab: ${part} ${why}.`);
+      return void vscode.window.showInformationMessage(`EDGEfab: ${part} ${why}.${painted ? " To keep something on it as it is, click it in the 3D view and pick Keep as Painted." : ""}`);
     }
     let changed = false;
     for (;;) {
       const thing = await vscode.window.showQuickPick(
         [
           ...things.map((t, i) => ({ label: t.kind === "base" ? "Part of the main surface" : PaintWords[t.kind], description: `${Math.max(1, Math.round(t.share * 100))}% of the part, ${t.color}`, detail: t.found ? `Found as ${PaintWords[t.found].toLowerCase()}` : undefined, i })),
+          ...kept.map((k, i) => ({ label: "Kept as Painted", description: cmWords(k), detail: "You kept this as it is. Pick it to give it back to the game material", i: KeptRow + i })),
           ...(things.some((t) => t.kind === "drawing") ? [{ label: "$(replace-all) Swap for Game Decals...", description: undefined, detail: "Pick the game's own graffiti, signs and logos in place of what is drawn on it", i: -2 }] : []),
           ...(changed ? [{ label: "$(check) Match It Again", description: undefined, detail: undefined, i: -1 }] : []),
         ],
@@ -1381,6 +1385,13 @@ async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string)
         return openDrawings(entry, view, part);
       }
       if (thing.i < 0) break;
+      if (thing.i >= KeptRow) {
+        const gone = kept[thing.i - KeptRow];
+        await changeKept(entry, view, part, (beforeView) => unkeep({ item: entry.folder, part, id: gone.id, beforeView }));
+        kept = kept.filter((k) => k !== gone);
+        if (!things.length && !kept.length) break;
+        continue;
+      }
       const kind = await vscode.window.showQuickPick(
         PaintKindPicks.map(([k, detail]) => ({ label: k === "base" ? "Part of the main surface" : PaintWords[k], detail, picked: k === things[thing.i].kind, k })),
         { title: `EDGEfab: what is it?` },
@@ -1393,6 +1404,51 @@ async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string)
     if (changed) await matchDeskMaterials(entry, view, [part]);
   } catch (e) {
     void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
+  }
+}
+
+const KeptRow = 1000;
+const cmWords = (k: { width: number; height: number }) => `${Math.max(1, Math.round(k.width * 100))} \u00d7 ${Math.max(1, Math.round(k.height * 100))} cm`;
+
+/** A change to what a part keeps as painted, shown on its Desk row and in its open 3D view. */
+async function changeKept<T extends Redrawn>(entry: DeskEntry, view: DeskView, part: string, change: (beforeView: () => Promise<void>) => Promise<T>): Promise<T> {
+  const beforeView = async () => void (await releaseFolder(path.join(rawOf(entry), "game_materials")));
+  const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `EDGEfab: ${part}'s picture` }, () => change(beforeView));
+  // Matched before EDGEfab kept its colors apart, or renamed since: drawn again, what is kept in it.
+  if (!r.drawn && !r.waiting) {
+    await withBridge(`EDGEfab: ${part}'s material`, async (call, step) => {
+      await beforeView();
+      await showPartMaterials({ item: entry.folder, call, log: step });
+    }, undefined, true);
+  }
+  view.refresh();
+  await refreshLive(entry);
+  return r;
+}
+
+/**
+ * Keep as Painted (GM8d): what was clicked on a part in the 3D view keeps its painted look while the part wears a game
+ * material: a paper notice, a tray. EDGEfab reads how large it is from the picture; Bigger and Smaller put it right.
+ */
+async function keepOnPart(entry: DeskEntry, view: DeskView, part: string, at: [number, number, number]): Promise<void> {
+  const busy = () => matching.has(entry.folder);
+  const wait = () => void vscode.window.showInformationMessage(`EDGEfab: ${entry.title}'s materials are being matched. Change this once that is done.`);
+  let size: number | undefined, instead: string | undefined;
+  for (;;) {
+    if (busy()) return wait();
+    const r = await changeKept(entry, view, part, (beforeView) => keepAsPainted({ item: entry.folder, part, at, size, instead, beforeView }));
+    log(`${entry.title}: kept ${cmWords(r.kept)} on ${r.part} as painted (size ${r.kept.size} of ${r.sizes})`);
+    const match = r.waiting && canMatch() ? ["Match"] : [];
+    const pick = await vscode.window.showInformationMessage(
+      `EDGEfab: kept on ${r.part} as painted, ${cmWords(r.kept)}.${r.waiting ? ` ${r.part} wears its own picture now: you see what is kept once it is matched to a game material.` : ""}`,
+      ...(r.kept.size < r.sizes ? ["Bigger"] : []), ...(r.kept.size > 1 ? ["Smaller"] : []), "Undo", ...match,
+    );
+    if (!pick) return;
+    if (busy()) return wait();
+    if (pick === "Match") return matchDeskMaterials(entry, view, [part]);
+    if (pick === "Undo") return void (await changeKept(entry, view, part, (beforeView) => unkeep({ item: entry.folder, part, id: r.kept.id, beforeView })));
+    size = r.kept.size + (pick === "Bigger" ? 1 : -1);
+    instead = r.kept.id;
   }
 }
 
@@ -1833,7 +1889,8 @@ async function openGameMeshInRedcode(from: MeshTarget, view?: string): Promise<v
 }
 
 const GameMaterialAction = "edgefab.gameMaterial";
-const DeskPartActions = [{ id: GameMaterialAction, label: "Use a Game Material..." }];
+const KeepAction = "edgefab.keepAsPainted";
+const DeskPartActions = [{ id: GameMaterialAction, label: "Use a Game Material..." }, { id: KeepAction, label: "Keep as Painted" }];
 const SwapPieceAction = "edgefab.swapPiece";
 const BuildingPartActions = [{ id: SwapPieceAction, label: "Swap This Piece..." }];
 
@@ -1943,11 +2000,17 @@ function listenForParts(api: REDcodeApi): void {
       if (building && buildingHooks) void swapPieceDesk(buildingHooks, building.folder, e.material);
       return;
     }
-    if (e.action !== GameMaterialAction) return;
+    if (e.action !== GameMaterialAction && e.action !== KeepAction) return;
     const prop = deskPropOf(e.file);
     if (!prop || !deskView) return;
     // A part with no name of its own ("" or "default") leaves the choice of part to the modder.
     const given = prop.prepared?.materials.includes(e.material) ? e.material : undefined;
+    if (e.action === KeepAction) {
+      const why = !given ? "pick a part with a name of its own" : !e.point || e.space !== "gltf" ? "this REDcode doesn't say where you clicked: update it" : undefined;
+      if (why) return void vscode.window.showWarningMessage(`EDGEfab: to keep something as painted, ${why}.`);
+      void keepOnPart(prop, deskView, given!, [e.point!.x, e.point!.y, e.point!.z]).catch((err) => void vscode.window.showErrorMessage(`EDGEfab: ${message(err)}`));
+      return;
+    }
     void gameMaterialDeskPart(prop, deskView, given).catch((err) => void vscode.window.showErrorMessage(`EDGEfab: ${message(err)}`));
   });
   partSubscriptions?.push(partListener);

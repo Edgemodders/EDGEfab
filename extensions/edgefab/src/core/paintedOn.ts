@@ -43,7 +43,11 @@ export interface PaintedOn {
   things: PaintedThing[];
   /** The drawings swapped for one of the game's decals, or left out (no `decal`): masks by id, beside the things' own. */
   swaps?: PaintedSwap[];
+  /** What keeps its painted look because someone clicked it (Keep as Painted, keepPainted.ts). */
+  kept?: PaintedKeep[];
 }
+/** One thing kept as painted: its mask by id, beside the things' own; which size of it was taken (1 the smallest), and that size in metres. */
+export interface PaintedKeep { id: string; size: number; width: number; height: number }
 export type PaintedSwap = Pick<SwappedDecal, "spot" | "scale"> & Partial<Pick<SwappedDecal, "overlay" | "decal">>;
 
 /** A region to match, as EDGEmat takes it (its GivenRegion, EDGEmat #32), with what it is. */
@@ -89,7 +93,9 @@ export function paintedOn(raw: string, material: string, used?: Buffer, share = 
     fs.writeFileSync(maskFile(raw, id), l.mask);
     return { id, kind: l.kind, color: l.color, share: l.share, ...(l.solid ? { solid: true } : {}), ...(l.same ? { same: true } : {}) };
   });
-  const r: PaintedOn = { format: 1, picture, sorter: Sorter, busy: s.busy, baseVariation: s.baseVariation, things };
+  // What someone clicked to keep stays, as long as it is the same picture.
+  const stays = kept?.picture === picture ? (kept.kept ?? []).filter((k) => fs.existsSync(maskFile(raw, k.id))) : [];
+  const r: PaintedOn = { format: 1, picture, sorter: Sorter, busy: s.busy, baseVariation: s.baseVariation, things, ...(stays.length ? { kept: stays } : {}) };
   writePaintedOn(raw, material, r);
   return r;
 }
@@ -187,10 +193,12 @@ export function regionsOf(raw: string, p: PaintedOn | undefined, words?: string)
   return out.slice(0, 6);
 }
 
-/** The drawings on a part, as one mask: what becomes a decal. */
+const keptMasks = (raw: string, p: PaintedOn | undefined) => (p?.kept ?? []).map((k) => maskFile(raw, k.id)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f));
+
+/** The drawings on a part, as one mask, with what was clicked to keep its painted look: what becomes a decal. */
 export function drawingOf(raw: string, p: PaintedOn | undefined): Buffer | undefined {
-  const drawn = thingsOn(p).filter((t) => t.kind === "drawing");
-  return drawn.length ? union(drawn.map((t) => fs.readFileSync(maskFile(raw, t.id)))) : undefined;
+  const drawn = [...thingsOn(p).filter((t) => t.kind === "drawing").map((t) => fs.readFileSync(maskFile(raw, t.id))), ...keptMasks(raw, p)];
+  return drawn.length ? union(drawn) : undefined;
 }
 
 /** What a match carries of a part's drawings: those kept as they are, as one mask, and those swapped for a game decal. */
@@ -214,6 +222,8 @@ export function drawnNow(raw: string, p: PaintedOn | undefined): DrawnNow {
     swapped = true;
     if (s.decal && s.overlay) decals.push({ spot: s.spot, overlay: s.overlay, scale: s.scale, decal: s.decal });
   }
+  // What was clicked to keep its painted look keeps all of it, beside a swapped drawing too.
+  if (swapped) for (const m of keptMasks(raw, p).map((b) => decode(b, "image/png"))) for (let i = 0; i < left.data.length; i += 4) if (m.data[i] > left.data[i]) left.data.fill(m.data[i], i, i + 3);
   let any = false;
   for (let i = 0; i < left.data.length && !any; i += 4) any = left.data[i] > 40;
   return { ...(any ? { drawing: swapped ? encodePng(left) : all } : {}), ...(swapped ? { decals } : {}) };
