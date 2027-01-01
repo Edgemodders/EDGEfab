@@ -149,7 +149,7 @@ The fourth stage of Buildings ([plan](plan.html#buildings-the-owner-2026-12-07))
 | 5 | The pin, **Another Spot...** | The place it has now filled in (or one copied), then the four ways to face with "as now" on one |
 | 6 | The Project view's row, **Take Out of the City...** | It asks, then the row and its files are gone; the building is still on the Desk |
 
-**Part C, in the game** (the test mod deployed, the game started after it):
+**Part C, in the game** (the test mod deployed, the game started after it). The mod is `Projects\EDGEfab_City` (packed in its `tests\edgefab_city`, made 2026-12-31): **Plaza Block**, two storeys, 12 by 12 m, Kabuki F, pink plaster over green tiles, a shop, left to rot, on the City Center plaza where three plain buildings stood on 2026-12-30. Its front's foot is at -1527.6, 681.9, 8.85, turned 135 degrees, so the front faces northeast; its middle is at -1532, 677.5. The plaza is flat: step 3 there only says that nothing floats, and a slope comes with a second spot.
 
 | Step | Do | Should see |
 |---|---|---|
