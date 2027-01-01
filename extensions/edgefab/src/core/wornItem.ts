@@ -77,6 +77,11 @@ export function wornSlots(r: Pick<WearRecord, "spot" | "item">): WornSlots {
   return { base: head ? "Items.GenericHeadClothing" : "Items.GenericFaceClothing", baseWords: head ? "a hat" : "glasses", extra, extraWords: ExtraSlots[extra] };
 }
 
+/** Worn on the head itself. The game keeps its face and head clothing in a group of its own (the record's
+ * useHeadgearGarmentAggregator), and in first person a change to one of them leaves the others undrawn: a ring or a
+ * watch in it was gone once V changed glasses (FW3, run 14). So only what is on the head stays in that group. */
+const OnHead = new Set(["eyes", "head", "left ear", "right ear"]);
+
 /** A slot from words: "left wrist", "WristLeft", "OutfitSlots.WristLeft". */
 export function findSlot(words: string): string {
   const plain = (s: string) => s.toLowerCase().replace(/^outfitslots\./, "").replace(/[^a-z]/g, "");
@@ -502,7 +507,7 @@ export function wornYaml(worn: WornInProject[]): string {
   for (const w of worn) for (const it of w.items) {
     const key = it.record.replace(/^Items\./, "");
     lines.push(
-      `${it.record}:`, `  $base: ${w.slots.base}`, `  entityName: ${w.entityName}`, `  appearanceName: ${it.icon}_`, `  displayName: LocKey#${key}_name`, ...(w.description ? [`  localizedDescription: LocKey#${key}_about`] : []),
+      `${it.record}:`, `  $base: ${w.slots.base}`, ...(OnHead.has(w.spot) ? [] : ["  useHeadgearGarmentAggregator: false"]), `  entityName: ${w.entityName}`, `  appearanceName: ${it.icon}_`, `  displayName: LocKey#${key}_name`, ...(w.description ? [`  localizedDescription: LocKey#${key}_about`] : []),
       "  quality: Quality.Rare", "  placementSlots:", `    - !append OutfitSlots.${w.slots.extra}`, "  icon:", `    atlasResourcePath: ${w.atlas}`, `    atlasPartName: ${it.icon}`,
     );
   }

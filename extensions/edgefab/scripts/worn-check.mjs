@@ -122,6 +122,7 @@ try {
       const ids = [...defs.values()].flatMap((d) => (d.compiledData?.Data?.Chunks ?? []).filter((c) => c.$type === "entSkinnedMeshComponent").map((c) => c.id));
       check(`${it.record}: its parts carried to the cooked copy, held to V's skeleton`, ids.length > 0 && new Set(ids).size === ids.length && [...defs.values()].every((d) => (d.components ?? []).every((c) => c.parentTransform && c.skinning)), `${ids.length} parts`);
       check(`${it.record}: Equipment-EX's slot added after the game's own`, /!append OutfitSlots\.(\w+)/.exec(block)?.[1] === expected[n].slot && field("$base") === "Items.GenericFaceClothing", expected[n].slot);
+      check(`${it.record}: in the game's headgear group only on the head, so changing glasses doesn't hide it`, field("useHeadgearGarmentAggregator") === (n === "night_shades" ? undefined : "false"));
       const text = texts.find((t) => `LocKey#${t.secondaryKey}` === field("displayName"));
       check(`${it.record}: its name in the texts`, text?.femaleVariant === it.title, text?.femaleVariant);
       const part = atlas.slots.Elements[0].parts.find((p) => s(p.partName) === field("atlasPartName"));
