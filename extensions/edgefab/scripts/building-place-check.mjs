@@ -72,12 +72,10 @@ try {
 
   // ---- the solid
   const solid = objects.get("solid"), sj = (await json(file(solid.resource))).Data.RootChunk;
-  const body = sj.parameters.find((p) => p.Data.$type === "meshMeshParamPhysics")?.Data.physicsData.Data.bodies[0].Data;
-  const shape = body?.collisionShapes?.[0]?.Data, half = shape && [shape.halfExtents.X, shape.halfExtents.Y, shape.halfExtents.Z], mid = shape && [shape.localToBody.position.X, shape.localToBody.position.Y, shape.localToBody.position.Z];
-  check("the solid is one box of the building's size", solid.solid === true && body.collisionShapes.length === 1 && half[0] * 2 >= b.plan.width - 0.01 && half[0] * 2 < b.plan.width + 1.5 && half[1] * 2 >= b.plan.depth - 0.01, half?.map((v) => (v * 2).toFixed(2)).join(" x "));
-  check("from under the ground to the roof", near([mid[2] - half[2]], [-4], 0.3) && Math.abs(mid[2] + half[2] - b.height) < 1.6, `${(mid[2] - half[2]).toFixed(2)} to ${(mid[2] + half[2]).toFixed(2)} m, storeys to ${b.height}`);
-  const bounds = [sj.boundingBox.Min, sj.boundingBox.Max].map((v) => [v.X, v.Y, v.Z]);
-  check("its shape is the box's, so the game brings it in for the whole of it", near(bounds[0], mid.map((v, i) => v - half[i])) && near(bounds[1], mid.map((v, i) => v + half[i])));
+  const bounds = [sj.boundingBox.Min, sj.boundingBox.Max].map((v) => [v.X, v.Y, v.Z]), size = bounds[1].map((v, i) => v - bounds[0][i]);
+  check("the solid is one box of the building's size", solid.props?.collision === "box" && size[0] >= b.plan.width - 0.01 && size[0] < b.plan.width + 1.5 && size[1] >= b.plan.depth - 0.01 && size[1] < b.plan.depth + 1.5, size.map((v) => v.toFixed(2)).join(" x "));
+  check("from under the ground to the roof", near([bounds[0][2]], [-4], 0.3) && Math.abs(bounds[1][2] - b.height) < 1.6, `${bounds[0][2].toFixed(2)} to ${bounds[1][2].toFixed(2)} m, storeys to ${b.height}`);
+  check("and nothing the game can break", !solid.solid && !sj.parameters.some((p) => p.Data.$type === "meshMeshParamPhysics"));
   const look = sj.localMaterialBuffer.materials[0];
   check("and it isn't seen", /chunk_invisible\.mi$/.test(look.baseMaterial.DepotPath.$value) && look.enableMask === 1);
 
@@ -109,11 +107,17 @@ try {
   // ---- the bake
   const nodes = await call("sector.nodes", { path: r.sector, root: project.archive, limit: 5000 }).catch((e) => ({ error: e.message }));
   const list = nodes.items ?? [];
-  check("the baked sector holds every piece", list.length === scene.objects.length, nodes.error ?? `${list.length} nodes`);
+  check("the baked sector holds every piece", list.filter((x) => x.kind !== "worldCollisionNode").length === scene.objects.length, nodes.error ?? `${list.length} nodes`);
   const kinds = {};
   for (const x of list) kinds[x.kind] = (kinds[x.kind] ?? 0) + 1;
-  check("one of them the kind that stops V", kinds.worldInstancedDestructibleMeshNode === 1, JSON.stringify(kinds));
+  const wall = list.find((x) => x.kind === "worldCollisionNode");
+  check("and the game's own static collision, one for the whole, nothing breakable", kinds.worldCollisionNode === 1 && !kinds.worldInstancedDestructibleMeshNode && !r.notes.some((x) => /walk through/.test(x)), `${JSON.stringify(kinds)}; ${JSON.stringify(wall?.actors?.[0] ?? wall?.bounds ?? "").slice(0, 200)}`);
   check("the .xl adds it to the city", r.files.some((f) => /^source\/resources\/archive\/pc\/mod\/place_check\.archive\.xl$/.test(f)) && fs.readFileSync(path.join(dir, "source/resources/archive/pc/mod/place_check.archive.xl"), "utf8").includes("place_check.streamingblock"));
+
+  // ---- traffic: a lane runs through the back of a 12 m block on the City Center plaza (2026-12-31), none beside it
+  const block = { center: [0, 0, 2], half: [6.2, 6.2, 6] }, road = await core.onTraffic(call, [-1532, 677.5, 8.85], 135, block);
+  if (road === undefined) console.log("     this REDbridge has no traffic lanes (before 0.26): that check left out");
+  else check("a building on a traffic lane is known, one beside it too", road === true && (await core.onTraffic(call, [-1529, 690, 8.85], 135, block)) === false);
 
   // ---- EDGEbuilder's word on the scene
   const builder = arg("--edgebuilder") ?? path.join(here, "../../../../EDGEbuilder"), cli = path.join(builder, "edgebuilder", "cli.mjs");

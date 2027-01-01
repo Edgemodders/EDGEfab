@@ -20,7 +20,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FSd: A building into the city](#fsd-a-building-into-the-city) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script; the game | FS | 2026-12-31 | Part A **pass** (35 checks). Parts B (VS Code, 6 steps) and C (the game, 6 steps) not run |
+| [FSd: A building into the city](#fsd-a-building-into-the-city) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script; the game | FS | 2026-12-31 | Part A **pass** (36 checks). Part B (VS Code) under way. Part C: steps 1, 3, 4 and 5 **pass**; step 2 to see again after a fix (the solid broke once), step 6 not run |
 | [FSc: A building's looks and weathering](#fsc-a-buildings-looks-and-weathering) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (37 checks). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix |
 | [FSb: A building from words](#fsb-a-building-from-words) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (83 checks, all 22 styles). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix. Three seen in the game the same night, right, with no collision yet |
 | [FSa: A kit read](#fsa-a-kit-read) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (30 checks). Part B **pass**, all 4 steps (EDGEweb by script), its findings mended and seen again the same day |
@@ -130,13 +130,14 @@ The fourth stage of Buildings ([plan](plan.html#buildings-the-owner-2026-12-07))
 | What goes into the project | An EDGEbuilder scene, format 1 (`source\scenes\<name>.scene.json`), its objects in one group; the building's own meshes and materials under `<mod>\buildings\<name>\`; the bake where EDGEbuilder's Bake tab puts it (a sector, a streaming block, an `.xl` for ArchiveXL); a record, `<name>.edgefab.json` |
 | Where | The foot of its front wall's middle, x, y and z, and which way the front faces. Typed or pasted (a place on the clipboard is filled in), or an assistant's, from where V stands |
 | Slopes | A row of the style's own plain wall under the ground, a storey deep. MCP `base`: 0 to 4 rows |
-| Solid | One unseen box from under the ground to the roof, of the kind that EDGEbuilder's solid meshes are (seen to stop V there). Balconies and roof edges aren't solid, and a door's or shop's recess is closed by it |
+| Solid | One unseen box from under the ground to the roof: the game's own static collision (`worldCollisionNode`), which REDbridge 0.25 or later fits to an unseen mesh of the building's size (`props.collision: "box"`), in EDGEbuilder's bake too. Not EDGEbuilder's Solid (a destructible node): the game broke that one in run 1. Balconies and roof edges aren't solid, and a door's or shop's recess is closed by it |
+| Traffic | With REDbridge 0.26 or later, a building on a road's lane is said: cars drive into its wall |
 | Weathering | Copies of the game's meshes, one look for each place a piece stands in, with layered materials and masks of their own. What the 3D view baked is used again |
 | Placed again | It takes its changes and stays where it stands, moved as a whole in EDGEbuilder or not. Pieces changed one by one stop it until the modder says so. What the modder added to the scene stays |
 
 **Part A, offline (Claude):** in `extensions/edgefab`, after `npm run build:edgemat` and `npm run build` in `packages/edgefab-mcp`: `node scripts/building-place-check.mjs`, with `--data <a scratch folder>` to keep what it reads and `--edgebuilder <its checkout>` for EDGEbuilder's word on the scene. `--fresh` bakes the weathering anew.
 
-**Expected:** a two-storey Kabuki F building placed, turned a quarter, weathered and baked; read back: its front at the place, a row under the ground on every side, one box of the building's size, a mask for every layer, a node for every piece; EDGEbuilder's `check` with no warnings, and its hash the same as the bake record's; moved as a whole it stays, changed by hand it asks, placed anew nothing old is left, taken out only the modder's own is left; the same through `fab_building`.
+**Expected:** a two-storey Kabuki F building placed, turned a quarter, weathered and baked; read back: its front at the place, a row under the ground on every side, one static box of the building's size and nothing breakable, a building on a traffic lane known, a mask for every layer, a node for every piece; EDGEbuilder's `check` with no warnings, and its hash the same as the bake record's; moved as a whole it stays, changed by hand it asks, placed anew nothing old is left, taken out only the modder's own is left; the same through `fab_building`.
 
 **Part B, in VS Code** (EDGEweb's script; a scratch Desk with a weathered building on it; a scratch REDcode project open; no game running):
 
@@ -154,7 +155,7 @@ The fourth stage of Buildings ([plan](plan.html#buildings-the-owner-2026-12-07))
 | Step | Do | Should see |
 |---|---|---|
 | 1 | Go to the building | It stands at its spot, whole, facing the way asked |
-| 2 | Walk and run into each side, and into its door | V stops at the wall everywhere |
+| 2 | Walk and run into each side, and into its door; then stay near for ten minutes, where cars drive into its back | V stops at the wall everywhere, and still does at the end |
 | 3 | Look along its foot where the ground slopes | Its wall goes on into the ground, no gap |
 | 4 | Look at its walls from near and far, by day and at night | **Look:** does the weathering look as in the 3D view, and as the city's own? |
 | 5 | Walk away to about 300 m and back | It is there from far off, and nothing flickers or comes in late when near |
@@ -163,6 +164,8 @@ The fourth stage of Buildings ([plan](plan.html#buildings-the-owner-2026-12-07))
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1, part A | 2026-12-31 | main, as built | **Pass**: 35 checks in 68 s. 42 pieces, 8 meshes of its own, 245 files (4.3 MB of them packed). The first placing takes 69 s when nothing was baked before, 36 s after the building was drawn, 3 s for a clean one. Found on the way: rounding took a building moved as a whole for one changed by hand; a project renamed since lost track of its building |
+| 1, part C | 2026-12-31 | `e486ef3`'s Plaza Block, REDnode 0.107.4, game 2.51; EDGEweb | Steps 1, 3, 4 and 5 **as expected**: whole, the right way round, the wall going on into the ground where the road lies 18 cm lower, its weathering right by day and night and like the city's own, back whole from 360 m. **Step 2 not:** solid on all four sides after a fresh load, but once, in the first visit, the whole solid was gone while the building still showed, until a save was loaded. Waiting, weather, the clock, shots and a grenade didn't do it. Its back stands on a traffic lane, and wrecks lay there. Step 6 not run |
+| 2, part A | 2026-12-31 | after part C | **Pass**: 36 checks. The solid is the game's own static collision now, with nothing to break, and a building on a traffic lane is said (Plaza Block's back is on one). Step 2 to see again on a new Plaza Block in the same spot |
 
 ## FSc: A building's looks and weathering
 

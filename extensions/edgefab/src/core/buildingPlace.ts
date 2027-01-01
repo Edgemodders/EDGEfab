@@ -88,6 +88,8 @@ export interface PlaceBuildingResult extends CityPlace {
   /** Metres: how far from it the pieces are seen. */
   seen: number;
   replaced: boolean;
+  /** A road's traffic lane runs through it; undefined when REDbridge can't say (before 0.26). */
+  onRoad?: boolean;
   notes: string[];
 }
 
@@ -104,11 +106,11 @@ interface SceneObject {
   resource?: string;
   appearance?: string;
   solid?: boolean;
+  props?: Json;
   transform: { position: number[]; rotation: number[]; scale: number[] };
   streaming?: { primary?: number; secondary?: number };
   ref?: string;
   group?: string;
-  props?: unknown;
   meta?: Json;
   [k: string]: unknown;
 }
@@ -136,6 +138,7 @@ export interface PlacedBuilding extends CityPlace {
   /** Each object EDGEfab wrote: its file, look and place from the building's middle, to know a hand's change. */
   pieces: Record<string, PieceAt>;
   files: string[];
+  onRoad?: boolean;
   added: string;
 }
 
@@ -468,7 +471,7 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
     const read = imported?.ok && fs.existsSync(solidFile) ? ((await req.call("cr2w.fileToJson", { file: solidFile })) as { json: string | null }) : undefined;
     if (!read?.json) throw new KitError("REDbridge did not make the building's solid.");
     const sj = JSON.parse(read.json);
-    fitMesh(sj, ["solid"], ["solid"], "physical", box);
+    fitMesh(sj, ["solid"], ["solid"], "none", box);
     const inst = sj.Data.RootChunk.localMaterialBuffer?.materials?.[0] ?? sj.Data.RootChunk.preloadLocalMaterialInstances?.[0]?.Data;
     // Hidden by its picture's empty alpha, which counts only with the mask on (as a prop's hidden decals).
     Object.assign(inst, { baseMaterial: rp(ChunkInvisible), values: [], enableMask: 1 });
@@ -494,7 +497,9 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
       };
     };
     const mine = [
-      object("solid", solid, "default", { at: [0, 0, 0] }, 200, { solid: true }),
+      // REDbridge (0.25) fits the game's own static collision to its bounds. Not `solid: true`: that is a destructible
+      // node, and the game broke one whole when cars drove into it (EDGEweb's run, 2026-12-31).
+      object("solid", solid, "default", { at: [0, 0, 0] }, 200, { props: { collision: "box" } }),
       ...parts.filter((p) => infos.has(p.mesh)).map((p) => {
         const wear = wears.get(placeOf(p) ?? "");
         const own = infos.get(p.mesh)!.appearances.has(p.look) ? p.look : "default";
@@ -528,15 +533,26 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
       fs.writeFileSync(bakeRecord, JSON.stringify({ slug: built.name, name: next.name, file: sceneFile, hash: bakeHash(next.objects), objects: built.nodes, date: new Date().toISOString(), box: built.streamingBox ?? undefined, needs: [] }, null, 2));
       for (const f of [built.sector, built.block, built.xl, bakeRecord]) if (f) written.add(rel(f));
       for (const w of new Set(built.warnings ?? [])) if (!/has no collision data|the scene's bounds are used/.test(w)) notes.push(w);
+      const baked = (await req.call("sector.nodes", { path: sector, root: req.project.archive, limit: 10000 }).catch(() => undefined)) as { items?: { kind: string }[] } | undefined;
+      if (baked?.items && !baked.items.some((x) => x.kind === "worldCollisionNode")) notes.push("V can walk through it: making it solid needs REDbridge 0.25 or later.");
       const skipped = next.objects.length - input.objects.length;
       if (skipped) notes.push(`${skipped} of the scene's other objects can't be baked (people).`);
     }
 
-    // 8. The record, and what the last placing wrote that this one didn't.
+    // 8. Cars. Reading the lanes takes some ten seconds, so only for a new place or size.
+    const stays = last && last.turn === turn && last.at.every((v, i) => v === at[i]) && last.plan.width === b.plan.width && last.plan.depth === b.plan.depth;
+    let onRoad = stays ? last!.onRoad : undefined;
+    if (onRoad === undefined) {
+      log("looking for traffic");
+      onRoad = await onTraffic(req.call, middle, turn, box);
+    }
+    if (onRoad) notes.push("A traffic lane runs through it: cars will drive into its wall. Move it off the road.");
+
+    // 9. The record, and what the last placing wrote that this one didn't.
     const files = [...written, rel(recordFile)];
     const record: PlacedBuilding = {
       kind: "building", format: 1, name, asset: { id: asset.id, name: title, ...(asset.license ? { license: asset.license } : {}) }, words: b.words, plan: b.plan, at, turn, base,
-      scene: rel(sceneFile), ...(sector ? { sector } : {}), pieces: Object.fromEntries(mine.map((o) => [o.id, fromMiddle(o, { at: middle, turn })])), files, added: new Date().toISOString(),
+      scene: rel(sceneFile), ...(sector ? { sector } : {}), ...(onRoad === undefined ? {} : { onRoad }), pieces: Object.fromEntries(mine.map((o) => [o.id, fromMiddle(o, { at: middle, turn })])), files, added: new Date().toISOString(),
     };
     fs.mkdirSync(path.dirname(recordFile), { recursive: true });
     fs.writeFileSync(recordFile, JSON.stringify(record, null, 1));
@@ -545,10 +561,33 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
       const file = keep.has(f.toLowerCase()) ? undefined : inProject(req.project, f);
       if (file) fs.rmSync(file, { force: true });
     }
-    return { name, title, at, turn, scene: sceneFile, record: recordFile, sector, files, pieces: mine.length - 1, meshes, base, seen, replaced: !!last, notes };
+    return { name, title, at, turn, scene: sceneFile, record: recordFile, sector, files, pieces: mine.length - 1, meshes, base, seen, replaced: !!last, ...(onRoad === undefined ? {} : { onRoad }), notes };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** Whether a road's lane (not a pavement's) runs through a box stood at a place; undefined when REDbridge can't say. */
+export async function onTraffic(call: BridgeCall, middle: Vec3, turn: number, box: Box): Promise<boolean | undefined> {
+  const reach = Math.hypot(box.half[0] + Math.abs(box.center[0]), box.half[1] + Math.abs(box.center[1])) + 4;
+  let lanes: { points: number[][]; width: number; flags: string[] }[];
+  try {
+    lanes = ((await call("traffic.lanes", { box: { min: [middle[0] - reach, middle[1] - reach, middle[2] - 3], max: [middle[0] + reach, middle[1] + reach, middle[2] + 3] } })) as { lanes: typeof lanes }).lanes;
+  } catch {
+    return undefined; // REDbridge before 0.26
+  }
+  return lanes.some((l) => {
+    if (!l.flags.includes("Road")) return false;
+    // A car is about two metres wide, whatever the lane is.
+    const inside = (p: number[]) => {
+      const [x, y] = level([p[0] - middle[0], p[1] - middle[1]], -turn);
+      return Math.abs(p[2] - middle[2]) < 3 && Math.abs(x - box.center[0]) < box.half[0] + 1 && Math.abs(y - box.center[1]) < box.half[1] + 1;
+    };
+    return l.points.some((p, i) => {
+      const q = l.points[i + 1] ?? p, n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.5));
+      return Array.from({ length: n + 1 }, (_, k) => p.map((v, a) => v + ((q[a] - v) * k) / n)).some(inside);
+    });
+  });
 }
 
 /** A mask set of the building's own: every layer at the largest one's size (REDbridge #29), imported as an .mlmask. */
