@@ -6,7 +6,7 @@
 import * as esbuild from "esbuild";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { inlineMikktspace, noSharp } from "../../tools/build/plugins.mjs";
+import { inlineMikktspace, noSharp, shadowBoxApp } from "../../tools/build/plugins.mjs";
 
 fs.rmSync("dist", { recursive: true, force: true });
 const result = await esbuild.build({
@@ -20,7 +20,7 @@ const result = await esbuild.build({
   sourcemap: true,
   metafile: true,
   logLevel: "info",
-  plugins: [noSharp, inlineMikktspace],
+  plugins: [noSharp, inlineMikktspace, shadowBoxApp],
 });
 
 // The packages bundled in, from what esbuild read: the innermost node_modules/<name> (or @scope/<name>).
@@ -67,6 +67,7 @@ map.sources = map.sources.map((s) => {
   const at = p.lastIndexOf("node_modules/");
   if (at >= 0) return `../bundled/${p.slice(at + "node_modules/".length)}`;
   if (p.startsWith("stub:")) return `../bundled/${p.slice(5)}.stub.js`; // noSharp's empty module
+  if (s === "<define:__SHADOW_BOX_APP__>") return "../bundled/shadow-box-app.js"; // the Shadow Box's app, EDGEfab's own
   throw new Error(`A source outside EDGEfab's core and node_modules: ${s}`);
 });
 if (!map.sourcesContent || map.sourcesContent.length !== map.sources.length) throw new Error("The map has no source text");

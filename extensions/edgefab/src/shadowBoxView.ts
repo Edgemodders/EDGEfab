@@ -8,7 +8,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { callShadowBox, gameIsThere, NoGame, shadowBoxState, showInShadowBox, type BoxObject } from "../../../packages/shadow-box/client/shadowBox";
-import { boxKey, findLook, packPreview, plainLook, previewLooks, readPartMaterials, type LayerPartCall } from "./core";
+import { boxKey, findLook, gameFolder, installShadowBox, packPreview, shadowBoxPlace, plainLook, previewLooks, readPartMaterials, type LayerPartCall } from "./core";
 import { entryOf } from "./deskView";
 import { gameMeshOf } from "./gameAssetsView";
 import { projectMeshOf, projectPropOf } from "./projectView";
@@ -56,6 +56,34 @@ function pickOf(item: unknown): Pick | string | undefined {
   };
 }
 
+/** Offers to put the box in the game, or EDGEfab's own older one up to date. True: it is there now. */
+async function offerBox(hooks: BoxHooks, game: string | undefined, older?: string): Promise<boolean> {
+  const at = shadowBoxPlace(game), button = older ? "Update" : "Install";
+  const go = await vscode.window.showInformationMessage(
+    older ? `Update the Shadow Box in the game from ${older} to ${at.brings}?` : "The Shadow Box isn't in your game yet. Install it?",
+    {
+      modal: true,
+      detail: older
+        ? "EDGEfab installed it, and brings a newer one. Takes a few seconds."
+        : `It is a small REDnode package: a black room in the running game where an object stands by itself under one lamp. EDGEfab makes its files on this PC, in a few seconds, and puts them in\n${at.dir}\n\nNothing of the game's is changed. Delete that folder to take it out.`,
+    },
+    button,
+  );
+  if (go !== button) return false;
+  const done = await hooks.withBridge(`EDGEfab: ${older ? "updating" : "installing"} the Shadow Box`, (call, step) => installShadowBox({ game, call, log: step }));
+  hooks.log(`Shadow Box ${done.version} ${done.updated ? "updated" : "installed"}: ${done.dir}`);
+  return true;
+}
+
+/** REDnode watches its apps folder and starts a new package by itself: waits for it to answer. */
+async function boxAnswers(): ReturnType<typeof shadowBoxState> {
+  for (let i = 0; ; i++) {
+    const now = await shadowBoxState("EDGEfab");
+    if (now.ok || now.why !== "noBox" || i >= 15) return now;
+    await new Promise((done) => setTimeout(done, 2000));
+  }
+}
+
 /**
  * What to tell the player: a box that takes the mouse itself (0.1.6 on REDnode 0.102.0) needs no F10; an older one
  * needs F10 once (a second press closes it).
@@ -87,6 +115,18 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
   if (typeof pick === "string") return void vscode.window.showInformationMessage(`EDGEfab: ${pick}`);
   const refuse = (say: string) => void vscode.window.showWarningMessage(`EDGEfab: ${say}`);
   // Asked before anything else: packing a preview can take minutes, for nothing without a game.
+  const game = await gameFolder(), box = shadowBoxPlace(game);
+  try {
+    if (box.older && !(await offerBox(hooks, game, box.version))) hooks.log(`Shadow Box ${box.version} kept`);
+    else if (!gameIsThere() && box.state === "missing") {
+      if (await offerBox(hooks, game)) void vscode.window.showInformationMessage("EDGEfab: the Shadow Box is in your game. Start the game, load a save and view it again. The first time, the game asks you to allow it (F10).");
+      return;
+    }
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    hooks.log(`Shadow Box: ${why}`);
+    return refuse(why);
+  }
   if (!gameIsThere()) return refuse(NoGame);
 
   let look: string | undefined;
@@ -105,10 +145,14 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
     compare = "compare" in how && !!how.compare;
   }
   try {
-    const ready = await vscode.window.withProgress(
+    let ready = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "EDGEfab: asking the game. The first time, allow EDGEfab there (F10)" },
       () => shadowBoxState("EDGEfab"),
     );
+    if (!ready.ok && ready.why === "noBox" && box.state === "missing") {
+      if (!(await offerBox(hooks, game))) return;
+      ready = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "EDGEfab: waiting for the game to start the Shadow Box. Allow what it asks there (F10)" }, boxAnswers);
+    }
     if (!ready.ok) {
       hooks.log(`Shadow Box: ${ready.why}: ${ready.say}`);
       return refuse(ready.say);

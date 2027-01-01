@@ -22,7 +22,7 @@ import {
   addMotion, describeMotions, motionWords, motionsWords, removeMotion,
   changeWear, describeWear, DollBodies, drawWorn, ExtraSlots, findSlot, readWear, setWornItem, wornSlots, hasDoll, makeDoll, matchWear, mirrorWear, refitWear, takeOff, wearAt, WearSpots, wearWords, type DollBody,
   addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, upgradeRecord, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
-  addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
+  addFromLibrary, addToLibrary, editOnDesk, gameFolder, installShadowBox, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
@@ -34,7 +34,7 @@ import {
   lookPainted, readPaintedOn, plainThing, sayPainted, thingsOn,
   decalSheet, keepAsPainted, keptPicture, unkeep, drawnDecals, drawnPicture, partMaterialsView, likeDrawing, partDrawings, swapDrawing, editPartLayers, choosePartMaterial, describeParts, drawModel, CoverageWords, DefaultMicroblends, WearPatterns, findPartMaterials, plainChoice, readPartMaterials, showPartMaterials, lockPart, matchMaterials, undoMatch,
 } from "../../../extensions/edgefab/src/core";
-import { addToShadowBox, callShadowBox, closeShadowBox, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
+import { addToShadowBox, callShadowBox, closeShadowBox, gameIsThere, shadowBoxState, showInShadowBox } from "../../shadow-box/client/shadowBox";
 import { findBridge, installedRedcodeDirs, KeysBridge, McpCaller } from "../../../extensions/edgefab/src/keyStore";
 import { KeyServices, type KeyService } from "../../../extensions/edgefab/src/core/keys";
 
@@ -1497,9 +1497,9 @@ server.registerTool(
       "or something the game already has: `mesh`, `entity` (an .ent) or `record` (a TweakDB record, such as Vehicle.v_sport2_quadra_type66_player), with `appearance`. Showing the same thing again keeps the view, so a change can be compared. " +
       "`beside` puts it next to what is there, that many metres to the side, to compare two. `compare: true` with a Desk prop whose parts have game materials (fab_material) shows it with them beside the same prop as made, on its own textures (the first time builds the second one too). " +
       "action 'view' moves what you give: `turn` (the object's angle), `around`, `above`, `distance` (0.05 m for a close-up), `brightness` (lumen; until set it suits the object's size, about 360 for a small prop and 4000 for a car), `lamp_around`, `lamp_above` (5 to 15 shows bumps and scratches). " +
-      "action 'state' says what is in it; 'close' gives the game back. To see it yourself, use REDnode's game_image after 'show'.",
+      "action 'state' says what is in it; 'close' gives the game back. When an answer says the Shadow Box isn't in the game, ask the user, then action 'install' puts it there: a small REDnode package, its files made on this PC in a few seconds, into the game's red4ext\\plugins\\REDnode\\apps\\shadow-box; nothing of the game's is changed, and the game may be running. It also brings an older one EDGEfab installed up to date, and leaves one installed any other way alone. To see it yourself, use REDnode's game_image after 'show'.",
     inputSchema: {
-      action: z.enum(["show", "view", "state", "close"]).default("show"),
+      action: z.enum(["show", "view", "state", "close", "install"]).default("show"),
       prop: z.string().optional().describe("For 'show': a Desk prop, its name (fab_desk lists them) or its folder."),
       look: z.string().optional().describe("For 'show' with prop: one of its looks, such as 'rusty'."),
       mesh: z.string().optional().describe("For 'show': a .mesh's game path."),
@@ -1524,6 +1524,10 @@ server.registerTool(
         return r.result;
       };
       const Tool = "EDGEfab MCP";
+      if (a.action === "install") {
+        const done = await installShadowBox({ game: await gameFolder(), call: (await getBridge()).call, log });
+        return text({ ...done, next: gameIsThere() ? "REDnode starts it by itself in a few seconds; the player allows what it asks in the game (F10). Then 'show'." : "Start the game with REDnode and load a save, then 'show'. The first time, the player allows it in the game (F10)." });
+      }
       if (a.action === "state") return text(use(await shadowBoxState(Tool)));
       if (a.action === "close") return text(use(await closeShadowBox(Tool)));
       if (a.action === "view") {

@@ -2,7 +2,7 @@
 // Node tools) and the MCP server. Everything is bundled, glTF-Transform and its WebAssembly helpers included, so
 // the extension ships with no node_modules. `node esbuild.mjs --watch` rebuilds on change.
 import * as esbuild from "esbuild";
-import { inlineMikktspace, noSharp } from "../../tools/build/plugins.mjs";
+import { inlineMikktspace, noSharp, shadowBoxApp } from "../../tools/build/plugins.mjs";
 import * as fs from "node:fs";
 
 const watch = process.argv.includes("--watch");
@@ -17,7 +17,7 @@ const checkout = at > 0 ? process.argv[at + 1] : process.env.EDGEFAB_EDGEMAT;
 const edgemat = checkout ? fs.realpathSync(`${checkout}/extensions/edgemat/src/core/index.ts`) : undefined;
 if (edgemat) console.log(`EDGEmat's core from ${edgemat}: a development build`);
 
-const common = { bundle: true, platform: "node", format: "cjs", target: "node20", sourcemap: true, logLevel: "info", plugins: [noSharp, inlineMikktspace], ...(edgemat ? { alias: { "@edgemodders/edgemat-core": edgemat } } : {}) };
+const common = { bundle: true, platform: "node", format: "cjs", target: "node20", sourcemap: true, logLevel: "info", plugins: [noSharp, inlineMikktspace, shadowBoxApp], ...(edgemat ? { alias: { "@edgemodders/edgemat-core": edgemat } } : {}) };
 
 const builds = [
   { ...common, entryPoints: ["src/extension.ts"], outfile: "dist/extension.js", external: ["vscode"], define: { __VERSION__: JSON.stringify(version) } },

@@ -24,3 +24,13 @@ export const inlineMikktspace = {
     });
   },
 };
+
+/** The Shadow Box's app (packages/shadow-box/app) as text in the bundle, for EDGEfab's Install (core shadowBoxInstall.ts). */
+export const shadowBoxApp = {
+  name: "shadow-box-app",
+  setup(build) {
+    const app = new URL("../../packages/shadow-box/app/", import.meta.url);
+    const files = Object.fromEntries(fs.readdirSync(app).sort().map((f) => [f, fs.readFileSync(new URL(f, app), "utf8")]));
+    build.initialOptions.define = { ...build.initialOptions.define, __SHADOW_BOX_APP__: JSON.stringify(files) };
+  },
+};
