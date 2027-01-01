@@ -651,7 +651,7 @@ The owner, 2026-12-07: **EDGEfab will be responsible for making buildings from p
 - **Where in the order:** right after FM, since buildings reuse FM's looks (game surfaces, weathering). Order then F0, F1, F3, FM, FS, F4a, F4b, F2, FN, FB, F7a, FA, F8, F9; wearables (FW, below) went in before FS the same day.
 - **The first build:** a **shell from the game's own kits**, laid out from the words, with game looks and weathering, placed with EDGEbuilder. AI-made details on it (a sign, a rooftop shack) and enterable interiors come later.
 
-**FS** is the phase's id, since F5 to F9, FA, FB, FM and FN are taken. Whether buildings join 1.0 (props, clothing and NPC looks) is still the owner's to say.
+**FS** is the phase's id, since F5 to F9, FA, FB, FM and FN are taken. Buildings are in 1.0 since 2027-01-01.
 
 ### How the game builds a building (read 2026-12-07, game 2.5)
 
@@ -948,7 +948,7 @@ The owner agreed the split, the order and 1.0 below in this session's chat the s
 
 **Order: F0, F1, F3, FM, FVa, MO, FS, F4a, F4b, FW, F2, F7a, FVb, FG, FA, F8, F9.** Simple motion comes next, then buildings, then clothing, then the rest of wearables, which needs clothing's path into the game as an item.
 
-**1.0 is props, clothing and vehicle looks whole** (F1, F3, FM, FVa, F4a, F4b, F2). NPC looks left with FN. Whether buildings (FS), simple motion (MO) and wearables (FW) join it is still the owner's to say.
+**1.0 is props, clothing and vehicle looks whole** (F1, F3, FM, FVa, F4a, F4b, F2). NPC looks left with FN. **Since 2027-01-01 buildings (FS), simple motion (MO) and wearables (FW) are in it too** (the owner took Claude's recommendation): all three are built, and the first two have passed.
 
 **To agree with EDGEnpc when clothing starts:**
 
