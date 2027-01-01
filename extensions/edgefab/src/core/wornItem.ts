@@ -398,7 +398,9 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
       if (!mesh) continue;
       const json = structuredClone(partEnt), root = json.Data.RootChunk, skin = (root.components as Json[]).find((c) => c.$type === "entSkinnedMeshComponent");
       if (!skin) throw new AddError("The game's glasses aren't as EDGEfab knows them: EDGEfab needs an update for this version of the game.");
-      Object.assign(skin, { name: cn(partName(body)), id: componentId(partName(body), "part"), mesh: rp(mesh), meshAppearance: cn(items[0].look), castShadows: shade, castLocalShadows: shade, renderingPlaneAnimationParam: cn(layerOf(wear.spot)) });
+      // Every component in it, the one the mesh hangs on too: each of the game's clothes has its own ids there.
+      (root.components as Json[]).forEach((c, i) => (c.id = componentId(partName(body), "part", String(i))));
+      Object.assign(skin, { name: cn(partName(body)), mesh: rp(mesh), meshAppearance: cn(items[0].look), castShadows: shade, castLocalShadows: shade, renderingPlaneAnimationParam: cn(layerOf(wear.spot)) });
       root.resolvedDependencies = [rp(mesh, "Soft")];
       // Its cooked copy (compiledData) stays as it is here, since its handles are named there; REDbridge makes it again.
       const file = mesh.replace(/mesh$/, "ent");
