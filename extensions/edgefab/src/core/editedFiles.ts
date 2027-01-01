@@ -5,7 +5,8 @@
 //   source\raw\<name>\edited_materials\<id>\setup.json      the layered setup, as WolvenKit JSON
 //                                           material.json   the .mi that names it
 //                                           mask.mlmask     where each layer shows, when it is the part's own
-//                                           surfaces\       copies of game surfaces holding new colors
+//                                           surfaces\       copies of game surfaces holding new colors, and surfaces
+//                                                           EDGEmat made from a picture, with their own textures
 //                                           kept.json       what is what
 //
 // Nothing in them names the prop, so Rename leaves them alone. An edit is a folder of its own, so Undo Match Materials
@@ -25,7 +26,23 @@ interface Kept {
   gameMask?: string;
   /** The part's own normal map lies under the layers. */
   shapes?: boolean;
-  surfaces: { path: string; file: string }[];
+  surfaces: { path: string; file: string; /** What a surface made from a picture has beside it. */ beside?: { end: string; file: string }[] }[];
+}
+
+/** The end of a file beside a made surface: its textures in source\archive, their pictures and its record in source\raw. */
+const TextureEnd = /^_[a-z]\.xbm$/i, RecordEnd = /^(_[a-z]\.png|\.edgemat\.json)$/i;
+const besideIn = (archive: string, surface: string, end: string) =>
+  onDisk(TextureEnd.test(end) ? archive : path.resolve(archive, "..", "raw"), surface.replace(/\.mltemplate$/i, "") + end);
+
+/** The ends of the files beside a surface in a project; none for a game surface's copy. */
+function endsBeside(archive: string, surface: string): string[] {
+  const name = path.win32.basename(surface).replace(/\.mltemplate$/i, "").toLowerCase();
+  const ends = (root: string, like: RegExp) => {
+    const dir = path.dirname(onDisk(root, surface));
+    if (!fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir).filter((f) => f.toLowerCase().startsWith(name)).map((f) => f.slice(name.length)).filter((e) => like.test(e));
+  };
+  return [...ends(archive, TextureEnd), ...ends(path.resolve(archive, "..", "raw"), RecordEnd)];
 }
 
 const editsDir = (raw: string) => path.join(raw, "edited_materials");
@@ -67,7 +84,9 @@ export function keepEdited(req: { raw: string; archive: string; setup: Json; mi:
     if (!s || !fs.existsSync(file)) continue;
     const as = `${kept.surfaces.length}.mltemplate`;
     fs.copyFileSync(file, path.join(dir, "surfaces", as));
-    kept.surfaces.push({ path: s, file: as });
+    const beside = (isOwnSurfacePath(s) ? endsBeside(req.archive, s) : []).map((end) => ({ end, file: `${kept.surfaces.length}${end}` }));
+    for (const b of beside) fs.copyFileSync(besideIn(req.archive, s, b.end), path.join(dir, "surfaces", b.file));
+    kept.surfaces.push({ path: s, file: as, ...(beside.length ? { beside } : {}) });
   }
   fs.writeFileSync(path.join(dir, "setup.json"), JSON.stringify(req.setup));
   fs.writeFileSync(path.join(dir, "material.json"), JSON.stringify(req.mi));
@@ -102,6 +121,17 @@ export async function putEdited(req: { raw: string; archive: string; mesh: strin
     if (!isOwnSurfacePath(s.path) || s.path.split(/[\\/]/).includes("..")) continue;
     await mergeOwnSurface(req.bridge, path.join(dir, "surfaces", path.basename(s.file)), onDisk(req.archive, s.path));
     written.push(s.path);
+    // A made surface's name carries what it was made from, so a file the project has is the same one.
+    for (const b of s.beside ?? []) {
+      const texture = TextureEnd.test(b.end);
+      if (!texture && !RecordEnd.test(b.end)) continue;
+      const from = path.join(dir, "surfaces", path.basename(b.file)), to = besideIn(req.archive, s.path, b.end);
+      if (!fs.existsSync(to) && fs.existsSync(from)) {
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.copyFileSync(from, to);
+      }
+      if (texture && fs.existsSync(to)) written.push(s.path.replace(/\.mltemplate$/i, "") + b.end);
+    }
   }
   await req.bridge.fromJson(onDisk(req.archive, setup), { json: JSON.stringify(read("setup.json")) });
   const json = read("material.json");

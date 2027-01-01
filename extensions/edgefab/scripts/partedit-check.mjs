@@ -2,7 +2,7 @@
 // then edited as EDGEmat's setup editor does it (the setup saved in the part's editing folder) and by words as an
 // assistant does. The edit is kept with the prop, drawn, found again by Undo, and carried by Add to Project, Add to
 // Library and Rename. Needs REDbridge and the game's files, not the game running, and npm run build:edgemat until
-// edgemat-core 0.6 is on npm.
+// edgemat-core 0.6 is on npm. A surface made from a picture is checked with EDGEmat's checkout beside this one.
 // Usage: node scripts/partedit-check.mjs [--keep]
 import { createRequire } from "node:module";
 import * as fs from "node:fs";
@@ -14,6 +14,7 @@ const data = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-partedit-check-"));
 process.env.EDGEFAB_DATA = data; // never the modder's Desk
 process.env.EDGE_LIBRARY_CONFIG = path.join(data, "library.json"); // nor their Library
 const core = require("../dist/core.js");
+const edgematSource = path.resolve(import.meta.dirname, "../../../../EDGEmat/extensions/edgemat/src/core/index.ts");
 const { Document, NodeIO } = require("@gltf-transform/core");
 const { PNG } = require("pngjs");
 
@@ -118,6 +119,33 @@ try {
   check("the edited part's small picture shows the edit, the body's is left as it was", redrawn.crate_label !== drawn.crate_label && far(half(redrawn.crate_label, 264), after) < 6 && redrawn.crate_body === drawn.crate_body && Object.keys(core.keptPartPictures(raw())).length === 2 && !fs.existsSync(drawn.crate_label), `${half(redrawn.crate_label, 0)} painted, ${half(redrawn.crate_label, 264)} now`);
   check("saved again with no change: nothing new", !(await core.takePartEdit({ dir, call })).changed && fs.readdirSync(path.join(raw(), "edited_materials")).length === 1);
 
+  // ---- a surface made from a picture, with textures of its own ----------------------------------------------------------
+  let madeSurface;
+  if (fs.existsSync(edgematSource)) {
+    const out = path.join(data, "edgemat.cjs");
+    require("esbuild").buildSync({ entryPoints: [edgematSource], bundle: true, platform: "node", format: "cjs", outfile: out, logLevel: "error", external: ["sharp"] });
+    const edgemat = require(out);
+    if (edgemat.writeSurface) {
+      const archive = path.join(dir, "source", "archive");
+      const stripes = picture(256, (x) => (Math.floor(x * 8) % 2 ? [240, 200, 20] : [200, 160, 10]));
+      madeSurface = (await edgemat.writeSurface(edgemat.bridgeOver(call), archive, { name: "check stripes", image: Buffer.from(stripes), bumps: 0 })).surface;
+      const worn = await json(file);
+      const l = layersIn(worn)[0];
+      l.material.DepotPath.$value = madeSurface;
+      l.colorScale = { $type: "CName", $storage: "string", $value: edgemat.AsPicture };
+      await call("cr2w.fromJson", { outFile: file, json: JSON.stringify(worn) });
+      const t2 = await core.takePartEdit({ dir, call });
+      const now = await shows("crate_label");
+      check("a surface made from a picture is worn, in the picture's colors", t2.changed && !t2.notes.length && now[0] > 150 && now[1] > 110 && now[2] < 90, `${now}; ${t2.notes.join(" | ")}`);
+      const ends = fs.readdirSync(path.join(raw(), "edited_materials", wears("crate_label").files, "surfaces")).map((f) => f.replace(/^\d+/, "")).sort();
+      check("its textures and their pictures are kept with the edit", ["_d.xbm", "_n.xbm", "_r.xbm", "_d.png", ".edgemat.json"].every((e) => ends.includes(e)), ends.join(" "));
+      const again = await core.openPartEdit({ item, part: "label", call, dir: path.join(data, "again") });
+      const its = path.join(again.dir, "source", "archive", ...madeSurface.split("\\")).replace(/\.mltemplate$/, "");
+      check("opened again, they are there", ["_d.xbm", "_n.xbm", "_r.xbm", ".mltemplate"].every((e) => fs.existsSync(its + e)) && fs.existsSync(its.replace(/([\\/])archive([\\/])/, "$1raw$2") + ".edgemat.json"));
+    }
+  }
+  if (!madeSurface) console.log("skip a surface made from a picture: no EDGEmat checkout with it beside EDGEfab's");
+
   // ---- by words --------------------------------------------------------------------------------------------------------
   const read = await core.editPartLayers({ item, part: "body", call });
   check("an assistant reads the body's layers, changing nothing", read.layers.length > 0 && !!read.layers[0].surface && !read.taken && wears().kind === "match", read.layers.map((l) => `${l.layer} ${l.title} ${l.colorTitle}`).join("; "));
@@ -140,12 +168,17 @@ try {
   check("its masks and the body's own shapes under it", !!mask && (read.layers.length < 2 || fs.existsSync(at(mask))) && !!normal && fs.existsSync(at(normal)), `${mask}; ${normal}`);
   const labelMi = await json(at(added.gameMaterials.crate_label.mi));
   check("the label's too, every layer kept", layersIn(await json(at(named(labelMi, "MultilayerSetup")))).length === count && fs.existsSync(at(named(labelMi, "MultilayerMask"))));
+  if (madeSurface) {
+    const files = ["_d.xbm", "_n.xbm", "_r.xbm", ".mltemplate"].map((e) => madeSurface.replace(/\.mltemplate$/, "") + e);
+    check("the made surface goes into the project with its textures", files.every((f) => fs.existsSync(at(f))), files.filter((f) => !fs.existsSync(at(f))).join());
+  }
   const mesh = await json(at(added.mesh));
   check("and the mesh wears it", JSON.stringify(mesh.Data.RootChunk).includes(added.gameMaterials.crate_body.mi.replace(/\\/g, "\\\\")));
   const lib = path.join(data, "lib");
   fs.mkdirSync(lib);
   const inLib = await core.addToLibrary({ item, root: lib, folder: "", modder: "check", call, tool: "EDGEfab check" });
   const found = fs.readdirSync(lib, { recursive: true }).map(String);
+  if (madeSurface) check("and into the Library's copy", found.some((f) => /archive.*check_stripes_[0-9a-f]+_d\.xbm$/.test(f)));
   check("the Library's copy has it, its files and the game's", found.some((f) => /edited_materials.*setup\.json$/.test(f)) && found.some((f) => /archive.*crate_body\.mlsetup$/.test(f)), inLib.notes?.join(" | "));
 
   // ---- undo, lock, rename ----------------------------------------------------------------------------------------------
