@@ -7,7 +7,7 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
-  changeWear, describeWear, dollFile, DollBodies, DollClips, guessSpot, hasDoll, isInside, matchWear, mirrorWear, readWear, refitWear, restoreWear, setPlace, takeOff, wearAt, wearProp, WearSpots,
+  changeWear, describeWear, ExtraSlots, setWornItem, wornSlots, dollFile, DollBodies, DollClips, guessSpot, hasDoll, isInside, matchWear, mirrorWear, readWear, refitWear, restoreWear, setPlace, takeOff, wearAt, wearProp, WearSpots,
   type DollBody, type WearChange, type WearPlace, type WearRecord,
 } from "./core";
 import { dollsDir } from "./core/doll";
@@ -30,6 +30,7 @@ type FromPage =
   | { type: "place"; body: DollBody; place: WearPlace }
   | { type: "change"; body: DollBody; change: WearChange }
   | { type: "match"; from: DollBody }
+  | { type: "item"; title?: string; description?: string; slot?: string }
   | { type: "refit"; body: DollBody };
 
 const tabs = new Map<string, FitTab>();
@@ -178,6 +179,7 @@ class FitTab {
       await matchWear({ item, from: m.from });
       this.notes = [`The ${m.from === "female" ? "male" : "female"} body wears it in the same place now.`];
     });
+    if (m.type === "item") return this.change(undefined, () => setWornItem(item, { title: m.title, description: m.description, slot: m.slot }));
     if (m.type === "off") return this.change(undefined, () => takeOff(item, version));
   }
 
@@ -199,7 +201,8 @@ class FitTab {
       const dolls = Object.fromEntries(DollBodies.filter(hasDoll).map((b) => [b, uri(dollFile(b))]));
       await this.panel.webview.postMessage({ type: "state", look, state: {
         title: this.title(), spots: WearSpots.map(({ id, title, for: what, bone, sits }) => ({ id, title, for: what, bone, round: sits === "round" })), clips: DollClips, spot: r?.spot, bodies: r?.bodies ?? {}, dolls, model, middle, across,
-        skin: this.skin, notes: this.notes, busy: this.busy, error, outOfDate: this.outOfDate, undo: this.done.length > 0, redo: this.undone.length > 0,
+        skin: this.skin, notes: this.notes, busy: this.busy, error, outOfDate: this.outOfDate, undo: this.done.length > 0,
+        item: r && { ...r.item, ...wornSlots(r), own: !!r.item?.slot }, slots: ExtraSlots, redo: this.undone.length > 0,
       } });
     };
     this.skin = {};
@@ -239,12 +242,14 @@ class FitTab {
   aside { width: 292px; flex: none; overflow-y: auto; padding: 14px 16px 20px; border-left: 1px solid var(--line); background: var(--vscode-sideBar-background, transparent); }
   h1 { font-size: 1.15em; font-weight: 600; margin: 0 0 10px; overflow-wrap: anywhere; }
   h2 { font-size: .9em; font-weight: 600; margin: 16px 0 6px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-  button, select, input { font: inherit; border-radius: 2px; }
+  button, select, input, textarea { font: inherit; border-radius: 2px; }
   button { border: 1px solid transparent; padding: 5px 11px; cursor: pointer; color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
   button:disabled { opacity: .5; cursor: default; }
-  select, input { width: 100%; padding: 5px 7px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--line)); }
+  textarea { resize: vertical; display: block; }
+  #item label { margin-top: 6px; }
+  select, input, textarea { width: 100%; padding: 5px 7px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--line)); }
   select { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); }
-  select:focus-visible, input:focus-visible { outline: 1px solid var(--accent); }
+  select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px solid var(--accent); }
   input:disabled, select:disabled { opacity: .5; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; }
   .row.fill > button { flex: 1; }
@@ -301,6 +306,13 @@ class FitTab {
   <h2><label for="pose">Try it moving</label></h2>
   <div class="row"><select id="pose"></select><button id="pause" title="Hold the movement where it is, or go on">Pause</button></div>
   <p class="muted" id="why"></p>
+  <div id="item">
+  <h2>In the game</h2>
+  <label for="name">Its name</label><input id="name" type="text" maxlength="80" title="What the inventory calls it; the prop's own name when this is empty">
+  <label for="about">What it says</label><textarea id="about" rows="2" maxlength="400" title="Its description in the inventory. It can stay empty"></textarea>
+  <label for="slot">Equipment-EX slot</label><select id="slot" title="The slot it takes when Equipment-EX is installed"></select>
+  <p class="muted" id="without"></p>
+  </div>
   <h2>Change</h2>
   <div class="row">
     <button id="mirror" title="The same place on V's other side, on both bodies">Mirror</button>

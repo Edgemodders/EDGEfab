@@ -244,7 +244,7 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
     // Its name in the project tells props apart: several can come from one Desk prop, and a Desk name may be a whole prompt.
     const t = new vscode.TreeItem(prop.name, C.None);
     const from = prop.title !== prop.name ? `from ${prop.title.length > 40 ? `${prop.title.slice(0, 40)}...` : prop.title}` : "";
-    t.description = [from, prop.library ? `Library v${prop.library.version ?? 1}` : ""].filter(Boolean).join(", ") || undefined;
+    t.description = [from, prop.worn ? "V can wear it" : "", prop.library ? `Library v${prop.library.version ?? 1}` : ""].filter(Boolean).join(", ") || undefined;
     t.iconPath = new vscode.ThemeIcon(prop.library ? "library" : "package");
     const added = prop.added ? new Date(prop.added).toLocaleString() : undefined;
     t.tooltip = new vscode.MarkdownString(
@@ -253,12 +253,13 @@ export class ProjectView implements vscode.TreeDataProvider<ProjectNode> {
         `Entity: \`${prop.entity}\``,
         `Mesh: \`${prop.mesh}\``,
         prop.collision ? `Collision: ${prop.collision}` : "",
+        prop.worn ? `V can wear it: ${prop.worn.items.map((i) => `\`${i.record}\``).join(", ")}, in Equipment-EX's ${prop.worn.slots.extraWords.toLowerCase()} slot, or in place of ${prop.worn.slots.baseWords} without it` : "",
         prop.library ? `From the Library: ${prop.library.path}, version ${prop.library.version ?? 1}` : "",
         added ? `Added ${added}` : "",
         prop.glb ? "Click to open it in 3D." : "No model beside its record to open in 3D.",
       ].filter(Boolean).join("\n\n"),
     );
-    t.contextValue = prop.library ? "projprop.library" : "projprop";
+    t.contextValue = `projprop${prop.library ? ".library" : ""}${prop.worn ? ".worn" : ""}`;
     t.resourceUri = vscode.Uri.file(prop.entityFile);
     if (prop.glb) t.command = { command: "edgefab.view", title: "Open in 3D", arguments: [node] };
     return t;

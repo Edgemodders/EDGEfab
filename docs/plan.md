@@ -703,15 +703,15 @@ Read through REDbridge. Only file names so far; the files themselves are read wh
 
 **Each body has its own mesh** (`pwa` for V's female body, `pma` for the male), as the game's do, so an item keeps a place for each.
 
-**Stages (Claude, 2026-12-31; FW1 built on the owner's yes, FW2 and FW3 proposed):**
+**Stages (Claude, 2026-12-31; FW1 and FW2 built on the owner's yes):**
 
 | Stage | Builds | Passes when |
 |---|---|---|
-| **FW1 The fitting editor** | **Fit on Body...** on a Desk prop: a tab with the game's V body, female or male, and the prop on it. Spots to start from (left or right wrist, belt, chest, back, face, ear, neck), taken from where the game's own things sit. Move, turn and size with handles or numbers, mirror to the other side, each body its own place. The inventory idle and a few movements to see it follow. MCP `fab_wear`, so an assistant can place it from words | A watch sits on the wrist and a gadget on the belt, on both bodies, and follow through the movements. **Built 2026-12-31**, passed offline (33 checks); its VS Code steps to run as a whole (testing.md, "FW1: Fit on Body") |
-| **FW2 The item** | Add to Project writes what V equips: a mesh per body with its bones, its looks with their `_fpp` twins, the entity, the TweakXL record with its slot, name and icon, and ArchiveXL's file. A `wearable` in the Library, which EDGEnpc's Wardrobe can list | Packed, its files read back right |
-| **FW3 In the game** | | V equips the watch and the gadget on both bodies, in first and third person, where they sat in the editor |
+| **FW1 The fitting editor** | **Fit on Body...** on a Desk prop: a tab with the game's V body, female or male, and the prop on it. Spots to start from (left or right wrist, belt, chest, back, face, ear, neck), taken from where the game's own things sit. Move, turn and size with handles or numbers, mirror to the other side, each body its own place. The inventory idle and a few movements to see it follow. MCP `fab_wear`, so an assistant can place it from words | A watch sits on the wrist and a gadget on the belt, on both bodies, and follow through the movements. **Built 2026-12-31 and passed the same day** (testing.md, "FW1: Fit on Body") |
+| **FW2 The item** | Add to Project writes what V equips: a mesh per body with its bones, its looks with their `_fpp` twins, the entity, the TweakXL record with its slot, name and icon, and ArchiveXL's file | Packed, its files read back right. **Built 2026-12-31**, passed offline (72 checks; testing.md, "FW2: The item"); its VS Code steps to run. A `wearable` in the Library, which EDGEnpc's Wardrobe can list, comes after FW3, through the Library's shared rules |
+| **FW3 In the game** | The test mod is made (`Projects\EDGEfab_Worn`) | V equips the watch and the gadget on both bodies, in first and third person, where they sat in the editor |
 
-**Open:** the slot. The game has no wrist or belt slot for V, so an item there takes the place of something else (glasses, a hat), unless Equipment-EX is installed, which adds slots (its list unread). Later: game clothes on the doll, so a watch is seen over a sleeve.
+**The slot, settled 2026-12-31** (the owner: "We need to support Equipment-EX out of the box"): the game has no wrist or belt slot for V. So each item's record lists one of the game's own slots first (glasses, or a hat on the head) and Equipment-EX's last, which is the one Equipment-EX reads (the last of `placementSlots`; read from the installed mod the same day, its 40 or so slots named in core `wornItem.ts`). It works with that mod and without it, with no setting. **Open:** how a player comes by the item (the console today; a shop, or a script as the car looks have). Later: game clothes on the doll, so a watch is seen over a sleeve.
 
 **Before that: split, 2026-12-25** ([People in EDGEnpc, things here](#people-in-edgenpc-things-here-the-owner-2026-12-25)): the doll, dressing it, and placing an accessory on it (FWa, FWb and FWc's placing half) are EDGEnpc's. Making an accessory or a gadget, and getting it into the game as an item (FWc's making half, FWd), stay here as **FW**, after F4b.
 

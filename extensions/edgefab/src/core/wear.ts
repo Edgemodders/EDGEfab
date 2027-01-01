@@ -33,6 +33,8 @@ export interface WearRecord {
   /** The prop's box when it was placed: another model since means the place is to be looked at. */
   box: { min: V3; max: V3 };
   date: string;
+  /** What V is given (wornItem.ts): its name in the game (the prop's otherwise), what it says, Equipment-EX's slot. */
+  item?: { title?: string; description?: string; slot?: string };
 }
 
 // ---- vectors ------------------------------------------------------------------------------------------------
@@ -447,10 +449,29 @@ export async function wearAt(req: { item: string; spot: string; version?: string
     bodies[body] = checked(r.place);
     for (const n of r.notes) notes.push(`${body === "female" ? "Female" : "Male"}: ${n}`);
   }
-  const record: WearRecord = { format: 1, spot: spot.id, bodies, box: { min: p.min, max: p.max }, date: new Date().toISOString() };
+  const was = readWear(raw);
+  const record: WearRecord = { format: 1, spot: spot.id, bodies, box: { min: p.min, max: p.max }, date: new Date().toISOString(), ...keptItem(was, spot.id) };
   writeWear(raw, record);
   history(req.item, `put on V: ${spot.title.toLowerCase()}`, req.version);
   return { record, notes };
+}
+
+/** The item's own words stay with the prop; a slot picked by hand only while it is worn in the same place. */
+function keptItem(was: WearRecord | undefined, spot: string): Pick<WearRecord, "item"> {
+  if (!was?.item) return {};
+  const { slot, ...words } = was.item;
+  const item = { ...words, ...(slot && was.spot === spot ? { slot } : {}) };
+  return Object.keys(item).length ? { item } : {};
+}
+
+/** The item's name, description and Equipment-EX slot; an empty one goes back to what it is by itself, one left out stays. */
+export function setWornItem(item: string, change: { title?: string; description?: string; slot?: string }): WearRecord {
+  const raw = rawOf(item), r = need(raw);
+  const said = Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined));
+  const now = Object.fromEntries(Object.entries({ ...r.item, ...said }).map(([k, v]) => [k, v?.trim()]).filter(([, v]) => v));
+  const next: WearRecord = { ...r, item: Object.keys(now).length ? now : undefined, date: new Date().toISOString() };
+  writeWear(raw, next);
+  return next;
 }
 
 /** One body's place, as the editor's handles leave it. */

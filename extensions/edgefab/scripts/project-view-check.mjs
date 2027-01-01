@@ -95,7 +95,7 @@ check("REDcode's Game Assets and Project views offer Open in EDGEfab on a mesh",
 const menus = all.filter((m) => /view == edgefab\.project/.test(m.when) && /projprop/.test(m.when));
 const cmds = (group) => menus.filter((m) => (group === "inline" ? m.group.startsWith("inline") : !m.group.startsWith("inline"))).map((m) => m.command).sort().join(",");
 check("rows carry Open in EDGEmat and Reveal inline", cmds("inline") === "edgefab.openInEdgemat,edgefab.reveal", cmds("inline"));
-check("and Open in 3D, Reveal in REDcode, Copy Entity Path, Refresh from Library in the menu", cmds() === "edgefab.copyEntityPath,edgefab.openInEdgemat,edgefab.refreshFromLibrary,edgefab.reveal,edgefab.revealInRedcode,edgefab.view", cmds());
+check("and Open in 3D, Reveal in REDcode, Copy Entity Path, Refresh from Library in the menu", cmds() === "edgefab.copyEntityPath,edgefab.copyItemCommand,edgefab.openInEdgemat,edgefab.refreshFromLibrary,edgefab.reveal,edgefab.revealInRedcode,edgefab.view", cmds());
 const revealIcon = pkg.contributes.commands.find((c) => c.command === "edgefab.reveal")?.icon;
 check("Reveal in File Explorer's icon is the open folder", revealIcon === "$(folder-opened)");
 check("a Refresh button in the title", pkg.contributes.menus["view/title"].some((m) => m.command === "edgefab.project.refresh" && /edgefab\.project/.test(m.when)));

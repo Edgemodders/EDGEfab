@@ -27,6 +27,8 @@ interface State {
   busy?: string;
   error?: string;
   outOfDate?: boolean;
+  item?: { title?: string; description?: string; extra: string; baseWords: string; own: boolean };
+  slots: Record<string, string>;
   undo: boolean;
   redo: boolean;
 }
@@ -275,6 +277,7 @@ function draw(): void {
     first.disabled = true;
     $("spot").replaceChildren(first, ...s.spots.map((x) => new Option(x.title, x.id)));
     $("pose").replaceChildren(new Option("Standing still", ""), ...s.clips.map((x) => new Option(x.title, x.clip)));
+    $("slot").replaceChildren(...Object.entries(s.slots).map(([id, title]) => new Option(title, id)));
   }
   $<HTMLSelectElement>("spot").value = s.spot ?? "";
   $<HTMLSelectElement>("spot").disabled = busy;
@@ -293,6 +296,15 @@ function draw(): void {
   $<HTMLButtonElement>("axes").disabled = !on || !still;
   for (const id of [...Object.keys(fields), ...document.querySelectorAll<HTMLElement>("[data-by]")].map((x) => (typeof x === "string" ? $(x) : x)) as HTMLInputElement[]) id.disabled = !on || busy || !still;
   for (const id of ["mirror", "match", "refit", "again", "off"]) $<HTMLButtonElement>(id).disabled = !on || busy;
+  $("item").hidden = !s.item;
+  if (s.item) {
+    const it = s.item, put = (id: string, v: string) => { const box = $<HTMLInputElement>(id); if (document.activeElement !== box) box.value = v; box.disabled = busy; };
+    $<HTMLInputElement>("name").placeholder = s.title;
+    put("name", it.title ?? "");
+    put("about", it.description ?? "");
+    put("slot", it.extra);
+    $("without").textContent = `Add to Project makes it an item V equips. Without Equipment-EX it takes the place of ${it.baseWords}.`;
+  }
   $("refit").hidden = !s.spots.find((x) => x.id === s!.spot)?.round;
   const other = body === "female" ? "Male" : "Female";
   $("match").textContent = `Match on ${other}`;
@@ -332,6 +344,7 @@ $("mirror").onclick = () => vscode.postMessage({ type: "mirror" });
 $("match").onclick = () => vscode.postMessage({ type: "match", from: body });
 $("refit").onclick = () => vscode.postMessage({ type: "refit", body });
 $("again").onclick = () => s?.spot && vscode.postMessage({ type: "spot", spot: s.spot });
+for (const [id, key] of [["name", "title"], ["about", "description"], ["slot", "slot"]]) $(id).onchange = (e) => vscode.postMessage({ type: "item", [key]: (e.target as HTMLInputElement).value });
 $("off").onclick = () => vscode.postMessage({ type: "off" });
 $("undo").onclick = () => vscode.postMessage({ type: "undo" });
 $("redo").onclick = () => vscode.postMessage({ type: "redo" });
@@ -354,7 +367,7 @@ addEventListener("keyup", (e) => { if (e.key === "Shift") snap(false); });
 addEventListener("blur", () => snap(false));
 addEventListener("keydown", (e) => {
   if (e.key === "Shift") snap(true);
-  const t = e.target as HTMLElement, typing = t.matches("input, select");
+  const t = e.target as HTMLElement, typing = t.matches("input, select, textarea");
   if ((e.ctrlKey || e.metaKey) && !typing) {
     const k = e.key.toLowerCase();
     if (k === "z" || k === "y") {

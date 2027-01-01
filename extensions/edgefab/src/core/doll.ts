@@ -11,6 +11,7 @@
 // joint a clip moves: 71 joints, the same picture, four weights a vertex as the 3D view takes.
 
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { Document, NodeIO, type Node } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -279,6 +280,46 @@ function rigidInverse(m: readonly number[]): number[] {
 
 /** Triangles to measure against: nine numbers each. */
 export type Soup = Float64Array;
+
+/** A bone of V's as a mesh stores it: its rest pose undone (the game's own axes, Z up), and where it is. */
+export interface WornBone {
+  name: string;
+  matrix: unknown;
+  at: V3;
+}
+
+const bonesFile = (body: DollBody) => path.join(dollsDir(), `${body}_bones_v1.json`);
+
+/**
+ * Every bone V's own body, arms and head are skinned to, for a worn mesh (wornItem.ts): the twist joints of the wrists
+ * too, which the doll leaves out. Read from the game once and kept beside the dolls.
+ */
+export async function bodyBones(call: BridgeCall, body: DollBody): Promise<Map<string, WornBone>> {
+  const file = bonesFile(body);
+  if (!fs.existsSync(file)) {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-bones-")), all = new Map<string, WornBone>();
+    try {
+      for (const [n, mesh] of Sources[body].skin.entries()) {
+        const out = path.join(work, `${n}.json`);
+        await call("cr2w.toJson", { path: mesh, outFile: out });
+        const root = JSON.parse(fs.readFileSync(out, "utf8")).Data.RootChunk as { boneNames: { $value: string }[]; boneRigMatrices: Record<"X" | "Y" | "Z" | "W", Record<"X" | "Y" | "Z", number>>[] };
+        root.boneNames.forEach((b, i) => {
+          const m = root.boneRigMatrices[i];
+          if (!m || all.has(b.$value)) return;
+          const at = (["X", "Y", "Z"] as const).map((r) => -(m.W.X * m[r].X + m.W.Y * m[r].Y + m.W.Z * m[r].Z)) as V3;
+          all.set(b.$value, { name: b.$value, matrix: m, at });
+        });
+      }
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+    if (!all.size) throw new DollError(`V's ${body} body has no bones in the game's files.`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify([...all.values()]));
+    fs.renameSync(`${file}.tmp`, file);
+  }
+  return new Map((JSON.parse(fs.readFileSync(file, "utf8")) as WornBone[]).map((b) => [b.name, b]));
+}
 
 export interface Doll {
   body: DollBody;

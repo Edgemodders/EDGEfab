@@ -2294,10 +2294,6 @@ async function edgematLayers(projectDir: string): Promise<LayerPartCall | undefi
   };
 }
 
-/**
- * Add to Project. `startOver`: every texture made again and every part back on the model's own textures.
- * `thenEdgemat`: the mesh opens in EDGEmat as soon as it is in the project.
- */
 /** What moves by itself in a prop just added (MOb), for its message; the solid part is said once, by `how` or the note. */
 function motionSaid(r: { motion?: string[]; motionNotes?: string[]; solid?: boolean }): string {
   const moves = r.motion?.length ? ` In the game ${r.motion.join("; ")}.` : "";
@@ -2305,6 +2301,16 @@ function motionSaid(r: { motion?: string[]; motionNotes?: string[]; solid?: bool
   return `${moves}${notes.map((n) => ` ${n}`).join("")}`;
 }
 
+/** What gives V a worn prop's item, for the game's console (Cyber Engine Tweaks). */
+async function copyItemCommand(items: { record: string }[]): Promise<void> {
+  await vscode.env.clipboard.writeText(items.map((i) => `Game.AddToInventory("${i.record}", 1)`).join("; "));
+  void vscode.window.setStatusBarMessage(`EDGEfab: copied. Paste it in Cyber Engine Tweaks' console in the game and V has ${items.length === 1 ? "it" : "them"}`, 8000);
+}
+
+/**
+ * Add to Project. `startOver`: every texture made again and every part back on the model's own textures.
+ * `thenEdgemat`: the mesh opens in EDGEmat as soon as it is in the project.
+ */
 async function addItemToProject(folder: string, title: string, startOver = false, picked?: Awaited<ReturnType<typeof pickProject>>, thenEdgemat = false): Promise<void> {
   const project = picked ?? (await pickProject());
   if (!project) return;
@@ -2340,9 +2346,10 @@ async function addItemToProject(folder: string, title: string, startOver = false
     const meshFile = path.join(project.archive, ...result.mesh.split("\\"));
     if (thenEdgemat) await openInEdgemat(meshFile);
     const reveal = revealLabel();
-    const actions = [...(hasEdgemat() && !thenEdgemat ? ["Open in EDGEmat"] : []), ...(packAndPlay() ? ["Pack and Play"] : []), reveal, ...again];
+    const actions = [...(hasEdgemat() && !thenEdgemat ? ["Open in EDGEmat"] : []), ...(packAndPlay() ? ["Pack and Play"] : []), ...(result.worn ? ["Copy Item Command"] : []), reveal, ...again];
+    const wornWords = result.worn ? ` V can wear it: it goes in Equipment-EX's ${result.worn.slots.extraWords.toLowerCase()} slot, or takes the place of ${result.worn.slots.baseWords} without that mod.${result.worn.items.length > 1 ? " Each look is an item of its own." : ""} It needs ArchiveXL and TweakXL.` : "";
     const pick = await vscode.window.showInformationMessage(
-      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${texturesWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${motionSaid(result)}${lookWords}${gameWords}`,
+      `EDGEfab added ${title} to ${project.name}, ${how}.${keptWords}${texturesWords}${swappedWords} Place ${path.win32.basename(result.entity)} with EDGEbuilder, or spawn it.${wornWords}${motionSaid(result)}${lookWords}${gameWords}`,
       ...actions,
     );
     if (pick === "Start Over...") {
@@ -2359,6 +2366,7 @@ async function addItemToProject(folder: string, title: string, startOver = false
     }
     if (pick === "Open in EDGEmat") await openInEdgemat(meshFile);
     if (pick === "Pack and Play") await packAndPlay()?.();
+    if (pick === "Copy Item Command") await copyItemCommand(result.worn!.items);
     if (pick === reveal) await revealInProject(meshFile);
   } catch (e) {
     log(`Add to Project failed: ${message(e)}`);
@@ -2734,6 +2742,10 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!prop) return;
       await vscode.env.clipboard.writeText(prop.entity);
       void vscode.window.setStatusBarMessage(`EDGEfab: copied ${prop.entity}`, 4000);
+    }),
+    vscode.commands.registerCommand("edgefab.copyItemCommand", async (item: unknown) => {
+      const worn = projectPropOf(item)?.worn;
+      if (worn) await copyItemCommand(worn.items);
     }),
     vscode.commands.registerCommand("edgefab.addToLibrary", async (item: unknown) => {
       const entry = entryOf(item);

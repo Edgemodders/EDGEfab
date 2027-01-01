@@ -785,7 +785,7 @@ export interface Tri {
   p: number[];
   uv?: number[];
   /** Its material's painted texture and color factor (linear, glTF's). */
-  look?: { tex?: Pixels; factor: number[] };
+  look?: { tex?: Pixels; factor: number[]; through?: boolean };
 }
 
 /** One view of a drawing. */
@@ -805,12 +805,15 @@ const TwoViews: DrawView[] = [{ yaw: 0, pitch: 0 }, { yaw: -35, pitch: -22 }];
  * (nearest texel) under a light from the upper left; the background dark grey. Good enough to tell what a part is and
  * how it's painted, not a look render.
  */
-export function drawPart(geo: Tri[], size: number, views: DrawView[] = TwoViews): Buffer {
+export const drawPart = (geo: Tri[], size: number, views: DrawView[] = TwoViews): Buffer => encodePng(drawTris(geo, size, views, [38, 40, 43, 255]));
+
+/** `icon`: lit from where the picture is seen, and what is see-through (glass, a decal round its picture) let through. */
+function drawTris(geo: Tri[], size: number, views: DrawView[], behind: number[], icon = false): Pixels {
   const wide = size * views.length;
   const img = new Uint8Array(wide * size * 4);
-  for (let i = 0; i < img.length; i += 4) img.set([38, 40, 43, 255], i);
+  for (let i = 0; i < img.length; i += 4) img.set(behind, i);
   const light = (() => {
-    const l = [-0.45, 0.6, -0.65];
+    const l = icon ? [0.3, 0.6, -0.75] : [-0.45, 0.6, -0.65];
     const n = Math.hypot(...l);
     return l.map((x) => x / n);
   })();
@@ -857,9 +860,9 @@ export function drawPart(geo: Tri[], size: number, views: DrawView[] = TwoViews)
           const z = a * s[0][2] + b * s[1][2] + c * s[2][2];
           const at = y * size + (x - view * size);
           if (z >= depth[at]) continue;
-          depth[at] = z;
           const factor = geo[ti].look?.factor ?? [0.7, 0.7, 0.7, 1];
           const tex = geo[ti].look?.tex;
+          let through = icon && geo[ti].look?.through ? factor[3] : 1;
           let rgb = factor.slice(0, 3).map((f) => 255 * Math.pow(f, 1 / 2.2));
           if (tex && uv) {
             const tu = a * uv[0] + b * uv[2] + c * uv[4], tv = a * uv[1] + b * uv[3] + c * uv[5];
@@ -867,13 +870,32 @@ export function drawPart(geo: Tri[], size: number, views: DrawView[] = TwoViews)
             const ty = Math.min(tex.height - 1, Math.max(0, Math.floor((tv - Math.floor(tv)) * tex.height)));
             const k = (ty * tex.width + tx) * 4;
             rgb = [0, 1, 2].map((q) => tex.data[k + q] * Math.pow(factor[q], 1 / 2.2));
+            if (through < 1 || (icon && geo[ti].look?.through)) through *= tex.data[k + 3] / 255;
           }
-          img.set([Math.min(255, rgb[0] * shade), Math.min(255, rgb[1] * shade), Math.min(255, rgb[2] * shade), 255], (y * wide + x) * 4);
+          const out = (y * wide + x) * 4, under = (img[out + 3] / 255) * (1 - through), all = through + under;
+          if (all <= 0) continue;
+          if (through > 0.5) depth[at] = z;
+          img.set([0, 1, 2].map((q) => (Math.min(255, rgb[q] * shade) * through + img[out + q] * under) / all).concat(all * 255), out);
         }
       }
     });
   });
-  return encodePng({ width: wide, height: size, data: img });
+  return { width: wide, height: size, data: img };
+}
+
+/** A model by itself on nothing, `size` square, for an item's icon: from three quarters, its edges smooth. */
+export async function iconOf(file: string, size: number): Promise<Pixels> {
+  const fine = 4, big = drawTris((await trianglesOf(file)).sort((a, b) => Number(!!a.look?.through) - Number(!!b.look?.through)), size * fine, [{ yaw: -35, pitch: -22 }], [0, 0, 0, 0], true), data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const sum = [0, 0, 0, 0];
+    for (let v = 0; v < fine; v++) for (let u = 0; u < fine; u++) {
+      const k = ((y * fine + v) * big.width + x * fine + u) * 4, a = big.data[k + 3] / 255;
+      for (let c = 0; c < 3; c++) sum[c] += big.data[k + c] * a;
+      sum[3] += a;
+    }
+    if (sum[3]) data.set([sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3], (sum[3] / (fine * fine)) * 255], (y * size + x) * 4);
+  }
+  return { width: size, height: size, data };
 }
 
 /** The triangles a material's primitives cover in UV space, as a mask `size` square (1 where the part uses the texture). */
@@ -1107,7 +1129,7 @@ export async function trianglesOf(file: string): Promise<Tri[]> {
     if (!mat) return undefined;
     if (!looks.has(mat)) {
       const t = mat.getBaseColorTexture();
-      looks.set(mat, { tex: t?.getImage() ? decode(t.getImage()!, t.getMimeType()) : undefined, factor: mat.getBaseColorFactor() });
+      looks.set(mat, { tex: t?.getImage() ? decode(t.getImage()!, t.getMimeType()) : undefined, factor: mat.getBaseColorFactor(), through: mat.getAlphaMode() !== "OPAQUE" });
     }
     return looks.get(mat);
   };

@@ -20,7 +20,7 @@ import * as edgematCore from "@edgemodders/edgemat-core";
 import { vscodeUserSettings } from "@edgemodders/edgemat-core";
 import {
   addMotion, describeMotions, motionWords, motionsWords, removeMotion,
-  changeWear, describeWear, DollBodies, drawWorn, hasDoll, makeDoll, matchWear, mirrorWear, refitWear, takeOff, wearAt, WearSpots, wearWords, type DollBody,
+  changeWear, describeWear, DollBodies, drawWorn, ExtraSlots, findSlot, readWear, setWornItem, wornSlots, hasDoll, makeDoll, matchWear, mirrorWear, refitWear, takeOff, wearAt, WearSpots, wearWords, type DollBody,
   addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, upgradeRecord, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
@@ -928,10 +928,11 @@ server.registerTool(
       "action 'show' answers where it is, how it meets the skin, and a picture of each body asked for: the whole of V, then close from outside and from its side. Look at the picture before you say it fits. " +
       "action 'adjust' moves it, on one `body` or both: left, up, forward (V's own, cm), out (away from the skin; below 0 presses it in, cm), along (towards the hand or foot on a limb, up elsewhere, cm), around (degrees round the limb, waist or head, turning with it), turn_up, turn_side, turn_front (degrees where it sits, about the line up, left to right, front to back), grow (times its size now) or size (against the prop's own). " +
       "action 'fit_size' sizes a thing that goes round a limb to it again, where it is now (after along). action 'mirror' moves it to V's other side. action 'match' carries one body's place (`body`) to the other. action 'take_off' forgets it. " +
-      "The place is kept with the prop on the Desk, and an open Fit on Body tab follows. Making it an item V can equip in the game comes in a later version. " +
+      "The place is kept with the prop on the Desk, and an open Fit on Body tab follows. " +
+      "fab_add then makes the prop an item V equips too. action 'item' says what it is there: its `title` and `description` in the inventory (the prop's name and nothing otherwise; '' goes back) and the Equipment-EX `slot` it takes when that mod is installed (set by the spot; 'left hand' or WristLeft, '' goes back). Without Equipment-EX it takes the place of glasses, or of a hat. " +
       "The first use makes the two bodies from the game's files through REDbridge (about 15 seconds, once; the game needn't run). Free and offline.",
     inputSchema: {
-      action: z.enum(["spots", "show", "put", "adjust", "fit_size", "mirror", "match", "take_off"]).default("show"),
+      action: z.enum(["spots", "show", "put", "adjust", "fit_size", "mirror", "match", "item", "take_off"]).default("show"),
       prop: z.string().optional().describe("The Desk prop: its name (fab_desk lists them) or its folder. Needed for all but 'spots'."),
       spot: z.string().optional().describe("For 'put': a spot's id, or words such as 'watch on the right wrist'. Left where no side is said."),
       body: z.enum(["female", "male"]).optional().describe("One body only. For 'match', the one to carry from (default female)."),
@@ -939,14 +940,28 @@ server.registerTool(
       out: z.number().optional(), along: z.number().optional(), around: z.number().optional(),
       turn_up: z.number().optional(), turn_side: z.number().optional(), turn_front: z.number().optional(),
       grow: z.number().positive().max(100).optional(), size: z.number().positive().max(100).optional(),
+      title: z.string().max(80).optional().describe("For 'item': its name in the game."),
+      description: z.string().max(400).optional().describe("For 'item': what the inventory says of it."),
+      slot: z.string().optional().describe("For 'item': an Equipment-EX slot, in words or by its id."),
       picture: z.boolean().default(true).describe("With a picture of what was done."),
     },
   },
-  async ({ action, prop, spot, body, turn_up, turn_side, turn_front, picture, ...by }) => {
+  async ({ action, prop, spot, body, turn_up, turn_side, turn_front, title, description, slot, picture, ...by }) => {
     try {
       if (action === "spots") return text({ spots: WearSpots.map((s) => ({ spot: s.id, for: s.for })) });
       if (!prop) throw new Error("Pass prop: a Desk prop's name.");
       const item = deskItem(prop);
+      const inGame = () => {
+        const r = readWear(path.join(item, "source", "raw", path.basename(item, ".prop.asset")));
+        if (!r) return {};
+        const { baseWords, extra, extraWords } = wornSlots(r);
+        return { inTheGame: { title: r.item?.title ?? "the prop's name", description: r.item?.description, equipmentExSlot: `${extraWords} (${extra})`, withoutEquipmentEx: `in place of ${baseWords}` } };
+      };
+      if (action === "item") {
+        if (title === undefined && description === undefined && slot === undefined) return text({ ...inGame(), slots: ExtraSlots });
+        setWornItem(item, { title, description, slot: slot?.trim() ? findSlot(slot) : slot });
+        return text(inGame());
+      }
       if (action === "take_off") return text({ taken_off: takeOff(item, __VERSION__) });
       if (!DollBodies.every(hasDoll)) {
         const { call } = await getBridge();
@@ -966,7 +981,7 @@ server.registerTool(
       else if (action === "match") await matchWear({ item, from: body ?? "female" });
       const worn = await describeWear(item);
       if (!worn) return text({ worn: null, next: "It isn't on V yet: action 'put' with a spot." });
-      const answer = text({ ...worn, ...(notes.length ? { notes } : {}) });
+      const answer = text({ ...worn, ...inGame(), ...(notes.length ? { notes } : {}) });
       if (!picture) return answer;
       const which: DollBody[] = body && action !== "match" ? [body] : [...DollBodies];
       const pictures = [];
@@ -1402,7 +1417,7 @@ server.registerTool(
       "Add to Project: puts a prop into a WolvenKit project (the extension's Add to Project), ready to place with EDGEbuilder or spawn. " +
       "from 'desk' (default): a prop from EDGEfab's Desk is built into the project under source\\archive\\<mod>\\props\\<name>\\: the .mesh (imported over a game barrel template with its levels of detail, " +
       "the template's materials and appearances replaced), the model's own textures as game textures and a .mi on metal_base (through EDGEmat's core, glow included), and the .ent to place, with collision; " +
-      "also the prepared model as source\\raw\\...\\<name>.glb and a record of its source and license. Adding the same name again replaces it, and keeps what didn't change: a material made from the same pictures as last time keeps its .mi and textures (a second add with only a new size or shape takes seconds), a material that did change keeps the textures whose own picture didn't (a new glow strength writes one small file), and a part given another material since (EDGEmat's mat_apply or mat_edit on one of its materials) keeps it. The answer's kept lists the kept .mi files, texturesKept counts the textures kept in the materials made again, and swapped the parts on another material. textures 'remake' makes every texture again; parts 'model' puts every part back on the model's own textures (ask the user first: it undoes their material choices). Needs REDbridge and the game folder (from VS Code's redcode settings); " +
+      "also the prepared model as source\\raw\\...\\<name>.glb and a record of its source and license. A prop V wears (fab_wear) becomes an item V equips too, for ArchiveXL and TweakXL, in one of the game's slots and in Equipment-EX's when that is installed: the answer's worn gives its records (one per look) and slots; worn: false leaves the item out. Adding the same name again replaces it, and keeps what didn't change: a material made from the same pictures as last time keeps its .mi and textures (a second add with only a new size or shape takes seconds), a material that did change keeps the textures whose own picture didn't (a new glow strength writes one small file), and a part given another material since (EDGEmat's mat_apply or mat_edit on one of its materials) keeps it. The answer's kept lists the kept .mi files, texturesKept counts the textures kept in the materials made again, and swapped the parts on another material. textures 'remake' makes every texture again; parts 'model' puts every part back on the model's own textures (ask the user first: it undoes their material choices). Needs REDbridge and the game folder (from VS Code's redcode settings); " +
       "about 15 seconds for one material, 3 minutes for a prop in 6 parts. collision 'physical' (default): one entPhysicalMeshComponent with a box the prop's size in the mesh's physics data. " +
       "'box': an entMeshComponent and an entColliderComponent with that box. 'none': it only draws. Both solid kinds stop V in the game (tested 2026-11-09). " +
       "from 'library': a prop from the EDGE Library (fab_library lists them) is copied in as it was built there, at its own game paths (<modder>\\props\\<name>\\), with its collision; " +
@@ -1416,9 +1431,10 @@ server.registerTool(
       collision: z.enum(["physical", "box", "none"]).default(DefaultCollision),
       textures: z.enum(["keep-unchanged", "remake"]).default("keep-unchanged").describe("from 'desk', adding it again: keep the materials and textures whose pictures didn't change (default), or make them all again."),
       parts: z.enum(["keep", "model"]).default("keep").describe("from 'desk', adding it again: keep the parts given another material since the last add (default), or put every part back on the model's own textures."),
+      worn: z.boolean().default(true).describe("from 'desk': a prop V wears (fab_wear) goes in as an item V equips too."),
     },
   },
-  async ({ prop, project, from, name, mod, collision, textures, parts }) => {
+  async ({ prop, project, from, name, mod, collision, textures, parts, worn }) => {
     try {
       const folders = projectFolders(project);
       if (!folders) throw new Error(`${project} is not a WolvenKit project: it has no .cpmodproj and no source\\archive folder.`);
@@ -1430,10 +1446,10 @@ server.registerTool(
       const { call, client } = await getBridge();
       // Weathered looks through EDGEmat's layerPart, when this edgemat-core has it (0.4.0 and later).
       const layerPart = layerPartFrom(edgematCore, client, folders.archive);
-      const r = await addToProject({ item: deskItem(prop), project: folders, call, name, mod, collision, textures, parts, layerPart, log });
+      const r = await addToProject({ item: deskItem(prop), project: folders, call, name, mod, collision, textures, parts, worn, layerPart, log });
       return text({
         ...r,
-        next: `Pack the project (REDcode: Pack and Play), then place ${r.entity} with EDGEbuilder, or spawn it with REDnode. The entity is the one to place; the mesh alone has no collision.`,
+        next: `Pack the project (REDcode: Pack and Play), then place ${r.entity} with EDGEbuilder, or spawn it with REDnode. The entity is the one to place; the mesh alone has no collision.${r.worn ? ` To give V the item, in Cyber Engine Tweaks' console: ${r.worn.items.map((i) => `Game.AddToInventory("${i.record}", 1)`).join("; ")}. The game reads new records only as it starts.` : ""}`,
       });
     } catch (e) {
       return failure(e);

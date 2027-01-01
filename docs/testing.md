@@ -20,7 +20,9 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FW1: Fit on Body](#fw1-fit-on-body) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by Claude in a test window, then EDGEweb's script | FW | 2026-12-31 | Part A **pass** (33 checks). Part B: steps 1, 2 and 4 to 8 **pass** (EDGEweb by script); step 3 to see again after a fix (the view was left behind when V stood still again) |
+| [FW1: Fit on Body](#fw1-fit-on-body) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by Claude in a test window, then EDGEweb's script | FW | 2026-12-31 | Part A **pass** (33 checks). Part B **pass**, all 8 steps (EDGEweb by script, step 3 after a fix) |
+| [FW2: The item](#fw2-the-item) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by EDGEweb's script | FW | 2026-12-31 | Part A **pass** (72 checks). Part B **not run** |
+| [FW3: Worn in the game](#fw3-worn-in-the-game) | In the game, by the owner or EDGEweb | FW | | **Not run**: its test mod is in EDGEdeck's library, off |
 | [FSd: A building into the city](#fsd-a-building-into-the-city) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script; the game | FS | 2026-12-31 | Part A **pass** (38 checks). Part B **pass** (6 steps, step 3 again after its wait was mended). Part C: steps 1 to 5 **pass** (step 2 after a fix: the solid broke once); step 6 not run |
 | [FSc: A building's looks and weathering](#fsc-a-buildings-looks-and-weathering) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (37 checks). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix |
 | [FSb: A building from words](#fsb-a-building-from-words) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (83 checks, all 22 styles). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix. Three seen in the game the same night, right, with no collision yet |
@@ -159,6 +161,66 @@ The first stage of Wearables ([plan](plan.html#wearables-the-owner-2026-12-07)),
 | 1, in a test window | 2026-12-31 | main, as built; REDcode's main, REDbridge 0.25.0 (driven by Claude) | Steps 1 to 4 and 8 tried on the way, **as expected**; 5 and 6 by their core functions. To be run as a whole |
 | 1, part B | 2026-12-31 | `d642cda`, the test package; REDcode's main; EDGEweb by script | Steps 1, 2 and 4 to 8 **as expected**; step 7's Look "yes", judged by EDGEweb from its pictures: both look worn on both bodies. **Step 3: the watch stays on the wrist, but the view doesn't come back with it when V stands still again**, so the watch and the handles were out of the picture. Also: the Desk's "Worn on the left wrist" stood under nine other lines |
 | 2, step 3, in a test window | 2026-12-31 | main, after `d642cda` (driven by Claude) | Mended: after each of the six movements, on both bodies, the view comes back to the same picture (0.00% of it differs), also when the movement starts while the view is still on its way (0.4% at most). "Worn on..." now stands second, under the prop's size. EDGEweb to see step 3 again |
+| 2, step 3 | 2026-12-31 | `5c2498b`, the test package; EDGEweb by script | **Pass**: all six movements on both bodies, and the picture after each is the same as before; the handles are back. Part B passes, all 8 steps |
+
+## FW2: The item
+
+The second stage of Wearables ([plan](plan.html#wearables-the-owner-2026-12-07)), built 2026-12-31 on the owner's yes the same day. **Add to Project** on a prop that V wears (Fit on Body) makes it an item V equips too. Core `wornItem.ts`; the item's name, description and slot in the Fit on Body tab and MCP `fab_wear` `item`; `fab_add`'s `worn`.
+
+| Question | How it is answered |
+|---|---|
+| How it is made | As the game's own glasses are: a TweakXL record, a row in a factory of the mod's own, an `.ent` with an appearance for each body and camera, an `.app`, and a mesh for each body (`<mod>\props\<name>\worn\`). The mesh is the prop's model where Fit on Body put it, every point on the bones its spot names |
+| Its materials | Copied from the prop's own mesh once that is made, so game materials, weathering and decals come along. Each look is an item of its own, named after it |
+| The slot | Two in each record. One of the game's own comes first, so the item works by itself: it takes the place of glasses, or of a hat on the head. Equipment-EX's comes last, which is the one Equipment-EX goes by: wrists, waist, fingers, ears and the rest. Equipment-EX is supported without a setting (the owner, 2026-12-31) and isn't needed |
+| First person | The same mesh. What sits on the eyes, head, ears or neck isn't drawn there, as the game's glasses aren't |
+| What a project's items share | One `.xl` for ArchiveXL, and for each mod a factory, the texts and a YAML file, made again from every prop's record each time. A prop taken off V and added again leaves nothing of its item |
+| The icon | The prop drawn by itself, each look in its own colors |
+| Not in it | A prop's motion (it stands still on V); an item in the Library (a prop there keeps its place on V, and the item is made from the Desk) |
+
+**Part A, offline (Claude):** in `extensions/edgefab`, after `npm run build:edgemat` and `npm run build` in `packages/edgefab-mcp`: `node scripts/wear-check.mjs --keep <folder>`, then `node scripts/worn-check.mjs --data <folder>`.
+
+**Expected:** a watch with a decal look, a pouch and glasses go into a project as props and as items; each mesh read back where it was put, on its spot's bones and weights, with the prop's own materials and looks; record, factory, `.ent`, `.app`, texts and icon name each other, for both bodies, third and first person; the slots; added again with no file left over; another slot by words; packed; taken off V and gone from every file; the same through `fab_wear` and `fab_add`.
+
+**Part B, in VS Code** (EDGEweb's script; a scratch Desk as FW1's, a REDcode project open; no game running):
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | The watch, **Fit on Body...**, scroll to **In the game**; give it a name and a description | The prop's own name greyed until then; the slot **Left wrist**; a line saying what it takes the place of without Equipment-EX |
+| 2 | **Equipment-EX slot**: **Left hand**; **Undo** | The slot changes, and is back |
+| 3 | **Worn on**: **Right wrist** | The slot follows: **Right wrist**. The name and description stay |
+| 4 | **Add to Project...** on the watch | The message also says V can wear it and where, with **Copy Item Command** |
+| 5 | Press **Copy Item Command** | The clipboard holds `Game.AddToInventory("Items.<mod>_watch", 1)` |
+| 6 | The Project view | The watch's row says "V can wear it"; its tooltip names the item; **Copy Item Command** in its menu and not in the menu of a prop V doesn't wear. Its worn meshes aren't listed under Meshes |
+| 7 | **Take Off** in the tab, then **Add to Project...** again | The prop stays; the row no longer says "V can wear it"; no `worn` files in the project |
+
+| Run | Date | Build | Result |
+|---|---|---|---|
+| 1, part A | 2026-12-31 | main, as built; REDbridge 0.26.0 | **Pass**: 72 checks in about 30 s. Found on the way: a look's icon came out without its decal, and the front of a prop was dark in its icon; both mended. FW1's 33 checks, and the Project view's, rename, looks, game props' and motion's pass again |
+| 1, in a test window | 2026-12-31 | main, as built (driven by Claude) | Steps 1 and 2 **as expected**. To be run as a whole |
+
+## FW3: Worn in the game
+
+The third stage of Wearables and FW's phase test: what was fitted in the editor is worn by V in the game. The test mod is EDGEdeck's `edgefab-worn-things-test` (the project `Projects\EDGEfab_Worn`, made by `scripts/worn-mod.mjs`): a watch and the same with a rusty face, a pouch, glasses, a hat and a ring, in plain shapes. It needs ArchiveXL and TweakXL, and Equipment-EX for steps 3 to 7.
+
+**Before:** deploy it with the game closed, then start the game. To have all six, in Cyber Engine Tweaks' console:
+
+```lua
+for _, n in ipairs({"watch", "watch_rusty", "pouch", "night_shades", "hat", "ring"}) do Game.AddToInventory("Items.edgefab_worn_" .. n, 1) end
+```
+
+| Step | Do | Should see |
+|---|---|---|
+| 1 | Give V the six items, open the inventory, the face slot | The watch, pouch, glasses and ring are there with their names ("EDGEfab Test Watch"), descriptions and pictures; the hat is under the head slot |
+| 2 | Equip the glasses there, then the watch | The glasses on V's nose; then the watch on V's left wrist, in their place |
+| 3 | Equipment-EX's wardrobe: the watch, the pouch, the glasses, the hat and the ring, all at once | Each has a slot of its own (left wrist, waist, glasses, head, left fingers), and V wears all five |
+| 4 | Turn V in the inventory, then walk, run and crouch in third person (photo mode, or a third person mod) | **Look:** does each sit where it sat in Fit on Body, and stay there as V moves? |
+| 5 | In first person, raise the hands (draw a weapon, **inspect**) | The watch and the ring are on V's hand; nothing of the glasses or the hat is in the way |
+| 6 | The rusty watch in place of the watch | The same watch with a rusty steel face |
+| 7 | A jacket with long sleeves, with the watch on | Said in Notes: is the watch under the sleeve, through it, or on it? |
+| 8 | Save, load | V still wears them |
+| 9 | Steps 3 to 5 with a V of the other body | The same, at the other body's places |
+
+**Unverified until then:** the watch through a twist of the hand, hair under the hat, sleeves over the watch, the icon in the game, and the two slots in one record.
 
 ## FSd: A building into the city
 

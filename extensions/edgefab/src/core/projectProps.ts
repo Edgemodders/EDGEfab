@@ -10,6 +10,7 @@ import { projectBuildings } from "./buildingPlace";
 import { carLooksInProject } from "./carProject";
 import { onDisk } from "./gamePath";
 import { readNote } from "./library";
+import type { WornRecord } from "./wornItem";
 
 export interface ProjectProp {
   /** Its file name in the project. */
@@ -31,6 +32,8 @@ export interface ProjectProp {
   license?: { source?: string; plan?: string; note?: string };
   /** When it came from the EDGE Library: its path there and version. */
   library?: { path: string; version?: number };
+  /** What V equips, when the prop is worn (core/wornItem.ts). */
+  worn?: WornRecord;
 }
 
 /** Where Project view looks, in plain words, for its empty state. */
@@ -80,10 +83,10 @@ export function propRecords(raw: string): string[] {
 
 /**
  * The project's other meshes: every .mesh under source\archive but the ones EDGEfab wrote (a prop's own, a car look's
- * patches and decals, a building's weathered pieces and its solid), by file name. A folder of thousands stops at MaxRecords.
+ * patches and decals, a building's weathered pieces and its solid, a worn prop's on V), by file name. A folder of thousands stops at MaxRecords.
  */
 export function projectMeshes(project: { dir: string; name: string; raw: string; archive: string }, props: ProjectProp[]): ProjectMesh[] {
-  const own = new Set(props.map((p) => p.mesh.toLowerCase()));
+  const own = new Set(props.flatMap((p) => [p.mesh, ...Object.values(p.worn?.meshes ?? {})]).map((m) => m.toLowerCase()));
   for (const look of carLooksInProject(project)) for (const f of [...look.patches.map((p) => p.patch), ...look.decals]) own.add(f.toLowerCase());
   for (const b of projectBuildings(project)) for (const f of b.files) if (/^source\/archive\/.*\.mesh$/i.test(f)) own.add(f.slice("source/archive/".length).split("/").join("\\").toLowerCase());
   const out: ProjectMesh[] = [];
@@ -118,7 +121,7 @@ export function projectProps(project: { dir: string; raw: string; archive: strin
   const rel = (f: string) => path.relative(project.dir, f).split(path.sep).join("/").toLowerCase();
   const out: ProjectProp[] = [];
   for (const record of propRecords(project.raw)) {
-    let r: { name?: string; asset?: { name?: string; license?: ProjectProp["license"] }; mesh?: string; entity?: string; collision?: string; added?: string };
+    let r: { name?: string; asset?: { name?: string; license?: ProjectProp["license"] }; mesh?: string; entity?: string; collision?: string; added?: string; worn?: WornRecord };
     try {
       r = JSON.parse(fs.readFileSync(record, "utf8"));
     } catch {
@@ -141,6 +144,7 @@ export function projectProps(project: { dir: string; raw: string; archive: strin
       collision: r.collision,
       added: r.added,
       license: r.asset?.license,
+      ...(r.worn?.items?.length ? { worn: r.worn } : {}),
       ...(from ? { library: { path: from.path, version: from.version } } : {}),
     });
   }

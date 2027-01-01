@@ -21,6 +21,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
+import { readWear } from "./wear";
 import { addToProject, readItem, type AddedLook, type Collision, type LayerPartCall, type ProjectFolders } from "./addToProject";
 import { deskDir, readSettings, renameFolder, slug, writeSettings } from "./config";
 import { EditScratch } from "./edit";
@@ -382,7 +383,8 @@ export async function addToLibrary(req: LibraryAddRequest): Promise<LibraryAddRe
     fs.mkdirSync(project.archive, { recursive: true });
     log(`Building ${gameName}'s game files into the Library item`);
     const layerPart = await req.layerPartFor?.(project);
-    const built = await addToProject({ item: building, project, call: req.call, name: gameName, mod: modder, collision: req.collision, layerPart, log });
+    const built = await addToProject({ item: building, project, call: req.call, name: gameName, mod: modder, collision: req.collision, layerPart, log, worn: false });
+    if (readWear(path.join(building, "source", "raw", itemName))) built.notes.push("Its place on V goes along, but not the item V equips: add the prop to a project from the Desk for that.");
 
     const version = existing ? (existing.version ?? 0) + 1 : asset.version;
     const { library: _onDesk, ...kept } = asset;

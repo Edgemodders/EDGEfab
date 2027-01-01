@@ -104,7 +104,7 @@ async function buildPreview(req: PreviewRequest): Promise<{ project: ProjectFold
   // Its name in the game files comes from its id, so a rename on the Desk leaves nothing of the old name behind.
   const name = `p_${asset.id.replace(/[^a-z0-9]/gi, "").slice(0, 12).toLowerCase()}`;
   const added = await addToProject({
-    item: req.item, project, name, mod: Mod, call: req.call, log,
+    item: req.item, project, name, mod: Mod, call: req.call, log, worn: false,
     // Nothing to bump into in the box, and no physics to fall with. EDGEFAB_PREVIEW_COLLISION=physical (or box) is for
     // a test that places the preview in the world and walks V into it.
     collision: testCollision(),
@@ -123,7 +123,7 @@ export async function packPreview(req: PreviewRequest): Promise<Preview> {
     if (!Object.keys(readPartMaterials(path.join(req.item, "source", "raw", path.basename(req.item).replace(/\.prop\.asset$/, ""))).parts).length)
       throw new Error(`${asset.name} has no game materials on its parts yet: Use a Game Material first, then compare.`);
     log("Building it as made too, to stand beside it");
-    const plain = await addToProject({ item: req.item, project, name: `${name}_as_made`, mod: Mod, call: req.call, log, collision: "none", gameMaterials: false });
+    const plain = await addToProject({ item: req.item, project, name: `${name}_as_made`, mod: Mod, call: req.call, log, collision: "none", gameMaterials: false, worn: false });
     asMade = { entity: plain.entity, title: `${asset.name}, as made` };
   }
   const notes: string[] = [];
@@ -171,7 +171,7 @@ export async function buildBench(req: { item: string; call: BridgeCall; /** Buil
     }
   };
   try {
-    const added = await addToProject({ item: req.item, project, name: "p", mod: Mod, call: req.call, log: req.log, collision: "none", gameMaterials: false, modelTextures: false });
+    const added = await addToProject({ item: req.item, project, name: "p", mod: Mod, call: req.call, log: req.log, collision: "none", gameMaterials: false, modelTextures: false, worn: false });
     return { project, mesh: added.mesh, prepared, raw, done };
   } catch (e) {
     done();

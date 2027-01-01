@@ -272,6 +272,11 @@
         "category": "EDGEfab"
       },
       {
+        "command": "edgefab.copyItemCommand",
+        "title": "Copy Item Command",
+        "category": "EDGEfab"
+      },
+      {
         "command": "edgefab.view",
         "title": "Open in 3D",
         "category": "EDGEfab",
@@ -1019,8 +1024,13 @@
           "group": "1@1"
         },
         {
+          "command": "edgefab.copyItemCommand",
+          "when": "view == edgefab.project && viewItem =~ /^projprop.*\\.worn/",
+          "group": "1@2"
+        },
+        {
           "command": "edgefab.refreshFromLibrary",
-          "when": "view == edgefab.project && viewItem == projprop.library",
+          "when": "view == edgefab.project && viewItem =~ /^projprop\\.library/",
           "group": "2@0"
         },
         {
@@ -1445,6 +1455,10 @@
         },
         {
           "command": "edgefab.copyEntityPath",
+          "when": "false"
+        },
+        {
+          "command": "edgefab.copyItemCommand",
           "when": "false"
         },
         {

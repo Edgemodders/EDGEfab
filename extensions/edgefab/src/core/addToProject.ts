@@ -10,6 +10,7 @@
 // passes REDcode's bridge and the MCP server its own.
 
 import { animatorChain, hangsFrom, pieceComponents, type Piece } from "./motion";
+import { addWorn, lastWorn, type WornResult } from "./wornItem";
 import { hasMotion, planMotion, type MotionPlan } from "./propMotion";
 import { isGameItem } from "./gameRecord";
 import { addGameProp } from "./gameAdd";
@@ -90,6 +91,8 @@ export interface AddRequest {
    * time an add takes (648 s for the vending machine). Never for a project that is packed. Default true.
    */
   modelTextures?: boolean;
+  /** false: a prop V wears goes in as a prop only, not as an item V equips too (wornItem.ts). Default true. */
+  worn?: boolean;
   log?: (line: string) => void;
 }
 
@@ -163,6 +166,8 @@ export interface AddResult {
   motionNotes?: string[];
   /** Whether it stops V, all of it or what stands still of it. */
   solid?: boolean;
+  /** The item V equips, when the prop is worn (Fit on Body). */
+  worn?: WornResult;
   notes: string[];
 }
 
@@ -541,7 +546,16 @@ export function deskItem(nameOrFolder: string, desk = deskDir()): string {
 export const toGame = (...parts: string[]) => parts.join("\\");
 export { onDisk };
 
+/** A Desk prop into a project; one V wears (Fit on Body) as an item V equips too (wornItem.ts). */
 export async function addToProject(req: AddRequest): Promise<AddResult> {
+  if (req.worn === false) return addProp(req);
+  const itemName = path.basename(req.item).replace(/\.prop\.asset$/, ""), name = slug(req.name ?? itemName, "prop");
+  const before = lastWorn(onDisk(req.project.raw, toGame(slug(req.mod ?? req.project.name, "mod"), "props", name, `${name}.edgefab.json`)));
+  const added = await addProp(req), worn = await addWorn(req, added, before);
+  return worn ? { ...added, worn, files: [...new Set([...added.files, ...worn.files.map((f) => path.join(...f.split("/"))), ...worn.shared])], notes: [...added.notes, ...worn.notes] } : added;
+}
+
+async function addProp(req: AddRequest): Promise<AddResult> {
   const log = req.log ?? (() => undefined);
   const collision = req.collision ?? DefaultCollision;
   // A game prop (FMd) goes in as a copy of the game's mesh with its looks as new appearances.
