@@ -691,7 +691,29 @@ Read through REDbridge. Only file names so far; the files themselves are read wh
 
 ## Wearables (the owner, 2026-12-07)
 
-**Split, 2026-12-25** ([People in EDGEnpc, things here](#people-in-edgenpc-things-here-the-owner-2026-12-25)): the doll, dressing it, and placing an accessory on it (FWa, FWb and FWc's placing half) are EDGEnpc's. Making an accessory or a gadget, and getting it into the game as an item (FWc's making half, FWd), stay here as **FW**, after F4b.
+**Ahead of clothing, with a fitting editor here (the owner, 2026-12-31):** "Yes, move wearables ahead of clothing and we can have a fitment editor that uses the game dolls for this. EDGEnpc is about making and dressing NPC's and NPV's from existing items. EDGEfab needs the doll references to make a worn item before it can be used by EDGEnpc." So placing a worn thing on the body (FWc's placing half, EDGEnpc's NC since 2026-12-25) is back here, with the game's male and female dolls in an editor of EDGEfab's own. EDGEnpc keeps designing and dressing people, and wears what is made here. **Order: F0, F1, F3, FM, FVa, MO, FS, FW, F4a, F4b, F2, F7a, FVb, FG, FA, F8, F9.** FW now builds the path into the game as an item V equips, and F4b reuses it.
+
+**The three checks, read from the game's files the same day (2.51, nothing tried in the game yet):**
+
+| Question | Found |
+|---|---|
+| How the game holds a stiff thing on a person | As a skinned mesh on the person's own skeleton (`entSkinnedMeshComponent`), not a prop hung on a slot. Its shape is stored where it sits on the body in its standing pose, in metres: V's sunglasses at 1.66 to 1.71 m up, every point on one bone, `Head`. Dex's wristwatch (`i1_117_wrist__dex_watch`) follows `LeftForeArm`, `LeftHand` and the wrist's twist bones; V's belt pouches `Hips` and the spine. So a fitted thing is the modder's model moved to its place, with every point on one bone, or on a few where it wraps |
+| First person | The same mesh. Each look has an `_fpp` twin: glasses' is empty, a jacket's hides some pieces by their chunk mask. A watch shows its mesh in both |
+| Move and turn handles | REDcode's 3D view gives a tool none. Its Animation Editor uses three.js's own (`TransformControls`), so EDGEfab's fitting editor is a tab of its own on three.js, with the same handles |
+
+**Each body has its own mesh** (`pwa` for V's female body, `pma` for the male), as the game's do, so an item keeps a place for each.
+
+**Stages (Claude, 2026-12-31; proposed):**
+
+| Stage | Builds | Passes when |
+|---|---|---|
+| **FW1 The fitting editor** | **Fit on Body...** on a Desk prop: a tab with the game's V body, female or male, and the prop on it. Spots to start from (left or right wrist, belt, chest, back, face, ear, neck), taken from where the game's own things sit. Move, turn and size with handles or numbers, mirror to the other side, each body its own place. The inventory idle and a few movements to see it follow. MCP `fab_wear`, so an assistant can place it from words | A watch sits on the wrist and a gadget on the belt, on both bodies, and follow through the movements |
+| **FW2 The item** | Add to Project writes what V equips: a mesh per body with its bones, its looks with their `_fpp` twins, the entity, the TweakXL record with its slot, name and icon, and ArchiveXL's file. A `wearable` in the Library, which EDGEnpc's Wardrobe can list | Packed, its files read back right |
+| **FW3 In the game** | | V equips the watch and the gadget on both bodies, in first and third person, where they sat in the editor |
+
+**Open:** the slot. The game has no wrist or belt slot for V, so an item there takes the place of something else (glasses, a hat), unless Equipment-EX is installed, which adds slots (its list unread). Later: game clothes on the doll, so a watch is seen over a sleeve.
+
+**Before that: split, 2026-12-25** ([People in EDGEnpc, things here](#people-in-edgenpc-things-here-the-owner-2026-12-25)): the doll, dressing it, and placing an accessory on it (FWa, FWb and FWc's placing half) are EDGEnpc's. Making an accessory or a gadget, and getting it into the game as an item (FWc's making half, FWd), stay here as **FW**, after F4b.
 
 The owner, 2026-12-07: a new editor, **wearables**. Some things V wears aren't clothes in the usual sense: accessories and gadgets, with no bones, placed on the body so they sit right on V's female or male body. The owner's words, in short:
 
@@ -725,7 +747,7 @@ Asked the same day, the owner chose:
 | **FWc Accessories and gadgets** | A Desk prop or a game mesh with no bones put on the doll: picked bone, moved, turned and scaled with handles, for each body. Written the way the game holds such a thing on V (read first) |
 | **FWd Into the game** | The outfit or the accessory as an item the game equips (TweakXL and ArchiveXL records, the slot), tried in the running game through REDnode |
 
-F4a (reshape a garment) and F4b (new clothing) come after FS. Since 2026-12-25 the doll is EDGEnpc's.
+F4a (reshape a garment) and F4b (new clothing) come after FW since 2026-12-31.
 
 **FW's phase test (proposed):** V's doll, female and male, dressed in game clothes in base and Equipment-EX slots, with an accessory placed on each, then the accessory equipped on V in the game, sitting where it sat on the doll.
 
@@ -919,7 +941,7 @@ The owner agreed the split, the order and 1.0 below in this session's chat the s
 | CDa to CDd (in FW's place since 2026-12-21, with FWa the doll and FWb dressing it) | The doll, the game's character creator, the wardrobe, the design as an NPC | EDGEnpc, built |
 | **FN NPC looks** | An NPC's look assembled from its parts, past what CDd does | EDGEnpc, its NA (proposed) |
 | **FB Bodies** | New body shapes on the game's skeleton, kept as an offset from the base body | EDGEnpc, its NB (proposed) |
-| **FWc**, its placing half | Where an accessory sits on the doll, for either body | EDGEnpc, its NC (proposed) |
+| **FWc**, its placing half | Where an accessory sits on the doll, for either body | EDGEnpc, its NC (proposed). **Back in EDGEfab since 2026-12-31** ([Wearables](#wearables-the-owner-2026-12-07)) |
 | **FWc**, its making half | Making accessories and gadgets (glasses, a wrist computer) | **EDGEfab, FW** |
 | **FWd** | A wearable into the game as an item V equips | **EDGEfab, FW** |
 | **F4a, F4b** | Reshaping a game garment, new clothing, and a garment fitted again to another body, one of EDGEnpc's included | **EDGEfab** |
@@ -932,7 +954,6 @@ The owner agreed the split, the order and 1.0 below in this session's chat the s
 
 - EDGEfab fits a garment to the game's bodies itself, in the background. Seeing it on the moving doll is EDGEnpc's Wardrobe, which is to list what EDGEfab makes (the Library's or the project's clothing).
 - How EDGEnpc hands over a new body's offset, so EDGEfab can fit garments to it again.
-- How an accessory's place on the body, chosen in EDGEnpc, reaches the item EDGEfab writes.
 
 The orders and 1.0s in the sections above are the record of what was agreed before.
 
@@ -940,7 +961,7 @@ The orders and 1.0s in the sections above are the record of what was agreed befo
 
 Each phase ends with a test the owner runs, recorded in [Tests](testing.html). After it come the release gate and, from the first preview on, a release. The order goes from small assets to large ones. **Simple textured props come first**, because they are useful alone and every later asset reuses their path into the game. Characters and NPCs are EDGEnpc's since 2026-12-25.
 
-**Scope today: things, not persons (the owner, 2026-12-25;** [above](#people-in-edgenpc-things-here-the-owner-2026-12-25)**).** Props, clothing and accessories, looks and weathering, buildings, vehicles and weapons. **The order: F0, F1, F3, FM, FVa, MO, FS, F4a, F4b, FW, F2, F7a, FVb, FG, FA, F8, F9. 1.0: F1, F3, FM, FVa, F4a, F4b, F2.**
+**Scope today: things, not persons (the owner, 2026-12-25;** [above](#people-in-edgenpc-things-here-the-owner-2026-12-25)**).** Props, clothing and accessories, looks and weathering, buildings, vehicles and weapons. **The order (the owner, 2026-12-31, wearables before clothing): F0, F1, F3, FM, FVa, MO, FS, FW, F4a, F4b, F2, F7a, FVb, FG, FA, F8, F9. 1.0: F1, F3, FM, FVa, F4a, F4b, F2.**
 
 **The scope as restated 2026-12-21: the game's assets, broadly.** EDGEfab is the asset maker for many kinds of asset, not props and clothing alone. Since the line below, the owner has added NPC looks and bodies (FN, FB, 2026-11-26), weathering and game materials (FM, 2026-11-29), buildings (FS) and wearables (FW, 2026-12-07), vehicles (FVa, FVb, 2026-12-10) and weapons (FG, 2026-12-12), each with its own section above. **A character designer is being researched** in another EDGEfab session for the owner's coming needs (2026-12-21); its proposal will come here. It reopens two earlier lines: the character phases that left on 2026-11-22 (below), and "V's face stays the game's character creator" (2026-11-26). The proposal settles both.
 
@@ -957,7 +978,7 @@ Each phase ends with a test the owner runs, recorded in [Tests](testing.html). A
 | **F2 Workspace and prompts** | **Open in EDGEfab** on a `.mesh`, `.ent` or `.app` (REDcode's Game Assets and Project views, the Explorer, the editor's title menu, as EDGEmat's Open in EDGEmat is). The 3D view, parts and the part map, looks, history with undo. No agent here: Claude Code drives F2 through the MCP server, and the agent comes in FA (owner, 2026-11-04). **Try it**: pack, hot load (REDnode), put it on V or spawn it. **Reshape a prop by words** (views, an image service's change, Tripo's multiview model, a fit with no bones; [above](#reshape-built-in-edgemat-first-read-2026-11-03)). Proposed from the parallel session ([above](#asked-in-a-parallel-session-placed-after-f1-2026-10-27-to-30)): takes, a prop from words in named parts, the material planner, Game Assets with kinds, size on the page and versions, on REDcode's viewer | **A prop made from words comes back in named parts, its materials planned and applied, is resized on the page, and shows in the running game**; Claude Code does the same through the MCP server. **1.0** once F1, F3 and F2 have passed (owner, 2026-11-04) |
 | **F4a Reshape a game garment** (proposed 2026-11-25 right after F3, [above](#clothing-where-it-falls-proposed-2026-11-25)) | **Reshape moves in from EDGEmat** ([EDGEfab #3](https://github.com/Edgemodders/EDGEfab/issues/3)) and grows past one bone: weights from the original garment, out of V's body, garment support, both bodies, LODs; a game garment replaced at its own path. In Node, for Wardrobe Designer too | A jacket V wears, reshaped by words, moves with V on both bodies in the game |
 | **F4b New clothing** (proposed right after F4a) | Fitting to V's bodies and body mods ([design, "Clothing: fitting to the body"](design.html#clothing-fitting-to-the-body)): `fab_body`, `fab_fit`, `fab_refit`. A new item: its mesh per body, entity, appearances, record, name, icon | "Make an old worn trenchcoat" can be worn by V from the inventory, on both bodies |
-| **FW Wearables** (the owner, 2026-12-07; narrowed 2026-12-25, after F4b, [above](#people-in-edgenpc-things-here-the-owner-2026-12-25)) | Accessories and gadgets made from a model or from words, with no bones, held on V's body where EDGEnpc's doll says they sit; then an item the game equips (TweakXL and ArchiveXL records, its slot, name and icon). How the game holds a rigid mesh on V is read first | A pair of glasses made in EDGEfab is equipped by V, on both bodies, in the game |
+| **FW Wearables** (the owner, 2026-12-07; **before F4a since 2026-12-31**, [above](#wearables-the-owner-2026-12-07)) | A watch, glasses or a belt gadget made from a model or from words, placed on the game's male and female dolls in EDGEfab's fitting editor; then an item V equips (TweakXL and ArchiveXL records, its slot, name and icon) | A watch and a belt gadget made in EDGEfab are equipped by V, on both bodies, in the game |
 | **FN NPC looks** **Moved to EDGEnpc 2026-12-25** (proposed 2026-11-26 right after F2, [above](#bodies-and-npc-looks-the-owner-2026-11-26)) | Open in EDGEfab on an NPC: assembled whole, its parts in plain words, any part swapped for another of its body type (head, hair, eyes, cyberware, the game's or F4's garments); a new look as an `.app`, `.ent` and TweakXL `Character` record, an `npc` asset. MCP `fab_npc` | "A new fixer from this one, in a leather coat, with a cyberarm" spawns beside V and stands in an EDGEbuilder scene |
 | **FB Bodies** **Moved to EDGEnpc 2026-12-25** (proposed 2026-11-26; after FN, the owner's call the same day) | A body from a game body (V's or any NPC type) by words, sliders or a Blender sculpt, on the game's topology and rig, kept as an offset field; its own refitter through F4's fit; a body mod for V or an NPC body for FN; skin through EDGEmat; a `body` asset. MCP `fab_body_make`, `fab_refit` | V on a new body wears a game jacket and an F4b coat, refitted by EDGEfab, in the game; an FN look uses a new NPC body |
 | **F5a Characters, seen** **Left EDGEfab 2026-11-22** (props and clothing only) (split from F5, owner, 2026-11-04; proposed right after F7a) | Open in EDGEfab on an NPC or an object with animations: from its `Character` record, entity or appearance, EDGEfab assembles it (body, head, hair and clothes from its appearance parts, on its rig) and plays its animations (idle first, the others from its animation sets, listed). Its animations found through **EDGEdirector's animation index** (EDGEdirector's extension API; the index moved there 2026-11-16). Read-only. See [Rigs and animation](#rigs-and-animation-where-they-live-owner-2026-11-04) | Click an NPC asset and see the whole character standing in its idle, in EDGEfab; find the q001 Trauma Team animations and play one on a Trauma Team medic |
