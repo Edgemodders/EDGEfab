@@ -109,7 +109,7 @@ try {
         const e = await json(mesh.replace(/mesh$/, "ent")), named = s(defs.get(s(all[body === "female" ? 0 : 2].appearanceName)).partsOverrides[0].componentsOverrides[0].componentName);
         const skins = [e.components, e.compiledData.Data.Chunks].map((l) => l.filter((c) => c.$type === "entSkinnedMeshComponent").map((c) => `${s(c.name)} ${s(c.mesh.DepotPath)}`).join());
         // V's arms are drawn over the world in first person: what is on them has to be in their layer, as the game's sleeves.
-        const layer = { watch: "renderPlaneLeftArm" }[n] ?? "None", layers = [...e.components, ...e.compiledData.Data.Chunks, ...[...defs.values()].flatMap((d) => d.components ?? [])].filter((c) => c.$type === "entSkinnedMeshComponent").map((c) => s(c.renderingPlaneAnimationParam));
+        const layer = { watch: "renderPlane" }[n] ?? "None", layers = [...e.components, ...e.compiledData.Data.Chunks, ...[...defs.values()].flatMap((d) => d.components ?? [])].filter((c) => c.$type === "entSkinnedMeshComponent").map((c) => s(c.renderingPlaneAnimationParam));
         check(`${it.record}, ${body}: in the layer of what it is worn on`, layers.length > 2 && layers.every((l) => l === layer), [...new Set(layers)].join());
         check(`${it.record}, ${body}: the part, cooked copy too`, skins.every((k) => k === `${named} ${mesh}`) && e.resolvedDependencies.map((d) => s(d.DepotPath)).join() === mesh, skins[1]);
       }

@@ -84,9 +84,10 @@ export function findSlot(words: string): string {
 }
 
 /** Not drawn in first person: V's own eyes would look out of it. As the game's glasses, whose first person look is empty. */
-/** In first person the game draws V's arms, and what is on them, in a layer over the world, the left arm in one of its
- * own; V's legs stand in the world. A thing left in the world is hidden behind the arm it is on (FW3's run 2). */
-const layerOf = (spot: string) => (/^left (wrist|ring finger|upper arm)$/.test(spot) ? "renderPlaneLeftArm" : /^right (wrist|ring finger|upper arm)$|^(chest|back|neck)$/.test(spot) ? "renderPlane" : "None");
+/** In first person the game draws V's arms, and what is on them, in a layer over the world; V's legs stand in the world.
+ * A thing left in the world is hidden behind the arm it is on. Both arms take the sleeves' layer: the left arm has one
+ * of its own (renderPlaneLeftArm), but there a part on metal_base isn't drawn (seen in the game, FW3's runs 3 to 5). */
+const layerOf = (spot: string) => (/^(left|right) (wrist|ring finger|upper arm)$|^(chest|back|neck)$/.test(spot) ? "renderPlane" : "None");
 const NotInFirstPerson = new Set(["eyes", "head", "left ear", "right ear", "neck"]);
 
 // ---- the mesh ------------------------------------------------------------------------------------------------
