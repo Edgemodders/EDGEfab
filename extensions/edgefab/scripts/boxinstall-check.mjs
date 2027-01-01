@@ -22,6 +22,7 @@ const game = fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-boxinstall-check-"))
 const before = temps(), bridge = await core.startBridge(), { call } = bridge, install = (c = call) => core.installShadowBox({ game, call: c });
 try {
   const brings = JSON.parse(fs.readFileSync(path.join(source, "rednode-app.json"), "utf8")).version;
+  check("no game folder known: it says which setting", /redcode\.gamePath/.test(await refused(() => core.installShadowBox({ game: undefined, call }))));
   check("no game folder, no REDnode: said, nothing made", core.shadowBoxPlace(undefined).state === "noGame" && core.shadowBoxPlace(game).state === "noRednode" && /REDnode isn't in the game/.test(await refused(install)) && !fs.readdirSync(game).length);
   fs.mkdirSync(apps, { recursive: true });
   check("missing, and where it goes", core.shadowBoxPlace(game).state === "missing" && core.shadowBoxPlace(game).dir === dir);

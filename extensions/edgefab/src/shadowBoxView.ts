@@ -8,7 +8,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import type { BridgeCall } from "@edgemodders/edgemat-core";
 import { callShadowBox, gameIsThere, NoGame, shadowBoxState, showInShadowBox, type BoxObject } from "../../../packages/shadow-box/client/shadowBox";
-import { boxKey, findLook, gameFolder, installShadowBox, packPreview, shadowBoxPlace, plainLook, previewLooks, readPartMaterials, type LayerPartCall } from "./core";
+import { boxKey, findLook, gameFolder, installShadowBox, NoGameFolder, packPreview, shadowBoxPlace, plainLook, previewLooks, readPartMaterials, type LayerPartCall } from "./core";
 import { entryOf } from "./deskView";
 import { gameMeshOf } from "./gameAssetsView";
 import { projectMeshOf, projectPropOf } from "./projectView";
@@ -152,6 +152,11 @@ export async function viewInShadowBox(item: unknown, hooks: BoxHooks): Promise<v
     if (!ready.ok && ready.why === "noBox" && box.state === "missing") {
       if (!(await offerBox(hooks, game))) return;
       ready = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "EDGEfab: waiting for the game to start the Shadow Box. Allow what it asks there (F10)" }, boxAnswers);
+    }
+    if (!ready.ok && ready.why === "noBox" && box.state === "noGame") {
+      hooks.log("Shadow Box: not in the game, and no game folder is known to install it in");
+      if ((await vscode.window.showWarningMessage(`EDGEfab: ${NoGameFolder}`, "Open Settings")) === "Open Settings") await vscode.commands.executeCommand("workbench.action.openSettings", "redcode.gamePath");
+      return;
     }
     if (!ready.ok) {
       hooks.log(`Shadow Box: ${ready.why}: ${ready.say}`);

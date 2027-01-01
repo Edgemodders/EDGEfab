@@ -14,6 +14,9 @@ declare const __SHADOW_BOX_APP__: Record<string, string>;
 
 export class BoxInstallError extends Error {}
 
+/** The box can't be put in a game whose folder isn't known. */
+export const NoGameFolder = "The Shadow Box goes in your game's folder, and EDGEfab doesn't know where that is. Set Game Path in REDcode's settings (redcode.gamePath), then try again.";
+
 const Manifest = "rednode-app.json";
 /** Beside the app: EDGEfab put it there, so EDGEfab may bring it up to date. */
 const Mark = "edgefab-install.json";
@@ -57,7 +60,7 @@ export function shadowBoxPlace(game: string | undefined): BoxPlace {
 /** Puts the box into the game, or brings EDGEfab's own install up to date. Takes seconds; the game may be running. */
 export async function installShadowBox(req: { game: string | undefined; call: BridgeCall; log?: (line: string) => void }): Promise<{ dir: string; version: string; updated: boolean }> {
   const log = req.log ?? (() => undefined), at = shadowBoxPlace(req.game);
-  if (at.state === "noGame") throw new BoxInstallError("No Cyberpunk 2077 folder found. Set it in REDcode's settings (redcode.gamePath).");
+  if (at.state === "noGame") throw new BoxInstallError(NoGameFolder);
   if (at.state === "noRednode") throw new BoxInstallError("REDnode isn't in the game, and the Shadow Box runs on it. Install REDnode first.");
   const dir = at.dir!;
   if (at.state === "here" && !at.older) throw new BoxInstallError(`The Shadow Box ${at.version} is in the game already (${dir}).`);
