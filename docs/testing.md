@@ -22,9 +22,9 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 |---|---|---|---|---|
 | [FW1: Fit on Body](#fw1-fit-on-body) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by Claude in a test window, then EDGEweb's script | FW | 2026-12-31 | Part A **pass** (33 checks). Part B **pass**, all 8 steps (EDGEweb by script, step 3 after a fix) |
 | [FW2: The item](#fw2-the-item) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by EDGEweb's script | FW | 2026-12-31 | Part A **pass** (93 checks). Part B **pass**, all 7 steps (EDGEweb by script) |
-| [FW3: Worn in the game](#fw3-worn-in-the-game) | In the game, by the owner or EDGEweb | FW | 2026-12-31 | **Partly run.** Run 1 failed: nothing was drawn on V. Mended, and V wears all five, on both bodies: steps 2 to 7 and 9 pass, in first person too since the mend of run 5. Left: 1 (the pictures, after a restart), 8 (one new save, allowed by the owner 2027-01-01), and step 4's walking |
+| [FW3: Worn in the game](#fw3-worn-in-the-game) | In the game, by the owner or EDGEweb | FW | 2027-01-01 | **Partly run.** Run 1 failed: nothing was drawn on V. Mended, and V wears all five, on both bodies: every step passes, in first person too since the mend of run 5, but for step 4's walking, which is left |
 | [The Shadow Box, installed by EDGEfab](#the-shadow-box-installed-by-edgefab) | Offline by Claude (a stand-in for the game's folder); VS Code and the game by EDGEweb | SB | 2027-01-01 | Part A **pass** (12 checks). Part B (5 steps) not run |
-| [FW: Worn things given to V](#fw-worn-things-given-to-v) | Offline by Claude (the game's script compiler in a scratch copy); in the game by EDGEweb or the owner | FW | 2027-01-01 | Part A **pass**. Part B (4 steps in the game) not run |
+| [FW: Worn things given to V](#fw-worn-things-given-to-v) | Offline by Claude (the game's script compiler in a scratch copy); in the game by EDGEweb or the owner | FW | 2027-01-01 | Part A **pass**. Part B **partly run**: steps 1 to 3 pass, 4 (after a restart of the game) is left |
 | [FSd: A building into the city](#fsd-a-building-into-the-city) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script; the game | FS | 2026-12-31 | Part A **pass** (38 checks). Part B **pass** (6 steps, step 3 again after its wait was mended). Part C: **pass**, all 6 steps (step 2 after a fix: the solid broke once) |
 | [FSc: A building's looks and weathering](#fsc-a-buildings-looks-and-weathering) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (37 checks). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix |
 | [FSb: A building from words](#fsb-a-building-from-words) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (83 checks, all 22 styles). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix. Three seen in the game the same night, right, with no collision yet |
@@ -209,7 +209,7 @@ The second stage of Wearables ([plan](plan.html#wearables-the-owner-2026-12-07))
 
 ## FW3: Worn in the game
 
-The third stage of Wearables and FW's phase test: what was fitted in the editor is worn by V in the game. The test mod is EDGEdeck's `edgefab-worn-things-test-2` (the first one, without the 2, is the build of run 1, turned off; the project `Projects\EDGEfab_Worn`, made by `scripts/worn-mod.mjs`): a watch and the same with a rusty face, a pouch, glasses, a hat and a ring, in plain shapes. It needs ArchiveXL and TweakXL, and Equipment-EX for steps 3 to 7.
+The third stage of Wearables and FW's phase test: what was fitted in the editor is worn by V in the game. The test mod is EDGEdeck's `edgefab-worn-things-test-3` since run 7, which gives V the items by itself (test 2 is the build before its script; the project `Projects\EDGEfab_Worn`, made by `scripts/worn-mod.mjs`): a watch and the same with a rusty face, a pouch, glasses, a hat and a ring, in plain shapes. It needs ArchiveXL and TweakXL, and Equipment-EX for steps 3 to 7.
 
 **Before:** deploy it with the game closed, then start the game. To have all six, in Cyber Engine Tweaks' console:
 
@@ -237,10 +237,11 @@ for _, n in ipairs({"watch", "watch_rusty", "pouch", "night_shades", "hat", "rin
 | 4 | 2027-01-01 | `2f707bb`'s archive (the left arm's layer, `renderPlaneLeftArm`); the same male V, a save loaded after the swap | The hat, shades, pouch and watch right in third person. **Step 5 fails still:** no watch, no ring |
 | 5 | 2027-01-01 | A test archive with a variant per item, all on the left wrist (not a build of EDGEfab's); the same V; a reload filmed for each | **The cause.** Our watch and ring on `renderPlane`: seen, in front of the arm, right place and size. On no layer: not seen. On `renderPlaneLeftArm`: our watch not seen, but the game's own watch is, and so is ours with the game's multilayered material, so a part on `metal_base` isn't drawn in that layer. Both arms take `renderPlane` now, as the game's sleeves do |
 | 6 | 2027-01-01 | `bab8d4b`'s archive, swapped in; the male V with Gorilla Arms, then the female V with a pistol; EDGEweb through REDnode | **Step 5 passes on both bodies:** the watch and the ring are seen in front of the arm, in their places, with no clipping. In the inventory the watch is over the sleeve on both. Not looked at: V walking, and the female V's ring from outside |
+| 7 | 2027-01-01 | EDGEdeck's `edgefab-worn-things-test-3`, deployed, the game started new; EDGEweb through REDnode | **Steps 1 and 8 pass.** 1: the pictures fit their tiles, with the names and descriptions. 8: saved (ManualSave-1611, a new save) and loaded with the watch, ring, pouch and shades on through Equipment-EX: all four still on V, in their places; the ring in front of the hand in first person too. Left: V walking, seen from outside |
 
 **A helmet hides the Face slot:** with one of the game's visored helmets on, nothing in the game's Face slot is drawn, so a watch or a ring worn there goes too. Equipment-EX's slots don't have this.
 
-**Unverified until the rest has run:** the icons at their new size, what a save keeps, and how things sit while V walks.
+**Unverified until the rest has run:** how things sit while V walks.
 
 ## FW: Worn things given to V
 
@@ -263,6 +264,7 @@ Built 2027-01-01 (the owner took the recommendation the same day; core `wornGive
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1, part A | 2027-01-01 | main, as built; game 2.51's scripts | **Pass**: both checks. Beside the mods in the game it couldn't be tried: one of them doesn't compile in the scratch copy by itself |
+| 1, part B | 2027-01-01 | EDGEdeck's `edgefab-worn-things-test-3`; EDGEweb through REDnode | **Steps 1 to 3 pass.** All six given in a save that had none, one of each, with no message at the start; the hat dropped and saved (ManualSave-1611), none back after the load, the other five once each; all six again in an older save that never had them. Step 4 comes with the game's next start |
 
 ## FSd: A building into the city
 
