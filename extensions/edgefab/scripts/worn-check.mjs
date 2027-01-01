@@ -76,6 +76,9 @@ try {
   check("the factory has a row each, its cooked copy the same", rows.length === 3 && JSON.stringify(rows) === JSON.stringify(rows2), rows.map((r) => r[0]).join(", "));
 
   const expected = { watch: { slot: "WristLeft", bones: 2 }, pouch: { slot: "Waist" }, night_shades: { slot: "Glasses", bones: 1 } };
+  // V wears several at once, so no two parts may share an id, nor have the one of the game's glasses they are made from.
+  const partIds = new Map();
+  const mine = (owner, list) => list.filter((c) => c.$type === "entSkinnedMeshComponent").forEach((c) => partIds.set(String(c.id), (partIds.get(String(c.id)) ?? new Set()).add(owner)));
   for (const [n, r] of Object.entries(added)) {
     const w = r.worn, raw = path.join(item(n), "source", "raw", n), wear = core.readWear(raw), prop = await json(r.mesh), spot = core.WearSpots.find((x) => x.id === wear.spot);
     for (const body of ["female", "male"]) {
@@ -95,6 +98,7 @@ try {
     }
     const ent = await json(w.ent), app = await json(w.app), atlas = await json(w.atlas);
     const templates = new Map(ent.appearances.map((a) => [s(a.name), a])), defs = new Map(app.appearances.map((a) => [s(a.Data.name), a.Data]));
+    for (const [name, d] of defs) mine(name, [...(d.components ?? []), ...(d.compiledData?.Data?.Chunks ?? [])]);
     for (const it of w.items) {
       const block = yaml.split(/^(?=Items\.)/m).find((b) => b.startsWith(`${it.record}:`)) ?? "", field = (k) => new RegExp(`^ +${k.replace("$", "\\$")}: (.*)$`, "m").exec(block)?.[1];
       const all = ["Female", "Male"].flatMap((g) => ["TPP", "FPP"].map((c) => templates.get(`${field("appearanceName")}&${g}&${c}`)));
@@ -106,7 +110,9 @@ try {
       const partOf = all.map((t) => { const d = defs.get(s(t.appearanceName)), o = d.partsOverrides[0]; return d.partsValues.map((p) => `${path.win32.basename(s(p.resource.DepotPath))} ${o && s(o.partResource.DepotPath) === s(p.resource.DepotPath) ? s(o.componentsOverrides[0].meshAppearance) : "?"}`).join(); });
       check(`${it.record}: built from the part that holds its mesh, in its look`, partOf.every((p, i) => p === shows[i].replace(".mesh ", ".ent ")), partOf.join(" | "));
       for (const [body, mesh] of Object.entries(w.meshes)) {
-        const e = await json(mesh.replace(/mesh$/, "ent")), named = s(defs.get(s(all[body === "female" ? 0 : 2].appearanceName)).partsOverrides[0].componentsOverrides[0].componentName);
+        const e = await json(mesh.replace(/mesh$/, "ent"));
+        mine(mesh, [...e.components, ...e.compiledData.Data.Chunks]);
+        const named = s(defs.get(s(all[body === "female" ? 0 : 2].appearanceName)).partsOverrides[0].componentsOverrides[0].componentName);
         const skins = [e.components, e.compiledData.Data.Chunks].map((l) => l.filter((c) => c.$type === "entSkinnedMeshComponent").map((c) => `${s(c.name)} ${s(c.mesh.DepotPath)}`).join());
         // V's arms are drawn over the world in first person: what is on them has to be in their layer, as the game's sleeves.
         const layer = { watch: "renderPlane" }[n] ?? "None", layers = [...e.components, ...e.compiledData.Data.Chunks, ...[...defs.values()].flatMap((d) => d.components ?? [])].filter((c) => c.$type === "entSkinnedMeshComponent").map((c) => s(c.renderingPlaneAnimationParam));
@@ -123,6 +129,7 @@ try {
       check(`${it.record}: its icon, no larger than the game's own (160)`, field("atlasResourcePath") === w.atlas && Math.round(wide) === 160, part ? `${part.clippingRectInUVCoords.Left} to ${part.clippingRectInUVCoords.Right}` : "none");
     }
   }
+  check("every part has an id of its own, none the game's glasses'", partIds.size >= 6 && !partIds.has("2188128165242163200") && [...partIds.values()].every((o) => o.size === 1), `${partIds.size} ids`);
   {
     const { PNG } = require("pngjs"), png = PNG.sync.read(fs.readFileSync(path.join(project.raw, ...added.watch.worn.atlas.replace(/inkatlas$/, "png").split("\\"))));
     const at = (x, y) => png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4);

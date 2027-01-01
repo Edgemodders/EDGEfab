@@ -9,6 +9,7 @@
 // Two slots in every record: one of the game's own first, so the item works by itself, and Equipment-EX's last, which is
 // the one Equipment-EX goes by (the last of placementSlots). The game has no slot for a wrist, a belt or a finger.
 
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -220,6 +221,10 @@ function atlasJson(texture: string, parts: { name: string; rect: Record<string, 
   });
 }
 
+/** A component's id of its own, the same each time it is made. V wears several items at once, and a part copied from the
+ * game's glasses with its id would share it with them and with every other item. */
+const componentId = (...of: string[]) => String((1n << 60n) + BigInt(`0x${crypto.createHash("sha1").update(of.join("|")).digest("hex").slice(0, 15)}`));
+
 /** The part a definition is built from, in this look. */
 function partsOf(ent: string | undefined, component: string, look: string): Json {
   if (!ent) return { partsValues: [], partsOverrides: [] };
@@ -393,7 +398,7 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
       if (!mesh) continue;
       const json = structuredClone(partEnt), root = json.Data.RootChunk, skin = (root.components as Json[]).find((c) => c.$type === "entSkinnedMeshComponent");
       if (!skin) throw new AddError("The game's glasses aren't as EDGEfab knows them: EDGEfab needs an update for this version of the game.");
-      Object.assign(skin, { name: cn(partName(body)), mesh: rp(mesh), meshAppearance: cn(items[0].look), castShadows: shade, castLocalShadows: shade, renderingPlaneAnimationParam: cn(layerOf(wear.spot)) });
+      Object.assign(skin, { name: cn(partName(body)), id: componentId(partName(body), "part"), mesh: rp(mesh), meshAppearance: cn(items[0].look), castShadows: shade, castLocalShadows: shade, renderingPlaneAnimationParam: cn(layerOf(wear.spot)) });
       root.resolvedDependencies = [rp(mesh, "Soft")];
       // Its cooked copy (compiledData) stays as it is here, since its handles are named there; REDbridge makes it again.
       const file = mesh.replace(/mesh$/, "ent");
@@ -403,11 +408,11 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
     }
     const next = { id: 0 }, definitions: Json[] = [], templates: Json[] = [];
     const sample = (ent.Data.RootChunk.appearances as Json[])[0];
-    items.forEach((it, n) => {
+    items.forEach((it) => {
       for (const body of DollBodies) for (const camera of ["TPP", "FPP"]) {
         const mesh = meshes[body], own = `${it.icon}_${Codes[body].app}${camera === "FPP" ? "_fpp" : ""}`;
         const see = mesh && (camera === "TPP" || !NotInFirstPerson.has(wear.spot));
-        const component = see && { ...structuredClone(part), name: cn(partName(body)), id: String(7_300_000_000_000_000 + n * 8 + definitions.length), mesh: rp(mesh), meshAppearance: cn(it.look), castShadows: shade, castLocalShadows: shade, renderingPlaneAnimationParam: cn(layerOf(wear.spot)) };
+        const component = see && { ...structuredClone(part), name: cn(partName(body)), id: componentId(own), mesh: rp(mesh), meshAppearance: cn(it.look), castShadows: shade, castLocalShadows: shade, renderingPlaneAnimationParam: cn(layerOf(wear.spot)) };
         const def = { ...structuredClone(empty), name: cn(own), components: component ? [component] : [], resolvedDependencies: see ? [rp(mesh, "Soft")] : [], ...partsOf(see ? parts[body] : undefined, partName(body), it.look) };
         delete def.compiledData;
         definitions.push(newHandles({ HandleId: "def", Data: def }, next));
