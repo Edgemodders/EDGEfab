@@ -37,6 +37,7 @@ const game = (...p: string[]) => p.join("\\");
 /** The game's own files a worn item is shaped on: V's aviators, and the entity every pair of glasses hangs on. */
 const SeedMesh = "base\\characters\\garment\\player_equipment\\head\\h1_007_specs__aviators\\h1_007_pwa_specs__aviators.mesh";
 const SeedApp = "base\\characters\\appearances\\player\\items\\head\\f1_glasses_01.app";
+const SeedPart = "base\\characters\\garment\\player_equipment\\head\\h1_007_pwa_specs__aviators.ent";
 const SeedEnt = "base\\gameplay\\items\\equipment\\face\\player_face_item.ent";
 
 // ---- the slots -----------------------------------------------------------------------------------------------
@@ -185,16 +186,19 @@ export function dressMesh(worn: Json, prop: Json, order: string[], shadows: bool
 
 // ---- the icon ------------------------------------------------------------------------------------------------
 
-const IconSize = 256;
+/** An icon's side: the game draws one as large as its own pixels (on a 4K screen), and its own are at most this. */
+const IconSize = 160;
+/** The square of the sheet each icon has to itself, so the texture's sides stay powers of two. */
+const IconCell = 256;
 /** The game's setup for its item icons' textures, as EDGEhack's own icons have it (seen in the game). */
 const UiTexture = { group: "TEXG_Generic_UI", compression: "TCM_QualityColor", rawFormat: "TRF_TrueColor", isGamma: true, hasMipchain: false, isStreamable: false };
 
 function sheetOf(icons: Pixels[]): { sheet: Pixels; rects: { Left: number; Top: number; Right: number; Bottom: number }[] } {
   let across = 1;
   while (across * across < icons.length) across *= 2;
-  const size = across * IconSize, data = new Uint8Array(size * size * 4);
+  const size = across * IconCell, data = new Uint8Array(size * size * 4);
   const rects = icons.map((p, n) => {
-    const x0 = (n % across) * IconSize, y0 = Math.floor(n / across) * IconSize;
+    const x0 = (n % across) * IconCell, y0 = Math.floor(n / across) * IconCell;
     for (let y = 0; y < IconSize; y++) data.set(p.data.subarray(y * IconSize * 4, (y + 1) * IconSize * 4), ((y0 + y) * size + x0) * 4);
     return { Left: x0 / size, Top: y0 / size, Right: (x0 + IconSize) / size, Bottom: (y0 + IconSize) / size };
   });
@@ -209,6 +213,19 @@ function atlasJson(texture: string, parts: { name: string; rect: Record<string, 
     dynamicTextureSlot: { $type: "inkDynamicTextureSlot", parts: [], texture: rp("", "Soft") }, isSingleTextureMode: 1, parts: [], slices: [],
     slots: { Elements: [slot(texture), slot(texture), slot("")] }, texture: rp("", "Soft"), textureResolution: "UltraHD_3840_2160",
   });
+}
+
+/** The part a definition is built from, in this look. */
+function partsOf(ent: string | undefined, component: string, look: string): Json {
+  if (!ent) return { partsValues: [], partsOverrides: [] };
+  const still = { $type: "Transform", orientation: { $type: "Quaternion", i: 0, j: 0, k: 0, r: 1 }, position: { $type: "Vector4", W: 0, X: 0, Y: 0, Z: 0 } };
+  return {
+    partsValues: [{ $type: "appearanceAppearancePart", resource: rp(ent, "Soft") }],
+    partsOverrides: [{
+      $type: "appearanceAppearancePartOverrides", partResource: rp(ent, "Soft"),
+      componentsOverrides: [{ $type: "appearancePartComponentOverrides", acceptDismemberment: 1, chunkMask: "18446744073709551615", componentName: cn(component), initialTransform: still, meshAppearance: cn(look), useCustomTransform: 0, visualScale: { $type: "Vector3", X: 0, Y: 0, Z: 0 } }],
+    }],
+  };
 }
 
 const resource = (root: Json): Json => ({ Header: { WolvenKitVersion: "8.16.0", WKitJsonVersion: "0.0.9", GameVersion: 2500, DataType: "CR2W" }, Data: { Version: 195, BuildVersion: 0, RootChunk: root, EmbeddedFiles: [] } });
@@ -310,7 +327,7 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
       await call("cr2w.toJson", { path: p, outFile: out });
       return JSON.parse(fs.readFileSync(out, "utf8"));
     };
-    const [seed, app, ent, propMesh] = [await fromGame(SeedMesh), await fromGame(SeedApp), await fromGame(SeedEnt), await readJson(call, at(added.mesh))];
+    const [seed, app, ent, partEnt, propMesh] = [await fromGame(SeedMesh), await fromGame(SeedApp), await fromGame(SeedEnt), await fromGame(SeedPart), await readJson(call, at(added.mesh))];
 
     // 1. A mesh per body.
     const model = added.raw && fs.existsSync(added.raw) ? added.raw : prepared.glb;
@@ -361,14 +378,30 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
     const shown = defs.find((d) => value(d.Data.name) === "basic_01_w")?.Data, empty = defs.find((d) => value(d.Data.name) === "basic_01_w_fpp")?.Data;
     const part = (shown?.compiledData?.Data?.Chunks as Json[] | undefined)?.find((c) => c.$type === "entSkinnedMeshComponent");
     if (!shown || !empty || !part) throw new AddError("The game's glasses aren't as EDGEfab knows them: EDGEfab needs an update for this version of the game.");
+    // The game builds what V wears from the parts a definition names, not from its own components: with no part, an
+    // item equips and nothing is drawn. So: a part entity per body, holding its mesh.
+    const shade = shadows ? "Always" : "Never", partName = (body: DollBody) => `${id}_${Codes[body].mesh}`, parts: WornRecord["meshes"] = {};
+    for (const body of DollBodies) {
+      const mesh = meshes[body];
+      if (!mesh) continue;
+      const json = structuredClone(partEnt), root = json.Data.RootChunk, skin = (root.components as Json[]).find((c) => c.$type === "entSkinnedMeshComponent");
+      if (!skin) throw new AddError("The game's glasses aren't as EDGEfab knows them: EDGEfab needs an update for this version of the game.");
+      Object.assign(skin, { name: cn(partName(body)), mesh: rp(mesh), meshAppearance: cn(items[0].look), castShadows: shade, castLocalShadows: shade });
+      root.resolvedDependencies = [rp(mesh, "Soft")];
+      // Its cooked copy (compiledData) stays as it is here, since its handles are named there; REDbridge makes it again.
+      const file = mesh.replace(/mesh$/, "ent");
+      await writeJson(call, at(file), json);
+      parts[body] = file;
+      wrote(at(file));
+    }
     const next = { id: 0 }, definitions: Json[] = [], templates: Json[] = [];
     const sample = (ent.Data.RootChunk.appearances as Json[])[0];
     items.forEach((it, n) => {
       for (const body of DollBodies) for (const camera of ["TPP", "FPP"]) {
         const mesh = meshes[body], own = `${it.icon}_${Codes[body].app}${camera === "FPP" ? "_fpp" : ""}`;
         const see = mesh && (camera === "TPP" || !NotInFirstPerson.has(wear.spot));
-        const component = see && { ...structuredClone(part), name: cn(`${id}_${Codes[body].mesh}`), id: String(7_300_000_000_000_000 + n * 8 + definitions.length), mesh: rp(mesh), meshAppearance: cn(it.look), castShadows: shadows ? "Always" : "Never", castLocalShadows: shadows ? "Always" : "Never" };
-        const def = { ...structuredClone(empty), name: cn(own), components: component ? [component] : [], resolvedDependencies: see ? [rp(mesh, "Soft")] : [] };
+        const component = see && { ...structuredClone(part), name: cn(partName(body)), id: String(7_300_000_000_000_000 + n * 8 + definitions.length), mesh: rp(mesh), meshAppearance: cn(it.look), castShadows: shade, castLocalShadows: shade };
+        const def = { ...structuredClone(empty), name: cn(own), components: component ? [component] : [], resolvedDependencies: see ? [rp(mesh, "Soft")] : [], ...partsOf(see ? parts[body] : undefined, partName(body), it.look) };
         delete def.compiledData;
         definitions.push(newHandles({ HandleId: "def", Data: def }, next));
         templates.push({ ...structuredClone(sample), name: cn(`${it.icon}_&${Codes[body].template}&${camera}`), appearanceName: cn(own), appearanceResource: rp(appPath, "Soft") });

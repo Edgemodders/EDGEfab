@@ -102,21 +102,30 @@ try {
       const shows = all.map((t) => (defs.get(s(t.appearanceName)).components ?? []).map((c) => `${path.win32.basename(s(c.mesh.DepotPath))} ${s(c.meshAppearance)}`).join());
       const hidden = n === "night_shades";
       check(`${it.record}: the right mesh and look each time${hidden ? ", nothing in first person" : ""}`, [["pwa", 0], ["pwa", 1], ["pma", 2], ["pma", 3]].every(([c, i]) => (hidden && i % 2 ? shows[i] === "" : shows[i] === `${n}_${c}.mesh ${it.look}`)), shows.join(" | "));
+      // The game draws the parts a definition names (FW3's first run: without one, nothing showed on V).
+      const partOf = all.map((t) => { const d = defs.get(s(t.appearanceName)), o = d.partsOverrides[0]; return d.partsValues.map((p) => `${path.win32.basename(s(p.resource.DepotPath))} ${o && s(o.partResource.DepotPath) === s(p.resource.DepotPath) ? s(o.componentsOverrides[0].meshAppearance) : "?"}`).join(); });
+      check(`${it.record}: built from the part that holds its mesh, in its look`, partOf.every((p, i) => p === shows[i].replace(".mesh ", ".ent ")), partOf.join(" | "));
+      for (const [body, mesh] of Object.entries(w.meshes)) {
+        const e = await json(mesh.replace(/mesh$/, "ent")), named = s(defs.get(s(all[body === "female" ? 0 : 2].appearanceName)).partsOverrides[0].componentsOverrides[0].componentName);
+        const skins = [e.components, e.compiledData.Data.Chunks].map((l) => l.filter((c) => c.$type === "entSkinnedMeshComponent").map((c) => `${s(c.name)} ${s(c.mesh.DepotPath)}`).join());
+        check(`${it.record}, ${body}: the part, cooked copy too`, skins.every((k) => k === `${named} ${mesh}`) && e.resolvedDependencies.map((d) => s(d.DepotPath)).join() === mesh, skins[1]);
+      }
       const ids = [...defs.values()].flatMap((d) => (d.compiledData?.Data?.Chunks ?? []).filter((c) => c.$type === "entSkinnedMeshComponent").map((c) => c.id));
       check(`${it.record}: its parts carried to the cooked copy, held to V's skeleton`, ids.length > 0 && new Set(ids).size === ids.length && [...defs.values()].every((d) => (d.components ?? []).every((c) => c.parentTransform && c.skinning)), `${ids.length} parts`);
       check(`${it.record}: Equipment-EX's slot added after the game's own`, /!append OutfitSlots\.(\w+)/.exec(block)?.[1] === expected[n].slot && field("$base") === "Items.GenericFaceClothing", expected[n].slot);
       const text = texts.find((t) => `LocKey#${t.secondaryKey}` === field("displayName"));
       check(`${it.record}: its name in the texts`, text?.femaleVariant === it.title, text?.femaleVariant);
       const part = atlas.slots.Elements[0].parts.find((p) => s(p.partName) === field("atlasPartName"));
-      check(`${it.record}: its icon`, field("atlasResourcePath") === w.atlas && !!part, part ? `${part.clippingRectInUVCoords.Left} to ${part.clippingRectInUVCoords.Right}` : "none");
+      const wide = part && (part.clippingRectInUVCoords.Right - part.clippingRectInUVCoords.Left) * 256 * (w.items.length > 1 ? 2 : 1);
+      check(`${it.record}: its icon, no larger than the game's own (160)`, field("atlasResourcePath") === w.atlas && Math.round(wide) === 160, part ? `${part.clippingRectInUVCoords.Left} to ${part.clippingRectInUVCoords.Right}` : "none");
     }
   }
   {
     const { PNG } = require("pngjs"), png = PNG.sync.read(fs.readFileSync(path.join(project.raw, ...added.watch.worn.atlas.replace(/inkatlas$/, "png").split("\\"))));
     const at = (x, y) => png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4);
     let clear = 0, differ = 0;
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { if (!at(x, y)[3]) clear++; if (at(x, y).some((v, i) => Math.abs(v - at(x + 256, y)[i]) > 24)) differ++; }
-    check("the icons: the watch on nothing, the look's with its decal", clear > 5000 && clear < 60000 && differ > 300, `${clear} clear, ${differ} differ of 65536`);
+    for (let y = 0; y < 160; y++) for (let x = 0; x < 160; x++) { if (!at(x, y)[3]) clear++; if (at(x, y).some((v, i) => Math.abs(v - at(x + 256, y)[i]) > 24)) differ++; }
+    check("the icons: the watch on nothing, the look's with its decal", clear > 2000 && clear < 23000 && differ > 100, `${clear} clear, ${differ} differ of 25600`);
   }
   check("the watch's look is an item of its own", added.watch.worn.items.length === 2, added.watch.worn.items.map((i) => `${i.record} "${i.title}"`).join(", "));
   check("its description", texts.some((t) => t.femaleVariant === "It runs eleven minutes late."));
