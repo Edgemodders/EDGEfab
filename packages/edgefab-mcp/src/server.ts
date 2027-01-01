@@ -26,7 +26,7 @@ import {
   describeReport, findBlender, needsBlender, fixMesh, undoFix, editFiles, editState, lastEdit, openInBlender, takeEdit, undoEdit, type EditSession,
   readWeather, removeWeather, weatherPart, WeatherAmounts, WeatherBases, WeatherPresets, layerPartFrom, gameDecals, placeDecal, removeDecal,
   allRecipes, describeWeathering, findRecipe, markRecipe, saveRecipe, weatheringOf, StarterRecipes,
-  findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps, packPreview,
+  bridgePid, RestingBridge, findGameMeshes, openGameMesh, compileFilter, projectCarLooks, projectMeshes, projectProps, packPreview,
   describeLook, findLook, describeKit, changeBuilding, describePlan, isBuildingItem, makeBuilding, placeBuilding, projectBuildings, takeOutBuilding, readRecord, readBuilding, swapsFor, undoBuilding, BuildingKinds, BuildingRecipes, keptKit, LookAreas, looksOn, paintOf, type LookArea, type BuildingResult, type PlanFields, drawKit, findPieces, findStyle, KitStyles, PieceKinds, readKit, type PieceKind, findVehicles, openVehicle, plainLook, readVehicleItem, showLook,
   changeLook, deleteLook, lookChanges, lookPaints, lookPieces, newLook, paintLook, partPieces, unpaintLook, type LookChange,
   carPaintsToWeather, unweatherCar, weatherCar, decalCar, undecalCar, addCarLook, removeCarLook,
@@ -68,10 +68,15 @@ function describe(made: MadeModel) {
   };
 }
 
-/** REDbridge for the key store, started on the first call that needs a key and kept while the server runs. */
+/** REDbridge for the key store, started on the first call that needs a key and ended five minutes after the last. */
 let keysBridge: KeysBridge | undefined;
+let keysRest: NodeJS.Timeout | undefined;
 
 function keyStore(): KeysBridge {
+  // A read takes under 30 seconds (its time out), so five minutes after the last one nothing waits for it.
+  clearTimeout(keysRest);
+  keysRest = setTimeout(() => keysBridge?.close(), 5 * 60_000);
+  keysRest.unref();
   if (!keysBridge) {
     const settings = vscodeUserSettings();
     const exe = process.env.EDGEFAB_REDBRIDGE?.trim() || findBridge({ configured: settings("redcode.bridgePath"), redcodeDirs: installedRedcodeDirs(), pathEnv: process.env.PATH });
@@ -567,15 +572,10 @@ server.registerTool(
   },
 );
 
-// REDbridge, started the first time a tool needs the game's files, and kept for the next.
-let bridge: Promise<Awaited<ReturnType<typeof startBridge>>> | undefined;
-const getBridge = () => {
-  bridge ??= startBridge(log).catch((e) => {
-    bridge = undefined;
-    throw e;
-  });
-  return bridge;
-};
+// REDbridge, started the first time a tool needs the game's files. It ends after 15 minutes without a call, or for
+// REDcode's Stop REDbridge, and the next call starts it again (EDGEfab #15).
+const bridge = new RestingBridge({ start: () => startBridge(log), pid: bridgePid, where: "assistant", log });
+const getBridge = async () => ({ call: bridge.call, client: edgematCore.bridgeOver(bridge.call) });
 
 const png = (data: Buffer) => ({ type: "image" as const, data: data.toString("base64"), mimeType: "image/png" });
 
@@ -1672,7 +1672,7 @@ server.registerTool(
 // The bridge goes with the server: when the assistant closes the channel, or the process ends.
 const stopBridge = () => {
   keysBridge?.close();
-  void bridge?.then((b) => b.client.stop(), () => undefined);
+  bridge.stop();
 };
 process.stdin.on("close", () => {
   stopBridge();

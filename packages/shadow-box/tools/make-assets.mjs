@@ -3,7 +3,8 @@
 //
 //   edge\shadowbox\room.mesh   a black shell, 32 x 32 m and 12 m tall inside, its origin at the middle of its floor:
 //                              walls inside and out, so the sun's shadows see it from outside
-//   edge\shadowbox\room.ent    the shell, with a solid floor (a car falls without one)
+//   edge\shadowbox\room.ent    the shell, with a solid floor (a car falls without one), and a dark reflection probe:
+//                              without one, paint and glass mirror the sky over the city, white at noon
 //   edge\shadowbox\lamp.ent    one spot lamp, shining along its +Y, with shadows
 //
 // and packs them as edge_shadowbox.archive into a copy of the app's folder, which mounts it itself the first time the
@@ -93,6 +94,42 @@ async function roomGlb(file) {
   await new NodeIO().write(file, doc);
 }
 
+/**
+ * What shiny things in the room mirror: nothing. The shell stops the sun, not the sky's reflection, so at noon a car's
+ * roof and glass glowed white with the lamp off (EDGEweb, 2026-12-31). The game's rooms have reflection probes for this,
+ * most in full shadow with the sky's colour hidden; this is one as a component, over one of the game's own pictures that
+ * is black (the space shuttle's), named by its path. No game entity has one: unproven until seen in the game.
+ */
+const DarkProbe = "base\\worlds\\03_night_city\\sectors\\se2\\loc_q203_space_shuttle\\loc_q203_space_s_1a84f09c.envprobe";
+const AllChannels = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `LC_Channel${n}`).concat("LC_ChannelWorld").join(", ");
+const bits = (metres) => ({ $type: "FixedPoint", Bits: Math.round(metres * 131072) });
+const probeComponent = () => ({
+  $type: "entEnvProbeComponent",
+  name: cn("dark"),
+  id: "7302",
+  localTransform: {
+    $type: "WorldTransform",
+    Orientation: { $type: "Quaternion", i: 0, j: 0, k: 0, r: 1 },
+    Position: { $type: "WorldPosition", x: bits(0), y: bits(0), z: bits(Tall / 2) },
+  },
+  // Well past the walls on every side: nothing else is up there.
+  size: { $type: "Vector3", X: Half * 4, Y: Half * 4, Z: Tall * 4 },
+  probeDataRef: { DepotPath: { $type: "ResourcePath", $storage: "string", $value: DarkProbe }, Flags: "Soft" },
+  priority: 20, // the most any of the game's own has, of those read
+  neighborMode: "eONLY_SELF",
+  ambientMode: "eOVERRIDE_GI_AMBIENT",
+  hideSkyColor: 1,
+  allInShadow: 1,
+  emissiveScale: 0,
+  boxProjection: 0,
+  globalProbe: 0,
+  streamingDistance: 64,
+  autoHideDistance: 200,
+  lightChannels: AllChannels,
+  volumeChannels: AllChannels,
+  isEnabled: 1,
+});
+
 /** A lamp as the game's own cyberspace character lamps are (an .ent with a spot light), with shadows on. */
 const lampComponent = (name) => ({
   $type: "gameLightComponent",
@@ -140,7 +177,9 @@ try {
 
   // Its entity: the shell, and a collider for the floor alone.
   const floor = { center: [0, 0, -Thick / 2], half: [Half + Thick, Half + Thick, Thick / 2] };
-  await call("cr2w.fromJson", { outFile: inArchive(`${Folder}\\room.ent`), json: JSON.stringify(core.entityJson(mesh, "room", "box", floor)) });
+  const roomEntity = core.entityJson(mesh, "room", "box", floor);
+  roomEntity.Data.RootChunk.components.push(probeComponent());
+  await call("cr2w.fromJson", { outFile: inArchive(`${Folder}\\room.ent`), json: JSON.stringify(roomEntity) });
 
   // The lamp: the same kind of entity with a light in place of the mesh.
   const lamp = core.entityJson(mesh, "lamp", "none", floor);
@@ -155,6 +194,9 @@ try {
   const b = m.boundingBox;
   console.log(`room.mesh  ${["X", "Y", "Z"].map((k) => `${k} ${b.Min[k].toFixed(1)} to ${b.Max[k].toFixed(1)}`).join(", ")} m; ${m.parameters?.length ?? 0} parameters`);
   console.log(`room.ent   ${r.components.map((c) => `${v(c.name)} (${c.$type})`).join(", ")}; compiled ${r.compiledData?.Data?.Chunks?.length}`);
+  const pc = r.compiledData?.Data?.Chunks?.find((c) => c.$type === "entEnvProbeComponent");
+  if (v(pc?.probeDataRef?.DepotPath) !== DarkProbe || !(await call("archive.search", { query: path.win32.basename(DarkProbe), limit: 1 })).items.length) throw new Error("The room's dark probe didn't come back, or the game has lost its picture.");
+  console.log(`           dark probe ${pc.size.X} x ${pc.size.Y} x ${pc.size.Z} m, ${pc.ambientMode}, sky hidden ${pc.hideSkyColor}, in shadow ${pc.allInShadow}, channels ${pc.lightChannels} / ${pc.volumeChannels}`);
   const lc = l.compiledData?.Data?.Chunks?.find((c) => /Light/.test(c.$type));
   console.log(`lamp.ent   ${l.components.map((c) => `${v(c.name)} (${c.$type})`).join(", ")}; compiled: ${lc?.type} ${lc?.intensity} lm, shadows ${lc?.enableLocalShadows}, on ${lc?.turnOnByDefault}`);
 

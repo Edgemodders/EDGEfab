@@ -50,10 +50,13 @@ const NoMouseNext = "To have the mouse here without F10, allow Solo for the Shad
  * The lamp's brightness by itself, in lumen, by its distance, as seen in the game: 360 at 2.2 m, where a small object has
  * it (the drum in its own colours), about 540 at 2.6 m, and 4,000 at 6 m, where a car has it. A fixed 4,000 burnt out the
  * small ones; the distance squared alone, 2,700 for a car, left its wheels and front in the dark (EDGEweb, 2026-12-31).
+ * A truck's nose and half an AV stayed dark with the lamp at 6 m, so it stands at 11.5 m for them, at about 19,000.
  */
 const litFor = (distance) => Math.round((360 * (distance / 2.2) ** 2.4) / 10) * 10;
 /** The lamp as the box opens with it. `auto`: its brightness follows its distance, until someone sets one. */
 const firstLight = () => ({ around: 65, above: 45, distance: 5.5, brightness: litFor(5.5), color: '#ffffff', beam: 75, auto: true });
+/** The furthest the lamp goes: overhead at 45 degrees it is still under the roof. */
+const LampReach = 12;
 const recordFile = path.join(pkg.dataDir, 'open.json');
 
 // ---- the box's state ---------------------------------------------------------------------------------------------------
@@ -273,6 +276,8 @@ function move(...what) {
 
 /** About how big a truck or an AV is, for the view's first distance when nobody says. */
 const Big = { height: 3.5, width: 9 };
+/** And a motorcycle: its records have bike in their names (Vehicle.v_sportbike1_yaiba_kusanagi_player). */
+const Bike = { height: 1.2, width: 2.3 };
 const gamePath = (p) => p.trim().replace(/\//g, '\\');
 const num = (x, fallback) => (Number.isFinite(x) ? x : fallback);
 
@@ -286,7 +291,7 @@ function readObject(o, by) {
   if (kind === 'entity' && !/\.ent$/i.test(value)) throw new Error(`${value} is not an .ent file.`);
   if (kind === 'mesh' && !/\.mesh$/i.test(value)) throw new Error(`${value} is not a .mesh file.`);
   const what = { [kind]: value, ...(o.appearance ? { appearance: String(o.appearance) } : {}) };
-  const guess = /^Vehicle\.av_/i.test(value) ? Big : /^Vehicle\./.test(value) ? { height: 1.5, width: 4.8 } : /^Character\./.test(value) ? { height: 1.8, width: 0.8 } : { height: 1, width: 1 };
+  const guess = /^Vehicle\.av_/i.test(value) ? Big : /^Vehicle\..*bike/i.test(value) ? Bike : /^Vehicle\./.test(value) ? { height: 1.5, width: 4.8 } : /^Character\./.test(value) ? { height: 1.8, width: 0.8 } : { height: 1, width: 1 };
   const title = String(o.title ?? (kind === 'record' ? value : path.win32.basename(value).replace(/\.\w+$/, '')));
   return {
     // By its file alone, whoever shows it: another look of it, or the same from another tool, takes its place and
@@ -377,7 +382,7 @@ function frame() {
   const radius = Math.hypot(height / 2, reach);
   box.view = { around: 30, above: 12, distance: clamp((radius / Math.tan(rad(Fov / 2))) * 1.1, 0.3, Reach), height: height / 2, right: 0 };
   // A lamp a caller placed stays where they put it (EDGEmat's measuring, 2026-12-22: show() moved it in to 2.2 m).
-  if (!lampPlaced) box.light.distance = clamp(radius * 2.5, 2.2, 6);
+  if (!lampPlaced) box.light.distance = clamp(radius * 2.4, 2.2, 11.5);
   if (box.light.auto) box.light.brightness = litFor(box.light.distance);
   home = { ...box.view };
 }
@@ -635,7 +640,7 @@ export async function light(v = {}) {
   mustBeOpen();
   if (v.color !== undefined && !/^#[0-9a-f]{6}$/i.test(v.color)) throw new Error('A lamp color is #rrggbb, such as #ffd9a0.');
   const now = box.light;
-  const distance = clamp(num(v.distance, now.distance), 0.5, 8);
+  const distance = clamp(num(v.distance, now.distance), 0.5, LampReach);
   const auto = v.brightness === undefined && now.auto;
   box.light = {
     around: (((num(v.around, now.around) % 360) + 360) % 360),

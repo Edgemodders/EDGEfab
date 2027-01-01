@@ -24,6 +24,7 @@ export {
 } from "./addToProject";
 export { entryLooks, isSwapped, MaterialRecipe, type EntryLook, type MaterialSource } from "./keep";
 export { callOf, gameFolder, startBridge } from "./bridge";
+export { bridgePid, RestingBridge, type FreeResult, type RestOptions } from "./bridgeRest";
 export {
   addFromLibrary, addToLibrary, assetById, editOnDesk, isInside, libraryAssets, libraryConfigFile, libraryFolder, libraryFolders, libraryProp, libraryRoot,
   modderFolder, propFiles, propGameFolder, readAsset, readNote, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,

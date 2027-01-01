@@ -258,6 +258,8 @@ try {
   const carView = s.state().view.distance;
   await s.show([{ record: "Vehicle.av_x" }]);
   check("an AV is looked at from further off than a car, and both fit in the room", s.state().view.distance > carView + 3 && carView > 7 && inside(cam()), `${carView.toFixed(1)} m and ${s.state().view.distance.toFixed(1)} m`);
+  const big = s.state().light;
+  check("a long thing's lamp stands further off and brighter, still inside the room", big.distance > 11 && big.brightness > 17000 && big.brightness < 21000 && inside(lampOf()), `${big.distance.toFixed(1)} m, ${big.brightness} lm`);
   s.look({ distance: 99, above: 0 });
   const seenFrom = [];
   for (let to = 0; to < 360; to += 45) {
