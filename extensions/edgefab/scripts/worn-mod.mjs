@@ -25,11 +25,11 @@ fs.writeFileSync(own, `<?xml version="1.0" encoding="utf-8"?>\n<CP77Mod xmlns:xs
 const project = { ...core.projectFolders(dir), name: Mod };
 
 const Things = {
-  watch: { title: "EDGEfab Test Watch", description: "A box on a strap. It should sit still on the left wrist.", look: true },
-  pouch: { title: "EDGEfab Test Pouch", description: "On the right hip, as if on a belt." },
-  night_shades: { title: "EDGEfab Test Shades", description: "On the nose, and out of V's own sight." },
-  hat: { title: "EDGEfab Test Hat", description: "Over the head." },
-  ring: { title: "EDGEfab Test Ring", description: "On the left ring finger." },
+  watch: { spot: "left wrist", title: "EDGEfab Test Watch", description: "A box on a strap. It should sit still on the left wrist.", look: true },
+  pouch: { spot: "right hip", title: "EDGEfab Test Pouch", description: "On the right hip, as if on a belt." },
+  night_shades: { spot: "eyes", title: "EDGEfab Test Shades", description: "On the nose, and out of V's own sight." },
+  hat: { spot: "head", title: "EDGEfab Test Hat", description: "Over the head." },
+  ring: { spot: "left ring finger", title: "EDGEfab Test Ring", description: "On the left ring finger." },
 };
 const bridge = await core.startBridge(), { call } = bridge;
 try {
@@ -38,6 +38,9 @@ try {
   for (const [name, t] of Object.entries(Things)) {
     const item = path.join(data, "desk", `${name}.prop.asset`);
     if (t.look) await core.weatherPart({ item, part: "face", recipes: ["rusty-edges"], look: "rusty", base: "steel", version: "test" });
+    // Put on anew, where Fit on Body puts it: the Desk given may hold places a check or a hand moved.
+    const { record: wear } = await core.wearAt({ item, spot: t.spot });
+    console.log(`     ${name}: ${Object.entries(wear.bodies).map(([b, p]) => `${b} at ${p.at.map((v) => v.toFixed(3)).join(", ")}, size ${p.size}`).join("; ")}`);
     core.setWornItem(item, { title: t.title, description: t.description });
     const r = await core.addToProject({ item, project, call, name, mod: Mod, layerPart });
     for (const n of r.notes) console.log(`     ${name}: ${n}`);
