@@ -20,6 +20,7 @@ import * as edgematCore from "@edgemodders/edgemat-core";
 import { vscodeUserSettings } from "@edgemodders/edgemat-core";
 import {
   addMotion, describeMotions, motionWords, motionsWords, removeMotion,
+  changeWear, describeWear, DollBodies, drawWorn, hasDoll, makeDoll, matchWear, mirrorWear, refitWear, takeOff, wearAt, WearSpots, wearWords, type DollBody,
   addToProject, deskItem, drawPicture, envKey, readPrepared, renameItem, upgradeRecord, glowOff, makeModel, paintedLightsGlow, projectFolders, readPictures, readSettings, setGlowStrength, setSize, startBridge, tripoBalance, tripoCredits, deskDir, writeSettings,
   addFromLibrary, addToLibrary, editOnDesk, gameFolder, libraryFolder, libraryProp, libraryRoot, modderFolder, recordedLibraryRoot, refreshList, safeFolder, setLibraryRoot, setModderFolder, suggestedLibraryRoot,
   DefaultCollision, DefaultFaceLimit, DetailLevels, type Detail, type MadeModel, type TextToModel,
@@ -424,6 +425,7 @@ server.registerTool(
             size: prepared?.size, sizeUnknown: prepared?.sizeUnknown, parts: prepared?.parts?.map((x: { name: string; material: string }) => ({ name: x.name, material: x.material })),
             submeshes: prepared?.submeshes?.length, view: prepared?.view, glow: prepared?.glow?.length ? prepared.glow : undefined, notes: prepared?.notes,
             moves: prepared && motionsWords(raw, prepared).length ? motionsWords(raw, prepared) : undefined,
+            worn: prepared ? wearWords(raw) : undefined,
             library: asset?.library ? { path: asset.library.path, version: asset.library.version, note: "In the Library: fab_library_add again updates it there" } : undefined,
             edited: (() => {
               const s = prepared ? editState(folder) : undefined;
@@ -909,6 +911,67 @@ server.registerTool(
       const d = await describeMotions(item);
       const plain = (t: (typeof d)["whole"]) => ({ part: t.part ?? "the whole prop", size: t.size.map((v) => +v.toFixed(3)), motions: t.motions, ...(t.motions.length ? { words: t.motions.map(motionWords) } : {}), proposed: Object.values(t.proposed) });
       return text({ whole: plain(d.whole), parts: d.parts.map(plain), ...(d.partsCant ? { partsCant: d.partsCant } : {}) });
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "fab_wear",
+  {
+    annotations: OnThisPc,
+    description:
+      "Fit on Body on a Desk prop (the extension's Fit on Body...): where V wears it, on the game's own female and male bodies: a watch on a wrist, a gadget on the hip as if on a belt, glasses, a ring. " +
+      "action 'spots' lists where things are worn. " +
+      "action 'put' puts the prop at a `spot` on both bodies: a thing that goes round something (wrist, neck, upper arm, finger) has its hole put round the limb and its size made to clear the skin; a thing worn on the skin stands upright with its back against it and its front outwards. The prop's front must be right first. " +
+      "action 'show' answers where it is, how it meets the skin, and a picture of each body asked for: the whole of V, then close from outside and from its side. Look at the picture before you say it fits. " +
+      "action 'adjust' moves it, on one `body` or both: left, up, forward (V's own, cm), out (away from the skin; below 0 presses it in, cm), along (towards the hand or foot on a limb, up elsewhere, cm), around (degrees round the limb, waist or head, turning with it), turn_up, turn_side, turn_front (degrees where it sits, about the line up, left to right, front to back), grow (times its size now) or size (against the prop's own). " +
+      "action 'fit_size' sizes a thing that goes round a limb to it again, where it is now (after along). action 'mirror' moves it to V's other side. action 'match' carries one body's place (`body`) to the other. action 'take_off' forgets it. " +
+      "The place is kept with the prop on the Desk, and an open Fit on Body tab follows. Making it an item V can equip in the game comes in a later version. " +
+      "The first use makes the two bodies from the game's files through REDbridge (about 15 seconds, once; the game needn't run). Free and offline.",
+    inputSchema: {
+      action: z.enum(["spots", "show", "put", "adjust", "fit_size", "mirror", "match", "take_off"]).default("show"),
+      prop: z.string().optional().describe("The Desk prop: its name (fab_desk lists them) or its folder. Needed for all but 'spots'."),
+      spot: z.string().optional().describe("For 'put': a spot's id, or words such as 'watch on the right wrist'. Left where no side is said."),
+      body: z.enum(["female", "male"]).optional().describe("One body only. For 'match', the one to carry from (default female)."),
+      left: z.number().optional(), up: z.number().optional(), forward: z.number().optional(),
+      out: z.number().optional(), along: z.number().optional(), around: z.number().optional(),
+      turn_up: z.number().optional(), turn_side: z.number().optional(), turn_front: z.number().optional(),
+      grow: z.number().positive().max(100).optional(), size: z.number().positive().max(100).optional(),
+      picture: z.boolean().default(true).describe("With a picture of what was done."),
+    },
+  },
+  async ({ action, prop, spot, body, turn_up, turn_side, turn_front, picture, ...by }) => {
+    try {
+      if (action === "spots") return text({ spots: WearSpots.map((s) => ({ spot: s.id, for: s.for })) });
+      if (!prop) throw new Error("Pass prop: a Desk prop's name.");
+      const item = deskItem(prop);
+      if (action === "take_off") return text({ taken_off: takeOff(item, __VERSION__) });
+      if (!DollBodies.every(hasDoll)) {
+        const { call } = await getBridge();
+        for (const b of DollBodies) await makeDoll(call, b, { log });
+      }
+      let notes: string[] = [];
+      if (action === "put") {
+        if (!spot) throw new Error("Pass spot: where it is worn. action 'spots' lists them.");
+        notes = (await wearAt({ item, spot, version: __VERSION__ })).notes;
+      } else if (action === "adjust") {
+        const { left, up, forward, out, along, around, grow, size } = by;
+        const change = { left, up, forward, out, along, around, grow, size, turnUp: turn_up, turnSide: turn_side, turnFront: turn_front };
+        if (Object.values(change).every((v) => v === undefined)) throw new Error("Pass what to change, such as out: 0.5 or around: 20.");
+        await changeWear({ item, body, change });
+      } else if (action === "fit_size") await refitWear(item, body);
+      else if (action === "mirror") await mirrorWear(item, __VERSION__);
+      else if (action === "match") await matchWear({ item, from: body ?? "female" });
+      const worn = await describeWear(item);
+      if (!worn) return text({ worn: null, next: "It isn't on V yet: action 'put' with a spot." });
+      const answer = text({ ...worn, ...(notes.length ? { notes } : {}) });
+      if (!picture) return answer;
+      const which: DollBody[] = body && action !== "match" ? [body] : [...DollBodies];
+      const pictures = [];
+      for (const b of which) pictures.push({ type: "text" as const, text: `On the ${b} body:` }, { type: "image" as const, data: (await drawWorn(item, b)).toString("base64"), mimeType: "image/png" });
+      return { ...answer, content: [...answer.content, ...pictures] };
     } catch (e) {
       return failure(e);
     }

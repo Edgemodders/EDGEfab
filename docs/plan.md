@@ -703,11 +703,11 @@ Read through REDbridge. Only file names so far; the files themselves are read wh
 
 **Each body has its own mesh** (`pwa` for V's female body, `pma` for the male), as the game's do, so an item keeps a place for each.
 
-**Stages (Claude, 2026-12-31; proposed):**
+**Stages (Claude, 2026-12-31; FW1 built on the owner's yes, FW2 and FW3 proposed):**
 
 | Stage | Builds | Passes when |
 |---|---|---|
-| **FW1 The fitting editor** | **Fit on Body...** on a Desk prop: a tab with the game's V body, female or male, and the prop on it. Spots to start from (left or right wrist, belt, chest, back, face, ear, neck), taken from where the game's own things sit. Move, turn and size with handles or numbers, mirror to the other side, each body its own place. The inventory idle and a few movements to see it follow. MCP `fab_wear`, so an assistant can place it from words | A watch sits on the wrist and a gadget on the belt, on both bodies, and follow through the movements |
+| **FW1 The fitting editor** | **Fit on Body...** on a Desk prop: a tab with the game's V body, female or male, and the prop on it. Spots to start from (left or right wrist, belt, chest, back, face, ear, neck), taken from where the game's own things sit. Move, turn and size with handles or numbers, mirror to the other side, each body its own place. The inventory idle and a few movements to see it follow. MCP `fab_wear`, so an assistant can place it from words | A watch sits on the wrist and a gadget on the belt, on both bodies, and follow through the movements. **Built 2026-12-31**, passed offline (33 checks); its VS Code steps to run as a whole (testing.md, "FW1: Fit on Body") |
 | **FW2 The item** | Add to Project writes what V equips: a mesh per body with its bones, its looks with their `_fpp` twins, the entity, the TweakXL record with its slot, name and icon, and ArchiveXL's file. A `wearable` in the Library, which EDGEnpc's Wardrobe can list | Packed, its files read back right |
 | **FW3 In the game** | | V equips the watch and the gadget on both bodies, in first and third person, where they sat in the editor |
 

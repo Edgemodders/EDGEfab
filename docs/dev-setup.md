@@ -48,6 +48,7 @@ F5 in VS Code runs EDGEfab in an extension development host (`.vscode/launch.jso
 | `mikktspace` | 1.1.1 | MIT | MikkTSpace tangents, as Blender makes them; WolvenKit needs tangents. Its `.wasm` is copied beside each bundle by the build |
 | `jpeg-js` | 0.4.4 | BSD-3-Clause | Reads a JPEG color texture in plain JavaScript for Make the Painted Lights Glow, so it works with no game and no REDbridge (Tripo's color textures are JPEG). `npm install -D jpeg-js@0.4.4 -w extensions/edgefab` |
 | `pngjs` | 7.0.0 | MIT | Reads and writes PNG in plain JavaScript: Tripo's normal maps when parts are packed into one picture, and the four views cut from the picture-first sheet. The version EDGEmat uses. `npm install -D pngjs@7.0.0 @types/pngjs@6.0.5 -w extensions/edgefab` |
+| `three`, `@types/three` | 0.170.0 | MIT | The Fit on Body tab's 3D page (`webview/fit.ts`), bundled into `dist/fit.js`; the version REDcode's 3D view uses, installed from npm's cache. `npm install -D -E three@0.170.0 @types/three@0.170.0 -w extensions/edgefab` |
 | `@edgemodders/edgemat-core` | 0.3.2 | MIT | EDGEmat's core: the materials Add to Project makes (above). `npm install -D "@edgemodders/edgemat-core@~0.3.2" -w extensions/edgefab -w packages/edgefab-mcp` (then `~` in both package.json files) |
 | `@modelcontextprotocol/sdk`, `zod` | 1.32, 3.25 | MIT | The MCP server, as EDGEmat's |
 | `esbuild`, `typescript`, `@types/*` | 0.28, 5.9 | MIT, Apache-2.0 | Building and type checks |

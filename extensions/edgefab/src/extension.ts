@@ -19,7 +19,7 @@ import {
   choosePartMaterial, drawnBeforeLive, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
   drawnDecals, partDrawings, swapDrawing, lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
   canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials, keptPartPictures, partPictures,
-  deskDir, viewMotions, type MotionDraft, type ViewMotions,
+  deskDir, DollBodies, makeDoll, wearWords, viewMotions, type MotionDraft, type ViewMotions,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
 } from "./core";
 import { CloseColor, type BridgeCall } from "@edgemodders/edgemat-core";
@@ -31,6 +31,7 @@ import { gameMeshOf, GameAssetsView } from "./gameAssetsView";
 import { libraryAssetOf, libraryPathOf, viewOf, LibraryView } from "./libraryView";
 import { askForKey, clearKey, getKey, hasKeyStore, initKeys, keyOrAsk, keysPlace, knowsWhy, noKeyWhy, setKey, showNoKeyWhy } from "./keys";
 import { closeDecalsUnder, openDecals } from "./decalTab";
+import { closeFitUnder, openFit, restoreFit, type FitTabHooks } from "./fitTab";
 import { closePicturesUnder, openPictures, restorePictures, type PictureTabHooks } from "./pictureTab";
 import { editInBlender, inBlender, stopEditing, undoBlenderEdits } from "./blenderSession";
 import { viewInShadowBox } from "./shadowBoxView";
@@ -1966,6 +1967,7 @@ const showEntry = (entry: DeskEntry): Promise<void> => {
 async function releaseFolder(folder: string): Promise<boolean> {
   const pictures = closePicturesUnder(folder);
   closeDecalsUnder(folder);
+  closeFitUnder(folder);
   // REDcode's openModel tabs are panels with no file to find them by: REDcode closes them.
   const api = redcode();
   const models = typeof api?.closeModel === "function" ? await Promise.resolve(api.closeModel(folder)).catch(() => 0) : 0;
@@ -2120,6 +2122,20 @@ function pictureHooks(view: DeskView): PictureTabHooks {
     make3d: (folder, title, take) => make3d(folder, title, view, take),
     changed: () => view.refresh(),
     log,
+    icon: extensionUri ? vscode.Uri.joinPath(extensionUri, "images", "icon.png") : undefined,
+  };
+}
+
+/** V's dolls are made once, from the game's files. */
+function fitHooks(view: DeskView): FitTabHooks {
+  return {
+    makeDolls: (step) => withBridge("EDGEfab: making V's dolls", async (call, say) => {
+      for (const body of DollBodies) {
+        step(`Making V's ${body} doll from the game's files, once`);
+        await makeDoll(call, body, { log: say });
+      }
+    }, undefined, true),
+    changed: () => view.refresh(),
     icon: extensionUri ? vscode.Uri.joinPath(extensionUri, "images", "icon.png") : undefined,
   };
 }
@@ -2641,6 +2657,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewPanelSerializer("edgefab.pictures", {
       deserializeWebviewPanel: async (panel, state) => restorePictures(panel, state, pictureHooks(view)),
     }),
+    vscode.window.registerWebviewPanelSerializer("edgefab.fit", {
+      deserializeWebviewPanel: async (panel, state) => restoreFit(panel, state, fitHooks(view)),
+    }),
   );
   deskView = view;
   const buildings: BuildingHooks = { withBridge, log, open: (glb) => openIn3D(glb), failed: carFailed, version, refresh: () => view.refresh(), release: releaseFolder,
@@ -2916,6 +2935,10 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showErrorMessage(`EDGEfab: ${e instanceof Error ? e.message : String(e)}`);
       }
     }),
+    vscode.commands.registerCommand("edgefab.fitOnBody", (item: unknown) => {
+      const entry = entryOf(item);
+      if (entry?.prepared) openFit(entry.folder, fitHooks(view));
+    }),
     vscode.commands.registerCommand("edgefab.gameMaterial", async (item: unknown) => {
       const entry = entryOf(item);
       if (entry?.prepared) await gameMaterialDeskPart(entry, view, partRowOf(item));
@@ -3080,8 +3103,10 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!title || title === entry.title) return;
       let picturesOpen = false;
       let wasOpen = false;
+      let fitOpen = false;
       try {
         picturesOpen = closePicturesUnder(entry.folder);
+        fitOpen = closeFitUnder(entry.folder);
         wasOpen = await releaseFolder(entry.folder);
         const r = await renameItem(entry.folder, title, { version });
         log(`Renamed ${entry.title} to ${title}${r.renamed ? `: ${path.basename(r.folder)}` : ""}`);
@@ -3089,12 +3114,14 @@ export function activate(context: vscode.ExtensionContext): void {
         const now = listDesk().find((e) => e.folder === r.folder);
         if (wasOpen && now?.model) void openIn3D(now.model, now.preview);
         if (picturesOpen && now) showPictures(now.folder, view);
+        if (fitOpen && now) openFit(now.folder, fitHooks(view));
       } catch (e) {
         log(`Rename failed: ${message(e)}`);
         void vscode.window.showErrorMessage(`EDGEfab: ${message(e)}`);
         // Put back what was closed for the move, on the item as it still is.
         if (fs.existsSync(entry.folder)) {
           if (picturesOpen) showPictures(entry.folder, view);
+          if (fitOpen) openFit(entry.folder, fitHooks(view));
           if (wasOpen && entry.model) void openIn3D(entry.model, entry.preview);
         }
       }

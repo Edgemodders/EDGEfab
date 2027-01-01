@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { OpenRows, ViewQuery } from "./viewQuery";
 import {
   describeLook, deskDir, editState, findLook, fixState, glowWords, lookChanges, ownLooks, plainLook, readPictures, readPrepared, readVehicleItem, readWeather, vehicleName, vehicleRaw,
-  partMaterialsView, plainChoice, readPartMaterials, canUndoMatch, motionWords, readMotions,
+  partMaterialsView, plainChoice, readPartMaterials, canUndoMatch, motionWords, readMotions, wearWords,
   buildingName, buildingRaw, describePlan, KitStyles, readBuilding, type BuildingRecord,
   type EditRecord, type MotionRecord, type PartChoice, type FixRecord, type PictureTake, type PrepareResult, type VehicleRecord, type WeatherLook,
 } from "./core";
@@ -46,6 +46,8 @@ export interface DeskEntry {
   gameMaterials?: Record<string, PartChoice>;
   /** What moves by itself in the game (MOb). */
   motion?: MotionRecord;
+  /** Where V wears it, in words (Fit on Body). */
+  worn?: string;
   /** The last Match Materials can be undone (GM6). */
   matched?: boolean;
   /** Its parts the modder locked, by material. */
@@ -103,7 +105,7 @@ export function listDesk(base = deskDir()): DeskEntry[] {
       const looks = prepared ? readWeather(raw).looks : [];
       const gameMaterials = prepared ? readPartMaterials(raw).parts : undefined;
       const lockedParts = prepared ? readPartMaterials(raw).locked : undefined;
-      entries.push({ folder, id: asset.id, name, title: asset.name ?? name, license: asset.license, madeFrom: asset.madeFrom, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, motion: prepared ? readMotions(raw) : undefined, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
+      entries.push({ folder, id: asset.id, name, title: asset.name ?? name, license: asset.license, madeFrom: asset.madeFrom, prepared, preview, model, picture, pictureWords, library: asset.library, fixed, edited, looks, gameMaterials, lockedParts, motion: prepared ? readMotions(raw) : undefined, worn: prepared ? wearWords(raw) : undefined, matched: prepared ? canUndoMatch(raw) : false, at: fs.statSync(folder).mtimeMs });
     } catch {
       // not one of ours, or half written
     }
@@ -276,6 +278,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       }
       for (const note of p.notes) lines.push({ kind: "line", label: note, icon: "info", tooltip: note });
     }
+    if (entry.worn) lines.push({ kind: "line", label: entry.worn, icon: "person", tooltip: "Where V wears it: Fit on Body... shows and moves it." });
     if (entry.library) lines.push({ kind: "line", label: `In the Library, version ${entry.library.version}`, detail: entry.library.path, icon: "library", tooltip: `${entry.library.path}
 Add to Library again updates it there, one version up.` });
     return [...lines, ...this.licenseLine(entry)];

@@ -96,6 +96,11 @@ export {
   addMotion, describeMotions, hasMotion, motionsWords, planMotion, readMotions, removeMotion, viewMotions, PivotWords, MotionError,
   type MotionDraft, type MotionPlan, type MotionRecord, type MotionTarget, type PivotPlace, type PropMotion, type ViewMotion, type ViewMotions,
 } from "./propMotion";
+export { DollBodies, DollClips, DollError, dollFile, hasDoll, makeDoll, readDoll, type Doll, type DollBody } from "./doll";
+export {
+  changeWear, describeWear, drawWorn, findSpot, guessSpot, matchWear, mirrorWear, readWear, refitWear, restoreWear, setPlace, spotFrame, takeOff, wearAt, wearFile, wearOutOfDate, wearProp, wearWords, WearError, WearSpots,
+  type WearChange, type WearPlace, type WearRecord, type WearSpot,
+} from "./wear";
 export { motionWords, readMotion, AxisWords, MotionDefaults, type Axis, type Motion, type MotionKind, type Piece } from "./motion";
 export { isWear, maskId, PaintWords, sortPaint, SortSize, WearKinds, type PaintKind, type PaintLayer, type PaintSort, type Where } from "./paintSort";
 export { drawingOf, drawnNow, lookPainted, maskFile, paintedDir, paintedOn, PaintedOnError, plainThing, readPaintedOn, regionsOf, sayPainted, thinWear, thingsOn, writePaintedOn, type PaintedOn, type PaintedRegion, type PaintedThing } from "./paintedOn";

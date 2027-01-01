@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("../../", import.meta.url)));
 const extension = process.argv.includes("--extension");
-const maps = [join(root, "extensions/edgefab/dist/extension.js.map"), join(root, "extensions/edgefab/dist/mcp/edgefab-mcp.cjs.map")];
+const maps = [join(root, "extensions/edgefab/dist/extension.js.map"), join(root, "extensions/edgefab/dist/fit.js.map"), join(root, "extensions/edgefab/dist/mcp/edgefab-mcp.cjs.map")];
 if (!extension) maps.push(join(root, "packages/edgefab-mcp/dist/server.cjs.map"));
 const out = extension ? join(root, "extensions/edgefab/THIRD-PARTY-NOTICES.txt") : join(root, "dist/THIRD-PARTY-NOTICES.txt");
 

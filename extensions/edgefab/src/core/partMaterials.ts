@@ -780,7 +780,7 @@ export interface PartLook {
   locked?: boolean;
 }
 
-interface Tri {
+export interface Tri {
   /** Three corners, x y z each, in the model's space (glTF: Y up, the prop's front towards -Z). */
   p: number[];
   uv?: number[];
@@ -788,22 +788,35 @@ interface Tri {
   look?: { tex?: Pixels; factor: number[] };
 }
 
+/** One view of a drawing. */
+export interface DrawView {
+  /** Degrees round the model from its front, and up (below 0 looks down on it). */
+  yaw: number;
+  pitch: number;
+  /** What to look at, and how many metres across the picture is; the whole of it otherwise. */
+  at?: [number, number, number];
+  across?: number;
+}
+const TwoViews: DrawView[] = [{ yaw: 0, pitch: 0 }, { yaw: -35, pitch: -22 }];
+
 /**
- * A part drawn by itself, a plain software drawing (no GPU): two views side by side, `size` square each, from the front
- * (the prop's -Z) and from three quarters to its right and above. Its painted texture (nearest texel) under a light from
- * the upper left; the background dark grey. Good enough to tell what a part is and how it's painted, not a look render.
+ * Triangles drawn plainly in software (no GPU), one view beside another, `size` square each: a part from the front (the
+ * prop's -Z) and from three quarters to its left and above, unless other views are asked for. Its painted texture
+ * (nearest texel) under a light from the upper left; the background dark grey. Good enough to tell what a part is and
+ * how it's painted, not a look render.
  */
-function drawPart(geo: Tri[], size: number): Buffer {
-  const img = new Uint8Array(size * 2 * size * 4);
+export function drawPart(geo: Tri[], size: number, views: DrawView[] = TwoViews): Buffer {
+  const wide = size * views.length;
+  const img = new Uint8Array(wide * size * 4);
   for (let i = 0; i < img.length; i += 4) img.set([38, 40, 43, 255], i);
   const light = (() => {
     const l = [-0.45, 0.6, -0.65];
     const n = Math.hypot(...l);
     return l.map((x) => x / n);
   })();
-  [[0, 0], [35, 22]].forEach(([yawDeg, pitchDeg], view) => {
-    const yaw = (yawDeg * Math.PI) / 180, pitch = (pitchDeg * Math.PI) / 180;
-    // Turned about Y (its right side towards the viewer), then tipped so the top shows; seen along +Z from -Z, so the
+  views.forEach((how, view) => {
+    const yaw = (how.yaw * Math.PI) / 180, pitch = (how.pitch * Math.PI) / 180;
+    // Turned about Y, then tipped; seen along +Z from -Z, so the
     // screen's right is the model's -X.
     const turn = (x: number, y: number, z: number): number[] => {
       const x1 = x * Math.cos(yaw) - z * Math.sin(yaw), z1 = x * Math.sin(yaw) + z * Math.cos(yaw);
@@ -814,6 +827,10 @@ function drawPart(geo: Tri[], size: number): Buffer {
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const tri of pts) for (const [x, y] of tri) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
     if (x0 === Infinity) return;
+    if (how.at && how.across) {
+      const [cx, cy] = turn(...how.at), h = how.across / 2;
+      [x0, y0, x1, y1] = [cx - h, cy - h, cx + h, cy + h];
+    }
     const scale = (size * 0.9) / Math.max(x1 - x0, y1 - y0, 1e-6);
     const ox = view * size + size / 2 - ((x0 + x1) / 2) * scale, oy = size / 2 + ((y0 + y1) / 2) * scale;
     const depth = new Float32Array(size * size).fill(Infinity);
@@ -851,12 +868,12 @@ function drawPart(geo: Tri[], size: number): Buffer {
             const k = (ty * tex.width + tx) * 4;
             rgb = [0, 1, 2].map((q) => tex.data[k + q] * Math.pow(factor[q], 1 / 2.2));
           }
-          img.set([Math.min(255, rgb[0] * shade), Math.min(255, rgb[1] * shade), Math.min(255, rgb[2] * shade), 255], (y * size * 2 + x) * 4);
+          img.set([Math.min(255, rgb[0] * shade), Math.min(255, rgb[1] * shade), Math.min(255, rgb[2] * shade), 255], (y * wide + x) * 4);
         }
       }
     });
   });
-  return encodePng({ width: size * 2, height: size, data: img });
+  return encodePng({ width: wide, height: size, data: img });
 }
 
 /** The triangles a material's primitives cover in UV space, as a mask `size` square (1 where the part uses the texture). */
@@ -1079,6 +1096,11 @@ export async function describeParts(item: string, opts: { pictures?: boolean; pi
  * look at a Desk prop, or its game materials' view, without the game or REDcode. Full detail only.
  */
 export async function drawModel(file: string, size = 384): Promise<Buffer> {
+  return drawPart(await trianglesOf(file), size);
+}
+
+/** A model's triangles at full detail, each with its material's color, to draw. */
+export async function trianglesOf(file: string): Promise<Tri[]> {
   const doc = await new NodeIO().setLogger(quiet).registerExtensions(ALL_EXTENSIONS).read(file);
   const looks = new Map<unknown, Tri["look"]>();
   const lookOf = (mat: ReturnType<NonNullable<ReturnType<typeof doc.getRoot>>["listMaterials"]>[number] | null): Tri["look"] => {
@@ -1119,5 +1141,5 @@ export async function drawModel(file: string, size = 384): Promise<Buffer> {
       }
     }
   }
-  return drawPart(geo, size);
+  return geo;
 }
