@@ -258,6 +258,15 @@ const writeJson = async (call: BridgeCall, outFile: string, json: Json): Promise
   if (!fs.existsSync(outFile)) throw new AddError(`REDbridge didn't write ${path.basename(outFile)}.`);
 };
 
+/** Takes away these folders where they are empty, one that still holds something stays (rmdir refuses it). */
+const dropEmpty = (dirs: Iterable<string>) => {
+  for (const d of dirs) try {
+    fs.rmdirSync(d);
+  } catch {
+    // not empty, or gone already
+  }
+};
+
 /** The last add's worn files, read before a new add writes over its record. */
 export function lastWorn(record: string): WornRecord | undefined {
   try {
@@ -277,6 +286,7 @@ export async function addWorn(req: AddRequest, added: AddResult, before: WornRec
       const file = path.resolve(project.dir, f);
       if (!keep.has(file.toLowerCase()) && file.startsWith(path.resolve(project.dir) + path.sep)) fs.rmSync(file, { force: true });
     }
+    dropEmpty(new Set((before?.files ?? []).map((f) => path.dirname(path.resolve(project.dir, f))).filter((d) => path.basename(d) === "worn")));
   };
   if (!wear || !prepared || !DollBodies.some((b) => wear.bodies[b])) {
     if (before) {
@@ -458,7 +468,10 @@ export async function writeWornShared(project: ProjectFolders, call: BridgeCall)
   const tweaks = path.join(project.dir, "source", "resources", "r6", "tweaks");
   for (const m of fs.existsSync(tweaks) ? fs.readdirSync(tweaks) : []) {
     const f = sharedFiles(project, m);
-    if (!mods.includes(m) && fs.existsSync(f.yaml)) for (const file of [f.yaml, onDisk(project.archive, f.factory), onDisk(project.archive, f.texts)]) fs.rmSync(file, { force: true });
+    if (mods.includes(m) || !fs.existsSync(f.yaml)) continue;
+    const files = [f.yaml, onDisk(project.archive, f.factory), onDisk(project.archive, f.texts)];
+    for (const file of files) fs.rmSync(file, { force: true });
+    dropEmpty(new Set(files.map((x) => path.dirname(x))));
   }
   if (!all.length) {
     fs.rmSync(xl, { force: true });

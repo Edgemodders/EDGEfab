@@ -168,6 +168,8 @@ try {
       core.takeOff(item(n));
       await core.addToProject({ item: item(n), project, call, name: n });
     }
+    const folders = fs.readdirSync(path.join(proj, "source"), { recursive: true, withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(e.parentPath ?? e.path, e.name));
+    check("nor an empty folder", !folders.some((d) => /[\\/](worn|edgefab)$|tweaks[\\/]./.test(d)), folders.filter((d) => !fs.readdirSync(d).length).map((d) => path.relative(proj, d)).join(", "));
     check("the last one off: nothing of it left", !files(proj).some((f) => /\/worn\/|edgefab_items|\/edgefab\/items/.test(f)), files(proj).filter((f) => /\/worn\/|edgefab_items|\/edgefab\/items/.test(f)).join(", "));
   }
 } finally {

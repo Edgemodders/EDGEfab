@@ -21,7 +21,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
 | [FW1: Fit on Body](#fw1-fit-on-body) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by Claude in a test window, then EDGEweb's script | FW | 2026-12-31 | Part A **pass** (33 checks). Part B **pass**, all 8 steps (EDGEweb by script, step 3 after a fix) |
-| [FW2: The item](#fw2-the-item) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by EDGEweb's script | FW | 2026-12-31 | Part A **pass** (72 checks). Part B **not run** |
+| [FW2: The item](#fw2-the-item) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by EDGEweb's script | FW | 2026-12-31 | Part A **pass** (73 checks). Part B **pass**, all 7 steps (EDGEweb by script) |
 | [FW3: Worn in the game](#fw3-worn-in-the-game) | In the game, by the owner or EDGEweb | FW | | **Not run**: its test mod is in EDGEdeck's library, off |
 | [FSd: A building into the city](#fsd-a-building-into-the-city) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script; the game | FS | 2026-12-31 | Part A **pass** (38 checks). Part B **pass** (6 steps, step 3 again after its wait was mended). Part C: steps 1 to 5 **pass** (step 2 after a fix: the solid broke once); step 6 not run |
 | [FSc: A building's looks and weathering](#fsc-a-buildings-looks-and-weathering) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (37 checks). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix |
@@ -188,15 +188,17 @@ The second stage of Wearables ([plan](plan.html#wearables-the-owner-2026-12-07))
 | 1 | The watch, **Fit on Body...**, scroll to **In the game**; give it a name and a description | The prop's own name greyed until then; the slot **Left wrist**; a line saying what it takes the place of without Equipment-EX |
 | 2 | **Equipment-EX slot**: **Left hand**; **Undo** | The slot changes, and is back |
 | 3 | **Worn on**: **Right wrist** | The slot follows: **Right wrist**. The name and description stay |
-| 4 | **Add to Project...** on the watch | The message also says V can wear it and where, with **Copy Item Command** |
+| 4 | **Add to Project** on the watch | The message also says V can wear it and where, with **Copy Item Command** |
 | 5 | Press **Copy Item Command** | The clipboard holds `Game.AddToInventory("Items.<mod>_watch", 1)` |
 | 6 | The Project view | The watch's row says "V can wear it"; its tooltip names the item; **Copy Item Command** in its menu and not in the menu of a prop V doesn't wear. Its worn meshes aren't listed under Meshes |
-| 7 | **Take Off** in the tab, then **Add to Project...** again | The prop stays; the row no longer says "V can wear it"; no `worn` files in the project |
+| 7 | **Take Off** in the tab, then **Add to Project** again | The prop stays; the row no longer says "V can wear it"; no `worn` files in the project |
 
 | Run | Date | Build | Result |
 |---|---|---|---|
 | 1, part A | 2026-12-31 | main, as built; REDbridge 0.26.0 | **Pass**: 72 checks in about 30 s. Found on the way: a look's icon came out without its decal, and the front of a prop was dark in its icon; both mended. FW1's 33 checks, and the Project view's, rename, looks, game props' and motion's pass again |
 | 1, in a test window | 2026-12-31 | main, as built (driven by Claude) | Steps 1 and 2 **as expected**. To be run as a whole |
+| 1, part B | 2026-12-31 | `5b5227c`, the test package; REDbridge 0.25.0; EDGEweb by script | **Pass**, all 7 steps. Small: after step 7 four empty folders stayed behind (`worn` twice, `<mod>\edgefab`, `r6\tweaks\<mod>`) |
+| 2, part A | 2026-12-31 | main, after `5b5227c` | **Pass**: 73 checks. The empty folders go too, only when nothing else is in them |
 
 ## FW3: Worn in the game
 
