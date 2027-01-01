@@ -24,7 +24,7 @@ import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
 import { normalOf } from "./matchBuild";
-import { canDrawOn, decalsOn, drawingPicture, drawingsOn, makeDecal, writeDrawingPatch, writeSwapPatch, type Drawing } from "./drawings";
+import { canDrawOn, decalsOn, drawingPicture, drawingsOn, giveFinish, makeDecal, writeDrawingPatch, writeSwapPatch, type Drawing } from "./drawings";
 import { encodePng } from "./pixels";
 import { onDisk } from "./gamePath";
 import { layersOf, putMasksUnder, putNormalUnder } from "./weatherOver";
@@ -814,7 +814,8 @@ async function addProp(req: AddRequest): Promise<AddResult> {
     try {
       fs.writeFileSync(picture, encodePng(drawingPicture(itemRaw, d.of)));
       const r = await makeDecal(bridgeOver(req.call), req.project.archive, { from: { picture }, folder, name: d.entry });
-      for (const f of r.written) written.add(rel(onDisk(req.project.archive, f)));
+      const shine = await giveFinish(itemRaw, d.of.material, req.project.archive, r.written.find((f) => /\.mi$/i.test(f)), req.call);
+      for (const f of [...r.written, ...shine]) written.add(rel(onDisk(req.project.archive, f)));
     } finally {
       fs.rmSync(path.dirname(picture), { recursive: true, force: true });
     }

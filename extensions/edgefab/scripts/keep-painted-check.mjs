@@ -1,7 +1,7 @@
 // GM8d Keep as Painted (docs/testing.md, "GM8: What's painted on a part"): a crate in green paint with a paper notice and
 // a tin plate on it, nothing of them called a drawing. The notice lies over a seam of the texture, its right half turned
 // on its side there. Clicked, it is found whole, its letters in it; kept through Match Materials, in the 3D view and in a
-// project; made bigger and smaller; kept through a second match and a rename; given back. Needs REDbridge and the game's
+// project, its own gloss and metal with it (the paper dull, the tin shiny); made bigger and smaller; kept through a second match and a rename; given back. Needs REDbridge and the game's
 // files, not the game running, and npm run build:edgemat until edgemat-core 0.6.
 // Usage: node scripts/keep-painted-check.mjs [--keep]
 import { createRequire } from "node:module";
@@ -33,6 +33,8 @@ const pieces = [
   { at: (a, b) => [b * 0.5, a - 0.5, -0.5], n: [0, 0, -1] }, // turned: across the picture is up the crate
   ...[[0, -1], [0, 1], [1, -1], [1, 1], [2, 1]].map(([axis, side]) => ({ at: sideAt(axis, side), n: [0, 1, 2].map((k) => (k === axis ? side : 0)) })),
 ];
+/** How rough and how metal each is, 0 to 255: paper, tin, and the crate's paint. */
+const finish = ([x, y, z]) => (z < -0.499 && within(Notice, x, y) ? [240, 0] : z < -0.499 && within(Plate, x, y) ? [40, 250] : [150, 20]);
 const noise = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) - 0.5; };
 // On the front: a paper notice, 24 by 32 cm round (0.02, 0.1), with lines of text and a red bar; a tin plate, 10 by 6 cm.
 const Notice = { x: 0.02, y: 0.1, w: 0.24, h: 0.32 }, Plate = { x: -0.34, y: -0.32, w: 0.1, h: 0.06 };
@@ -49,10 +51,11 @@ const painted = ([x, y, z]) => {
   }
   return [74, 92, 70];
 };
-const img = new PNG({ width: Size, height: Size });
+const img = new PNG({ width: Size, height: Size }), orm = new PNG({ width: Size, height: Size });
 for (let y = 0; y < Size; y++) for (let x = 0; x < Size; x++) {
   const u = (x + 0.5) / Size / Cell, v = (y + 0.5) / Size / Cell, p = pieces[Math.floor(v) * Cells + Math.floor(u)];
   const q = (w) => Math.max(0, Math.min(1, ((w % 1) - Rim) / (1 - 2 * Rim))), c = p ? painted(p.at(q(u), q(v))) : [0, 0, 0];
+  orm.data.set([255, ...(p ? finish(p.at(q(u), q(v))) : [255, 0]), 255], (y * Size + x) * 4);
   img.data.set([...c.map((k) => Math.round(k + (p ? noise(x, y) * 8 : 0))), 255], (y * Size + x) * 4);
 }
 const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene();
@@ -68,7 +71,8 @@ const acc = (type, a) => doc.createAccessor().setType(type).setArray(a).setBuffe
       idx.push(...(out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((o) => at + o));
     }
   });
-  const mat = doc.createMaterial("body").setBaseColorTexture(doc.createTexture("c").setImage(new Uint8Array(PNG.sync.write(img))).setMimeType("image/png")).setRoughnessFactor(0.6).setMetallicFactor(0.2);
+  const mat = doc.createMaterial("body").setBaseColorTexture(doc.createTexture("c").setImage(new Uint8Array(PNG.sync.write(img))).setMimeType("image/png"))
+    .setMetallicRoughnessTexture(doc.createTexture("orm").setImage(new Uint8Array(PNG.sync.write(orm))).setMimeType("image/png")).setRoughnessFactor(1).setMetallicFactor(1);
   scene.addChild(doc.createNode("body").setMesh(doc.createMesh("body").addPrimitive(doc.createPrimitive()
     .setAttribute("POSITION", acc("VEC3", new Float32Array(P))).setAttribute("NORMAL", acc("VEC3", new Float32Array(N))).setAttribute("TEXCOORD_0", acc("VEC2", new Float32Array(U)))
     .setIndices(acc("SCALAR", new Uint16Array(idx))).setMaterial(mat))));
@@ -107,6 +111,17 @@ const fit = (id, r) => {
   }
   return { covers: on / of, past: out / of };
 };
+/** The roughness and metal drawn at a place on the crate's front, 0 to 255: in the view, and over the live material where its mask is. */
+const shineAt = async (x, y) => {
+  const r = (await core.wornMaterials(raw()))[material()], at = (png, channel = 0) => {
+    const p = PNG.sync.read(Buffer.from(png)), a = x < 0 ? (x + 0.5) * 2 : y + 0.5, b = x < 0 ? y + 0.5 : x * 2;
+    const u = ((x < 0 ? 0 : 1) + Rim + a * (1 - 2 * Rim)) * Cell, v = (Rim + b * (1 - 2 * Rim)) * Cell;
+    return p.data[(Math.floor(v * p.height) * p.width + Math.floor(u * p.width)) * 4 + channel];
+  };
+  const live = core.liveOf(r)?.textures?.edgefabOverShine?.png;
+  return { rough: at(r.roughness), metal: at(r.metalness), live: live && { rough: at(live, 0), metal: at(live, 1), on: at(live, 2) } };
+};
+const close = (a, b) => Math.abs(a - b) < 12;
 const bridge = await core.startBridge();
 try {
   const part = (await core.describeParts(made.folder))[0].name;
@@ -139,7 +154,7 @@ try {
   // ---- matched ---------------------------------------------------------------------------------------------------------
   const match = async () => { await core.matchMaterials({ item: made.folder, call: bridge.call, parts: [part], partWords: { [part]: "metal painted" } }); };
   await match();
-  const bare = await seen();
+  const bare = await seen(), dull = await shineAt(-0.03, 0.05), plain = await shineAt(Plate.x, Plate.y);
   check("matched with nothing kept, the notice is gone", bare.red < 0.001 && bare.live.red < 0.001, `red ${bare.red.toFixed(4)}`);
   t = Date.now();
   const kept = await click(-0.03, 0.05);
@@ -148,6 +163,9 @@ try {
   check("over the live material too", s1.live.paper > 0.003 && s1.live.red > 0.0008, `paper ${s1.live.paper.toFixed(4)}`);
   const plate = await click(Plate.x, Plate.y);
   const h = fit(plate.kept.id, Plate);
+  const onPaper = await shineAt(-0.03, 0.05), onTin = await shineAt(Plate.x, Plate.y), beside = await shineAt(-0.4, 0.3);
+  check("each keeps its own gloss and metal: dull paper, shiny tin", close(onPaper.rough, 240) && onPaper.metal < 12 && close(onTin.rough, 40) && close(onTin.metal, 250), `paper ${onPaper.rough} and ${onPaper.metal} (was ${dull.rough} and ${dull.metal}), tin ${onTin.rough} and ${onTin.metal} (was ${plain.rough} and ${plain.metal})`);
+  check("over the live material too, and only there", !!onTin.live && close(onTin.live.rough, 40) && close(onTin.live.metal, 250) && onTin.live.on > 200 && onPaper.live.on > 200 && beside.live.on < 20, JSON.stringify(onTin.live));
   check("a small plate beside it is kept as well", core.readPaintedOn(raw(), material()).kept.length === 2 && h.covers > 0.9 && h.past < 0.6, `${(h.covers * 100).toFixed(0)}% of it, ${(h.past * 100).toFixed(0)}% past it, size ${plate.kept.size} of ${plate.sizes}`);
 
   // ---- bigger, smaller, by side and spot ---------------------------------------------------------------------------------
@@ -159,6 +177,17 @@ try {
   const spot = await core.keepAsPainted({ item: made.folder, part, at: { side: "front", spot: [0.5, 0.6] }, instead: big.kept.id });
   const k = fit(spot.kept.id, Notice);
   check("the same by a side and a spot on it", k.covers > 0.93 && k.past < 0.12, `${(k.covers * 100).toFixed(0)}%, ${(k.past * 100).toFixed(0)}% past`);
+
+  // The next sizes named are ones that look different, and a kept thing is found again by its place in the picture.
+  const same = (a, b) => Math.round(a.width * 100) === Math.round(b.width * 100) && Math.round(a.height * 100) === Math.round(b.height * 100);
+  const told = [];
+  let at = spot.kept;
+  while (at.smaller && told.length < 20) { const next = (await core.keepAsPainted({ item: made.folder, part, at: { uv: at.at }, size: at.smaller, instead: at.id })).kept; told.push([at, next]); at = next; }
+  while (at.bigger && told.length < 40) { const next = (await core.keepAsPainted({ item: made.folder, part, at: { uv: at.at }, size: at.bigger, instead: at.id })).kept; told.push([at, next]); at = next; }
+  const alike = told.filter(([a, b]) => same(a, b));
+  check("Bigger and Smaller later, from its own place, each step another size", told.length > 1 && alike.length <= 1 && core.readPaintedOn(raw(), material()).kept.length === 2, `${told.length} steps of ${spot.sizes} sizes: ${told.map(([, b]) => `${Math.round(b.width * 100)} x ${Math.round(b.height * 100)}`).join(", ")}`);
+  const back = await core.keepAsPainted({ item: made.folder, part, at: { uv: at.at }, size: spot.kept.size, instead: at.id });
+  check("and back to what it was", back.kept.id === spot.kept.id);
 
   const s1b = await seen();
 
@@ -172,6 +201,10 @@ try {
   const root = JSON.parse((await bridge.call("cr2w.fileToJson", { file: path.join(dir, "source", "archive", ...added.mesh.split("\\")) })).json).Data.RootChunk;
   const chunks = root.appearances[0].Data.chunkMaterials.map((x) => x.$value), entry = chunks.find((x) => /_drawing$/.test(x));
   check("Add to Project puts it over the game material, as a decal", !!entry && chunks.length > 1, [...new Set(chunks)].join(" "));
+  const folderOf = path.join(dir, "source", "archive", ...path.win32.dirname(added.mesh).split("\\"));
+  const values = Object.assign({}, ...JSON.parse((await bridge.call("cr2w.fileToJson", { file: path.join(folderOf, `${entry}.mi`) })).json).Data.RootChunk.values);
+  const tex = (n) => path.join(dir, "source", "archive", ...(values[n]?.DepotPath.$value ?? "none").split("\\"));
+  check("its gloss and metal in the decal's material", values.RoughnessMetalnessAlpha === 1 && fs.existsSync(tex("RoughnessTexture")) && fs.existsSync(tex("MetalnessTexture")), Object.keys(values).join(" "));
   const out = await new NodeIO().read(added.raw);
   const patch = out.getRoot().listMeshes().find((m) => m.listPrimitives()[0].getMaterial().getName() === entry);
   const P = patch?.listPrimitives()[0].getAttribute("POSITION");
@@ -192,8 +225,9 @@ try {
   const partNow = (await core.describeParts(made.folder))[0].name;
   const one = await core.unkeep({ item: made.folder, part: partNow, id: spot.kept.id });
   if (!one.drawn) await core.showPartMaterials({ item: made.folder, call: bridge.call });
-  const s4 = await seen();
+  const s4 = await seen(), dullNow = await shineAt(-0.03, 0.05), tinNow = await shineAt(Plate.x, Plate.y);
   check("given back, the game material is there again", one.gone === 1 && s4.red < 0.001 && core.readPaintedOn(raw(), material()).kept.length === 1, `red ${s4.red.toFixed(4)}, ${one.drawn ? "at once" : "drawn again"}`);
+  check("with the game material's own gloss, the tin's still its own", close(dullNow.rough, dull.rough) && close(dullNow.metal, dull.metal) && close(tinNow.metal, 250), `${dullNow.rough} and ${dullNow.metal}`);
   await core.unkeep({ item: made.folder, part: partNow });
   check("all of them, and no decal is left", !core.readPaintedOn(raw(), material()).kept && core.drawingsOn(raw()).length === 0);
   check("one that isn't there is refused", /Nothing/.test(await refusal(() => core.unkeep({ item: made.folder, part: partNow, id: "none" }))));

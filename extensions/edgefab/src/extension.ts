@@ -17,7 +17,7 @@ import {
   changeLook, deleteLook, findLook, lookChanges, lookPaints, lookPieces, newLook, ownLooks, paintLook, paintStem, partPieces, unpaintLook, type VehiclePart,
   carPaintsToWeather, unweatherCar, weatherCar, CarDecalSides, decalCar, undecalCar, addCarLook, carLooksInProject, carLookTitle, removeCarLook,
   choosePartMaterial, drawnBeforeLive, findPartMaterials, plainChoice, CoverageWords, DefaultMicroblends, WearPatterns, readPartMaterials, partMaterialsView, showPartMaterials, describeParts, matchMaterials, undoMatch,
-  drawnDecals, partDrawings, swapDrawing, keepAsPainted, unkeep, type Redrawn, lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedOn, type PaintKind,
+  drawnDecals, partDrawings, swapDrawing, keepAsPainted, unkeep, type Redrawn, lookPainted, PaintWords, plainThing, readPaintedOn, sayPainted, thingsOn, type PaintedKeep, type PaintedOn, type PaintKind,
   canMatch, canUndoMatch, isLocked, keepOwnPicture, lockPart, wornMaterials, keptPartPictures, partPictures,
   deskDir, DollBodies, makeDoll, wearWords, viewMotions, type MotionDraft, type ViewMotions,
   type AssetRecord, type LayerPartCall, type Collision, type Detail, type GlowResult, type LibraryAsset, type MadeModel, type ProjectFolders, type TextToModel, type TripoPlan, type ViewName,
@@ -1373,7 +1373,7 @@ async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string)
       const thing = await vscode.window.showQuickPick(
         [
           ...things.map((t, i) => ({ label: t.kind === "base" ? "Part of the main surface" : PaintWords[t.kind], description: `${Math.max(1, Math.round(t.share * 100))}% of the part, ${t.color}`, detail: t.found ? `Found as ${PaintWords[t.found].toLowerCase()}` : undefined, i })),
-          ...kept.map((k, i) => ({ label: "Kept as Painted", description: cmWords(k), detail: "You kept this as it is. Pick it to give it back to the game material", i: KeptRow + i })),
+          ...kept.map((k, i) => ({ label: "Kept as Painted", description: cmWords(k), detail: k.bigger || k.smaller ? "You kept this as it is. Pick it to keep more or less of it, or to give it back" : "You kept this as it is. Pick it to give it back to the game material", i: KeptRow + i })),
           ...(things.some((t) => t.kind === "drawing") ? [{ label: "$(replace-all) Swap for Game Decals...", description: undefined, detail: "Pick the game's own graffiti, signs and logos in place of what is drawn on it", i: -2 }] : []),
           ...(changed ? [{ label: "$(check) Match It Again", description: undefined, detail: undefined, i: -1 }] : []),
         ],
@@ -1386,9 +1386,7 @@ async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string)
       }
       if (thing.i < 0) break;
       if (thing.i >= KeptRow) {
-        const gone = kept[thing.i - KeptRow];
-        await changeKept(entry, view, part, (beforeView) => unkeep({ item: entry.folder, part, id: gone.id, beforeView }));
-        kept = kept.filter((k) => k !== gone);
+        kept = await changeKeptRow(entry, view, part, kept, kept[thing.i - KeptRow]);
         if (!things.length && !kept.length) break;
         continue;
       }
@@ -1409,6 +1407,26 @@ async function paintedOnDeskPart(entry: DeskEntry, view: DeskView, part: string)
 
 const KeptRow = 1000;
 const cmWords = (k: { width: number; height: number }) => `${Math.max(1, Math.round(k.width * 100))} \u00d7 ${Math.max(1, Math.round(k.height * 100))} cm`;
+
+/** A kept thing picked in Painted On: larger, smaller, or given back. Answers what is kept now. */
+async function changeKeptRow(entry: DeskEntry, view: DeskView, part: string, kept: PaintedKeep[], one: PaintedKeep): Promise<PaintedKeep[]> {
+  for (;;) {
+    const { at, bigger, smaller } = one;
+    const pick = !at || !(bigger || smaller) ? { to: 0 } : await vscode.window.showQuickPick([
+      ...(bigger ? [{ label: "$(add) Bigger", detail: "Keep more round it", to: bigger }] : []),
+      ...(smaller ? [{ label: "$(remove) Smaller", detail: "Keep less of it", to: smaller }] : []),
+      { label: "$(discard) Give Back", detail: "The game material goes over it again", to: 0 },
+    ], { title: `EDGEfab: kept on ${part} as painted, ${cmWords(one)}`, ignoreFocusOut: true });
+    if (!pick) return kept;
+    if (!pick.to || !at) {
+      await changeKept(entry, view, part, (beforeView) => unkeep({ item: entry.folder, part, id: one.id, beforeView }));
+      return kept.filter((k) => k !== one);
+    }
+    const was = one;
+    one = (await changeKept(entry, view, part, (beforeView) => keepAsPainted({ item: entry.folder, part, at: { uv: at }, size: pick.to, instead: was.id, beforeView }))).kept;
+    kept = kept.filter((k) => k.id !== one.id).map((k) => (k === was ? one : k));
+  }
+}
 
 /** A change to what a part keeps as painted, shown on its Desk row and in its open 3D view. */
 async function changeKept<T extends Redrawn>(entry: DeskEntry, view: DeskView, part: string, change: (beforeView: () => Promise<void>) => Promise<T>): Promise<T> {
@@ -1441,13 +1459,13 @@ async function keepOnPart(entry: DeskEntry, view: DeskView, part: string, at: [n
     const match = r.waiting && canMatch() ? ["Match"] : [];
     const pick = await vscode.window.showInformationMessage(
       `EDGEfab: kept on ${r.part} as painted, ${cmWords(r.kept)}.${r.waiting ? ` ${r.part} wears its own picture now: you see what is kept once it is matched to a game material.` : ""}`,
-      ...(r.kept.size < r.sizes ? ["Bigger"] : []), ...(r.kept.size > 1 ? ["Smaller"] : []), "Undo", ...match,
+      ...(r.kept.bigger ? ["Bigger"] : []), ...(r.kept.smaller ? ["Smaller"] : []), "Undo", ...match,
     );
     if (!pick) return;
     if (busy()) return wait();
     if (pick === "Match") return matchDeskMaterials(entry, view, [part]);
     if (pick === "Undo") return void (await changeKept(entry, view, part, (beforeView) => unkeep({ item: entry.folder, part, id: r.kept.id, beforeView })));
-    size = r.kept.size + (pick === "Bigger" ? 1 : -1);
+    size = pick === "Bigger" ? r.kept.bigger : r.kept.smaller;
     instead = r.kept.id;
   }
 }

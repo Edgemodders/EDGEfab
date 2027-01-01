@@ -6,7 +6,7 @@
 import * as fs from "node:fs";
 import type { BridgeCall, RenderedMaterial } from "@edgemodders/edgemat-core";
 import { drawnDecals, drawnLarge, lookOver, type DrawnDecal } from "./drawnDecals";
-import { bareColor, keepDrawn, overlayOf, withDrawing } from "./drawings";
+import { keepDrawn, overlayOf, withDrawing, withoutDrawing } from "./drawings";
 import { fitTo, spotsOn, straight } from "./drawnSpots";
 import { partPicture } from "./matchBuild";
 import { drawingOf, drawnNow, lookPainted, maskFile, PaintedOnError, readPaintedOn, writePaintedOn, type PaintedOn, type PaintedSwap } from "./paintedOn";
@@ -183,13 +183,14 @@ export async function redrawn(item: string, material: string, painted: PaintedOn
   if (choice?.kind !== "match" && choice?.kind !== "edited") return { waiting: true };
   const worn = await wornMaterials(raw);
   // A part with nothing drawn on it until now shows its color bare; any other's was put aside when it was drawn.
-  const over = !!choice.drawing || !!choice.decals, bare = bareColor(raw, material);
+  const over = !!choice.drawing || !!choice.decals;
+  const bare = worn[material] && (over ? withoutDrawing(raw, material, worn[material]) : worn[material]);
   delete choice.drawing;
   delete choice.decals;
   Object.assign(choice, keepDrawn(raw, drawnNow(raw, painted)));
   writePartMaterials(raw, record);
-  if (!worn[material] || !prepared.view || (over && !fs.existsSync(bare))) return { waiting: false };
-  const drawn = withDrawing(raw, material, { ...worn[material], ...(over ? { baseColor: fs.readFileSync(bare) } : {}) });
+  if (!bare || !prepared.view) return { waiting: false };
+  const drawn = withDrawing(raw, material, bare);
   worn[material] = drawn;
   await beforeView?.();
   await paintParts({ raw, view: prepared.view, made: worn, names: Object.keys(record.parts).filter((m) => worn[m]) });

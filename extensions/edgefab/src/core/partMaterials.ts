@@ -244,7 +244,7 @@ export function renamePartMaterials(raw: string, renamed: (s: string) => string)
   if (!Object.keys(r.parts).length && !r.locked) return;
   writePartMaterials(raw, { format: 1, parts: Object.fromEntries(Object.entries(r.parts).map(([m, c]) => [renamed(m), c])), ...(r.locked ? { locked: r.locked.map(renamed) } : {}) });
   // A match's masks of what each part uses (GM6), and its colors under its drawings (GM8), are named by the parts too.
-  for (const dir of ["used", "bare"].map((d) => path.join(partMaterialsDir(raw), d))) if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
+  for (const dir of ["used", "bare", "bare_finish"].map((d) => path.join(partMaterialsDir(raw), d))) if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     const to = `${renamed(path.basename(f, ".png"))}.png`;
     if (to !== f) fs.renameSync(path.join(dir, f), path.join(dir, to));
   }
@@ -698,24 +698,29 @@ export async function wornMaterials(raw: string): Promise<Record<string, Rendere
   return out;
 }
 
-/** Whether the prop's game materials were last drawn before their live materials were kept with them: drawn again, they show sharp. */
-export function drawnBeforeLive(raw: string): boolean {
+/** A GLB's own JSON, without reading its pictures and shapes; undefined when it isn't one. */
+export function glbJson<T>(file: string): T | undefined {
   let fd: number | undefined;
   try {
     // A GLB starts with its JSON: 12 bytes of header, then that part's length and type.
-    fd = fs.openSync(partMaterialsView(raw), "r");
+    fd = fs.openSync(file, "r");
     const head = Buffer.alloc(20);
     fs.readSync(fd, head, 0, 20, 0);
     const json = Buffer.alloc(head.readUInt32LE(12));
     fs.readSync(fd, json, 0, json.length, 20);
-    const g = JSON.parse(json.toString("utf8")) as { materials?: { name?: string; extras?: Record<string, unknown> }[]; images?: { name?: string }[]; textures?: { name?: string }[] };
-    const drawn = new Set([...(g.images ?? []), ...(g.textures ?? [])].map((x) => x.name));
-    return (g.materials ?? []).some((m) => drawn.has(`${m.name}_game_color`) && m.extras?.edgefabLive === undefined);
+    return JSON.parse(json.toString("utf8")) as T;
   } catch {
-    return false;
+    return undefined;
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
+}
+
+/** Whether the prop's game materials were last drawn before their live materials were kept with them: drawn again, they show sharp. */
+export function drawnBeforeLive(raw: string): boolean {
+  const g = glbJson<{ materials?: { name?: string; extras?: Record<string, unknown> }[]; images?: { name?: string }[]; textures?: { name?: string }[] }>(partMaterialsView(raw));
+  const drawn = new Set([...(g?.images ?? []), ...(g?.textures ?? [])].map((x) => x.name));
+  return (g?.materials ?? []).some((m) => drawn.has(`${m.name}_game_color`) && m.extras?.edgefabLive === undefined);
 }
 
 export const lockedWords = (part: string) => `${part} is locked, so its material stays as it is. Unlock it to change it.`;

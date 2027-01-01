@@ -42,20 +42,26 @@ void edgematSurface(vec2 uv, inout vec4 color, inout float roughness, inout floa
 }
 `;
 
+const Shine = `  vec4 shine = texture(edgefabOverShine, uv);
+  roughness = mix(roughness, shine.r, shine.b);
+  metalness = mix(metalness, shine.g, shine.b);
+`;
+
 /** The live material without the drawings `overLive` laid on it. */
 export function bareLive(live: LiveMaterial): LiveMaterial {
   const at = live.glsl.indexOf(Mark);
   if (at < 0) return live;
-  const { edgefabOver: _, ...textures } = live.textures ?? {};
+  const { edgefabOver: _, edgefabOverShine: __, ...textures } = live.textures ?? {};
   return { ...live, glsl: live.glsl.slice(0, at).replace(Under, "void edgematSurface("), textures };
 }
 
 /**
  * The live material with see-through pictures over its color, the last on top. `under`: the part's baked color, put
- * where they are clear, so their edges blend into it and not into black. Undefined when its shader isn't one that can be
+ * where they are clear, so their edges blend into it and not into black. `shine`: the finish (roughness in red, metal in green)
+ * that goes with them where its mask is. Undefined when its shader isn't one that can be
  * added to: the baked maps, which have the drawings, are shown then.
  */
-export function overLive(live: LiveMaterial, overlays: Pixels[], under: Pixels): LiveMaterial | undefined {
+export function overLive(live: LiveMaterial, overlays: Pixels[], under: Pixels, shine?: { finish: Pixels; mask: Pixels }): LiveMaterial | undefined {
   const bare = bareLive(live);
   if (live.version !== 1 || !Entry.test(bare.glsl)) return undefined;
   const side = Math.max(...overlays.map((o) => Math.max(o.width, o.height)));
@@ -71,10 +77,15 @@ export function overLive(live: LiveMaterial, overlays: Pixels[], under: Pixels):
       data[i + 3] = Math.round(all * 255);
     }
   }
-  return {
-    ...bare, glsl: bare.glsl.replace(Entry, Under) + Over,
-    textures: { ...bare.textures, edgefabOver: { png: encodePng({ width: side, height: side, data }), colour: true, repeat: true } },
-  };
+  const textures: NonNullable<LiveMaterial["textures"]> = { ...bare.textures, edgefabOver: { png: encodePng({ width: side, height: side, data }), colour: true, repeat: true } };
+  let over = Over;
+  if (shine) {
+    const f = resize(shine.finish, side, side), m = resize(shine.mask, side, side), s = Uint8Array.from(f.data);
+    for (let i = 0; i < s.length; i += 4) { s[i + 2] = m.data[i]; s[i + 3] = 255; }
+    textures.edgefabOverShine = { png: encodePng({ width: side, height: side, data: s }), colour: false, repeat: true };
+    over = Over.replace("uniform highp sampler2D edgefabOver;", "uniform highp sampler2D edgefabOver;\nuniform highp sampler2D edgefabOverShine;").replace(/}\n$/, `${Shine}}\n`);
+  }
+  return { ...bare, glsl: bare.glsl.replace(Entry, Under) + over, textures };
 }
 
 // ---- kept with the prop ------------------------------------------------------------------------------------------------

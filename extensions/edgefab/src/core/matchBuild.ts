@@ -82,13 +82,15 @@ export interface BuildMatchRequest {
   progress?: (line: string) => void;
 }
 
-const textureOf = (raw: string, material: string, slot: "baseColor" | "normal"): string | undefined => {
+const textureOf = (raw: string, material: string, slot: "baseColor" | "normal" | "metallicRoughness"): string | undefined => {
   const file = readPrepared(raw)?.textures.find((t) => t.material === material && t.slot === slot)?.file;
   return file && fs.existsSync(file) ? file : undefined;
 };
 
 /** The part's painted texture, as the item keeps it. */
 export const partPicture = (raw: string, material: string) => textureOf(raw, material, "baseColor");
+/** Its painted roughness (green) and metal (blue), when the model came with them. */
+export const partFinish = (raw: string, material: string) => textureOf(raw, material, "metallicRoughness");
 
 /** Words that say what a thing is made of, to EDGEmat's kinds of surface. */
 const Kinds: [RegExp, string][] = [

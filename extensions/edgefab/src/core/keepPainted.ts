@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import { decalSide } from "./decal";
 import { redrawn, type Redrawn } from "./decalSwap";
 import { placesOf, straight } from "./drawnSpots";
-import { pixelAt, pixelOn, spotSizes, type SpotSizes } from "./keepSpot";
+import { pixelAt, pixelAtUv, pixelOn, spotSizes, type SpotSize, type SpotSizes } from "./keepSpot";
 import { partPicture } from "./matchBuild";
 import { maskFile, paintedOn, PaintedOnError, readPaintedOn, writePaintedOn, type PaintedKeep } from "./paintedOn";
 import { maskId, type Where } from "./paintSort";
@@ -17,8 +17,8 @@ import { itemOf, partOf, readShape } from "./weather";
 export interface KeepRequest {
   item: string;
   part: string;
-  /** The place on the part: a point on the model (metres, as the prop's own GLB has it), or a side and how far across and up it. */
-  at: [number, number, number] | { side: string; spot: [number, number] };
+  /** The place on the part: a point on the model (metres, as the prop's own GLB has it), or a side and how far across and up it, or a place in its picture (a kept one's own `at`). */
+  at: [number, number, number] | { side: string; spot: [number, number] } | { uv: [number, number] };
   /** Which size, 1 the smallest; the one most likely meant when left out. */
   size?: number;
   /** One kept before, by its id, that this takes the place of: Bigger and Smaller. */
@@ -40,6 +40,10 @@ let last: { key: string; found: SpotSizes } | undefined;
 
 const open = (file: string): Pixels => decode(fs.readFileSync(file), /\.jpe?g$/i.test(file) ? "image/jpeg" : "image/png");
 
+/** Whether two sizes of one thing look different: a side off by a centimetre or more as told, or a tenth more surface. */
+const cm = (m: number) => Math.round(m * 100);
+const looksOther = (a: SpotSize, b: SpotSize) => cm(a.width) !== cm(b.width) || cm(a.height) !== cm(b.height) || Math.abs(a.area - b.area) > 0.1 * Math.max(a.area, b.area);
+
 /** Keeps what is at a place on a part as it is painted. */
 export async function keepAsPainted(req: KeepRequest): Promise<KeepResult> {
   const { raw, prepared } = itemOf(req.item);
@@ -55,8 +59,8 @@ export async function keepAsPainted(req: KeepRequest): Promise<KeepResult> {
     // Sorted first, when it never was: what is kept goes into the same record.
     paintedOn(raw, material, look?.used, look?.share, look?.where);
     const most = 0.05 * Math.max(look!.size.width, look!.size.height, look!.size.depth, 0.1);
-    const pixel = Array.isArray(req.at) ? pixelAt(where, req.at, most) : pixelOn(where, decalSide(req.at.side), req.at.spot);
-    if (pixel < 0) throw new PaintedOnError(Array.isArray(req.at) ? `That place isn't on ${name}.` : `${name} isn't there from that side at that spot: try another spot or side.`);
+    const pixel = Array.isArray(req.at) ? pixelAt(where, req.at, most) : "uv" in req.at ? pixelAtUv(where, req.at.uv) : pixelOn(where, decalSide(req.at.side), req.at.spot);
+    if (pixel < 0) throw new PaintedOnError(!("side" in req.at) ? `That place isn't on ${name}.` : `${name} isn't there from that side at that spot: try another spot or side.`);
     const found = spotSizes(open(file), where, pixel);
     if (!found) throw new PaintedOnError(`Nothing on ${name} stands out there.`);
     last = { key, found };
@@ -66,7 +70,10 @@ export async function keepAsPainted(req: KeepRequest): Promise<KeepResult> {
   const one = found.sizes[n - 1], id = maskId(one.mask);
   const painted = readPaintedOn(raw, material)!;
   fs.writeFileSync(maskFile(raw, id), one.mask);
-  const kept: PaintedKeep = { id, size: n, width: one.width, height: one.height };
+  const bigger = found.sizes.findIndex((s, i) => i >= n && looksOther(s, one)) + 1;
+  let smaller = n - 1;
+  while (smaller && !looksOther(found.sizes[smaller - 1], one)) smaller--;
+  const kept: PaintedKeep = { id, size: n, width: one.width, height: one.height, at: found.uv, ...(bigger ? { bigger } : {}), ...(smaller ? { smaller } : {}) };
   painted.kept = [...(painted.kept ?? []).filter((k) => k.id !== req.instead && k.id !== id), kept];
   // A drawing there that one of the game's decals took the place of is itself again.
   const mine = decode(one.mask, "image/png");

@@ -611,7 +611,7 @@ server.registerTool(
       "action 'swap': puts one of them where `drawing` is painted: `to` its .mi from 'drawings', 'nothing' to leave it out, 'own' for the painted picture again; `scale` against what just fits (1). Matching the part again keeps it. " +
       "Look at the sheet and pick by what the object is and where it stands (a gang's tag on a street prop, a warning on a machine), and ask the user when it is a matter of taste. " +
       "action 'keep' (the extension's Keep as Painted): one thing painted on `part`, such as a paper notice or a tray, keeps its painted look while the part around it wears a game material. Say where it is: `side` and `spot` ([across, up] that side of the part, 0 to 1, as you face it), or `point` in the prop's own metres. " +
-      "It answers with a picture of what was kept, straight on, and how many sizes there are: look at it, and when it holds too much or too little call again with the next `size` (1 the smallest) and `instead` the id it gave. action 'unkeep': gives it back, by `id`, or all on the part without one. " +
+      "It answers with a picture of what was kept, straight on, and how many sizes there are: look at it, and when it holds too much or too little call again with `size` its `bigger` or `smaller` (the next sizes that look different) and `instead` the id it gave. Its own gloss and metal go along with its color. action 'unkeep': gives it back, by `id`, or all on the part without one. " +
       "action 'layers' (the extension's Edit in EDGEmat): the layers of `part`'s game material, the one covering the most first: each one's number, surface, color, share of the part, roughness, metal, bumps, tile. " +
       "action 'edit': changes some of them, `layers: [{ layer, color, surface, roughness, metal, bumps, tile, opacity, ... }]`, by words ('darker red', 'matte') or names; what isn't given stays, and a color the surface has nothing close to is made on a copy of it. " +
       "Use it for a part that is nearly right ('make the front's orange deeper', 'less shiny'). The part wears the result at once; matching it again replaces it. " +
@@ -734,7 +734,7 @@ server.registerTool(
         const seen = await keptPicture(item, part, r.kept.id);
         return {
           content: [
-            text({ part: r.part, id: r.kept.id, size: r.kept.size, sizes: r.sizes, sizeMetres: { width: r.kept.width, height: r.kept.height }, kept: left, ...(note ? { note } : {}), next: "Look at the picture: 'keep' again with another size and instead: id when it isn't right, or 'draw' to see the prop" }).content[0],
+            text({ part: r.part, id: r.kept.id, size: r.kept.size, sizes: r.sizes, ...(r.kept.bigger ? { bigger: r.kept.bigger } : {}), ...(r.kept.smaller ? { smaller: r.kept.smaller } : {}), sizeMetres: { width: r.kept.width, height: r.kept.height }, kept: left, ...(note ? { note } : {}), next: "Look at the picture: 'keep' again with another size and instead: id when it isn't right, or 'draw' to see the prop" }).content[0],
             ...(seen ? [png(seen)] : []),
           ],
         };

@@ -33,6 +33,12 @@ export interface SpotSizes {
   uv: [number, number];
 }
 
+/** The pixel at a place in the picture, 0 to 1; -1 when the part doesn't use it. */
+export function pixelAtUv(where: Where, [u, v]: [number, number]): number {
+  const on = (x: number) => Math.min(S - 1, Math.max(0, Math.floor(x * S))), i = on(v) * S + on(u);
+  return where.facing[i] > 5 ? -1 : i;
+}
+
 /** The place of the picture (a pixel) nearest to a point on the model; -1 when the part is further than `most` metres. */
 export function pixelAt(where: Where, at: V3, most: number): number {
   let best = -1, d = most * most;

@@ -47,7 +47,17 @@ export interface PaintedOn {
   kept?: PaintedKeep[];
 }
 /** One thing kept as painted: its mask by id, beside the things' own; which size of it was taken (1 the smallest), and that size in metres. */
-export interface PaintedKeep { id: string; size: number; width: number; height: number }
+export interface PaintedKeep {
+  id: string;
+  size: number;
+  width: number;
+  height: number;
+  /** The clicked place in the part's picture, 0 to 1, to keep it larger or smaller later. None on one kept before 2027. */
+  at?: [number, number];
+  /** The next sizes that look different from it; none when it is the largest, or the smallest. */
+  bigger?: number;
+  smaller?: number;
+}
 export type PaintedSwap = Pick<SwappedDecal, "spot" | "scale"> & Partial<Pick<SwappedDecal, "overlay" | "decal">>;
 
 /** A region to match, as EDGEmat takes it (its GivenRegion, EDGEmat #32), with what it is. */
