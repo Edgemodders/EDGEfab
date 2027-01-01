@@ -391,7 +391,6 @@ const clock = new THREE.Clock(), follow = new THREE.Matrix4(), before = new THRE
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.1, clock.getDelta());
   if (shown) {
-    const close = glide === undefined && prop.visible && !standing();
     prop.getWorldPosition(before);
     if (!paused && !standing()) shown.mixer.update(dt);
     shown.root.updateMatrixWorld(true);
@@ -400,12 +399,14 @@ renderer.setAnimationLoop(() => {
     else follow.identity();
     holder.matrix.copy(follow);
     holder.updateMatrixWorld(true);
-    // Looking close at it, the view goes along with the arm.
-    if (close && camera.position.distanceTo(before) < 1.2) {
+    // Looking close at it, the view goes along with the arm, and back with it when V stands still again. On its way
+    // there, the place it is going to does.
+    const [aim, eye] = glide ? glide.to : [orbit.target, camera.position];
+    if (prop.visible && eye.distanceTo(before) < 1.2) {
       prop.getWorldPosition(after);
       after.sub(before);
-      camera.position.add(after);
-      orbit.target.add(after);
+      eye.add(after);
+      aim.add(after);
     }
   }
   if (glide) {

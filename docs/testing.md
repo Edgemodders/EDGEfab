@@ -20,7 +20,7 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 
 | Test | Kind | Phase | Last run | Result |
 |---|---|---|---|---|
-| [FW1: Fit on Body](#fw1-fit-on-body) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by Claude in a test window, then EDGEweb's script | FW | 2026-12-31 | Part A **pass** (33 checks). Part B **not run** as a whole: opened, moved, turned, mirrored, played, undone, reloaded and renamed by Claude in a test window, as expected |
+| [FW1: Fit on Body](#fw1-fit-on-body) | Offline by Claude (the game's files, not the game; the MCP server); VS Code by Claude in a test window, then EDGEweb's script | FW | 2026-12-31 | Part A **pass** (33 checks). Part B: steps 1, 2 and 4 to 8 **pass** (EDGEweb by script); step 3 to see again after a fix (the view was left behind when V stood still again) |
 | [FSd: A building into the city](#fsd-a-building-into-the-city) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script; the game | FS | 2026-12-31 | Part A **pass** (38 checks). Part B **pass** (6 steps, step 3 again after its wait was mended). Part C: steps 1 to 5 **pass** (step 2 after a fix: the solid broke once); step 6 not run |
 | [FSc: A building's looks and weathering](#fsc-a-buildings-looks-and-weathering) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (37 checks). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix |
 | [FSb: A building from words](#fsb-a-building-from-words) | Offline by Claude (the game's files, not the game); VS Code by EDGEweb's script | FS | 2026-12-30 | Part A **pass** (83 checks, all 22 styles). Part B **pass**, all 6 steps (EDGEweb by script, 2026-12-30), step 6 after a fix. Three seen in the game the same night, right, with no collision yet |
@@ -146,7 +146,7 @@ The first stage of Wearables ([plan](plan.html#wearables-the-owner-2026-12-07)),
 |---|---|---|
 | 1 | Right-click the watch, **Fit on Body...** | "Making V's female doll..." for some seconds, then V with the watch on a wrist, seen close, and a line saying how it meets the skin |
 | 2 | **Male**, then **All of V**, **Look Close** | The male body with the watch at a size of its own; the whole of V; back close |
-| 3 | **Try it moving**: **Shows a hand**, then **Inventory idle**, **Pause**, **Standing still** | The watch stays on the wrist through each; the handles are back when V stands still |
+| 3 | **Try it moving**: **Shows a hand**, then **Inventory idle**, **Pause**, **Standing still** | The watch stays on the wrist through each; when V stands still the handles are back and the view is as it was before |
 | 4 | Drag an arrow; **Turn** and drag a ring; type a number in **Up**; **+** at **Around**; then **Undo** for each | Each moves it, the numbers follow, and each Undo takes one back |
 | 5 | **Along** **−** eight times, then **Fit Size** | It goes up the arm and into it; then it is sized to the arm there |
 | 6 | **Mirror**; then **Match on Female** from the male body | On the other wrist, on both bodies; the female one in the same place |
@@ -157,6 +157,8 @@ The first stage of Wearables ([plan](plan.html#wearables-the-owner-2026-12-07)),
 |---|---|---|---|
 | 1, part A | 2026-12-31 | main, as built | **Pass**: 33 checks, in 27 s with the dolls made and 9 s without. Both dolls and every prop looked at in pictures. Found on the way: a wrist bone isn't in the wrist's middle, so a ring sat off to one side; a hat's front went through the forehead; a dial was missed when it stood out only a little; the three-quarter pictures EDGEfab draws for assistants (`fab_material` too) were seen from below, not above as they said, now mended (`partmaterials-check.mjs` passes again) |
 | 1, in a test window | 2026-12-31 | main, as built; REDcode's main, REDbridge 0.25.0 (driven by Claude) | Steps 1 to 4 and 8 tried on the way, **as expected**; 5 and 6 by their core functions. To be run as a whole |
+| 1, part B | 2026-12-31 | `d642cda`, the test package; REDcode's main; EDGEweb by script | Steps 1, 2 and 4 to 8 **as expected**; step 7's Look "yes", judged by EDGEweb from its pictures: both look worn on both bodies. **Step 3: the watch stays on the wrist, but the view doesn't come back with it when V stands still again**, so the watch and the handles were out of the picture. Also: the Desk's "Worn on the left wrist" stood under nine other lines |
+| 2, step 3, in a test window | 2026-12-31 | main, after `d642cda` (driven by Claude) | Mended: after each of the six movements, on both bodies, the view comes back to the same picture (0.00% of it differs), also when the movement starts while the view is still on its way (0.4% at most). "Worn on..." now stands second, under the prop's size. EDGEweb to see step 3 again |
 
 ## FSd: A building into the city
 

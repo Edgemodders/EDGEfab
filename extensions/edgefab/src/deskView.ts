@@ -204,6 +204,7 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       // With no real size, the model's own height (1 m) isn't one: say so on the same line, so the two don't disagree.
       if (p.sizeUnknown) lines.push({ kind: "line", label: "Size unknown: Set Size before adding it", detail: `${metres(p.size.height)} tall for now, a stand-in. Tripo gives no size for models in parts`, icon: "warning" });
       else lines.push({ kind: "line", label: `${metres(p.size.height)} tall`, detail: `${metres(p.size.width)} × ${metres(p.size.depth)}`, icon: "symbol-ruler" });
+      if (entry.worn) lines.push({ kind: "line", label: entry.worn, icon: "person", tooltip: "Where V wears it: Fit on Body... shows and moves it." });
       const byLod = new Map<number, number>();
       for (const s of p.submeshes) byLod.set(s.lod, (byLod.get(s.lod) ?? 0) + s.triangles);
       const lods = [...byLod.entries()].sort((a, b) => a[0] - b[0]).map(([, t]) => t.toLocaleString("en-US"));
@@ -278,7 +279,6 @@ export class DeskView implements vscode.TreeDataProvider<Item> {
       }
       for (const note of p.notes) lines.push({ kind: "line", label: note, icon: "info", tooltip: note });
     }
-    if (entry.worn) lines.push({ kind: "line", label: entry.worn, icon: "person", tooltip: "Where V wears it: Fit on Body... shows and moves it." });
     if (entry.library) lines.push({ kind: "line", label: `In the Library, version ${entry.library.version}`, detail: entry.library.path, icon: "library", tooltip: `${entry.library.path}
 Add to Library again updates it there, one version up.` });
     return [...lines, ...this.licenseLine(entry)];
