@@ -166,7 +166,7 @@ const off = (e, to) => {
   const d = [to.x - e.at.x, to.y - e.at.y, to.z - e.at.z];
   return (Math.acos(Math.min(1, (f[0] * d[0] + f[1] * d[1] + f[2] * d[2]) / Math.hypot(...d))) * 180) / Math.PI;
 };
-const inside = (e) => Math.abs(e.at.x - 100) < 6.9 && Math.abs(e.at.y - 200) < 6.9 && e.at.z > 1500 && e.at.z < 1507;
+const inside = (e) => Math.abs(e.at.x - 100) < 15.9 && Math.abs(e.at.y - 200) < 15.9 && e.at.z > 1500 && e.at.z < 1512;
 const cam = () => find((o) => o.components);
 const lampOf = () => find((o) => /lamp/.test(o.template ?? ""));
 const thing = (re) => find((o) => re.test(o.mesh ?? o.record ?? "") || (re.test(o.template ?? "") && !/shadowbox|mq061/.test(o.template)));
@@ -201,11 +201,17 @@ try {
   await settle();
   const post = thing(/lamp_post/);
   check("add() puts one beside it and steps back", b.objects.length === 2 && post.o.appearance === "rusty" && Math.abs(post.at.x - 101.5) < 0.01 && b.view.distance > a.view.distance);
+  // Where the camera and the lamp are as seen from the objects: round the middle of the floor, in degrees.
+  const roundMiddle = (e) => (Math.atan2(e.at.y - 200, e.at.x - 100) * 180) / Math.PI;
+  const flatOf = (e) => Math.hypot(e.at.x - 100, e.at.y - 200);
+  const wasAt = { cam: roundMiddle(cam()), lamp: roundMiddle(lampOf()), far: flatOf(cam()), post: JSON.stringify([post.at, post.q]) };
   s.turn({ to: 90 });
   await settle();
+  const went = (from, e) => (((roundMiddle(e) - from) % 360) + 360) % 360;
   check("the game still has the mouse: show() says so", a.mouse === false && b.mouse === false);
   check("the page took the mouse while the room was made, and not after", g.posts.some((p) => p.state.opening && !p.state.open) && !g.posts.at(-1).state.opening);
-  check("turned together, round the middle of the floor", Math.abs(post.at.x - 100) < 0.01 && Math.abs(post.at.y - 201.5) < 0.01 && Math.abs(2 * Math.atan2(post.q.k, post.q.r) - Math.PI / 2) < 1e-6);
+  check("a turn moves nothing that stands there (a car's physics wouldn't let it)", JSON.stringify([post.at, post.q]) === wasAt.post && s.state().yaw === 90 && s.stage().yaw === 0);
+  check("the view and the lamp go round the other way, as far off as before", Math.abs(went(wasAt.cam, cam()) - 270) < 0.01 && Math.abs(went(wasAt.lamp, lampOf()) - 270) < 0.01 && Math.abs(flatOf(cam()) - wasAt.far) < 0.01);
   await s.remove("post");
   check("remove() takes one out", s.state().objects.length === 1 && !thing(/lamp_post/));
   check("one that isn't there is refused", /no "post"/.test(await refused(() => s.remove("post"))));
@@ -249,6 +255,18 @@ try {
   check("an AV, a car TweakDB hasn't got and one it can't read stand on their own middle", (await stands("Vehicle.av_x")) === 0 && (await stands("Vehicle.x")) === 0 && (await stands("Vehicle.broken")) === 0);
   await s.show([{ record: "Vehicle.v_sport2_quadra_type66_player", title: "Type-66" }]);
   check("a car stands on its tyres, by its own wheels' size", Math.abs(find((o) => /type66/.test(o.record ?? "")).at.z - 1500.39) < 0.001, `${(find((o) => /type66/.test(o.record ?? "")).at.z - 1500.02).toFixed(2)} m up`);
+  const carView = s.state().view.distance;
+  await s.show([{ record: "Vehicle.av_x" }]);
+  check("an AV is looked at from further off than a car, and both fit in the room", s.state().view.distance > carView + 3 && carView > 7 && inside(cam()), `${carView.toFixed(1)} m and ${s.state().view.distance.toFixed(1)} m`);
+  s.look({ distance: 99, above: 0 });
+  const seenFrom = [];
+  for (let to = 0; to < 360; to += 45) {
+    s.turn({ to });
+    await settle();
+    seenFrom.push(inside(cam()) && Math.abs(flatOf(cam()) - 15.7) < 0.01);
+  }
+  check("as far back as it goes, it stays as far all the way round", seenFrom.every(Boolean));
+  await s.show([{ record: "Vehicle.v_sport2_quadra_type66_player", title: "Type-66" }]);
   await gameState({ overlay: "interactive" });
   check("F10 pressed: the box knows it has the mouse", s.state().mouse === true && g.posts.at(-1).state.mouse === true);
   const yaw = s.state().yaw;
@@ -313,7 +331,7 @@ try {
   // ---- opened for a package's own objects ----------------------------------------------------------------------------
   g.caller = { id: "edgefx", name: "EDGEfx" };
   const stage = await s.open({ time: "running" });
-  check("open() for a package's own: where the floor is, time running", stage.open && stage.centre.z === 1500.02 && stage.half === 7 && !g.paused);
+  check("open() for a package's own: where the floor is, time running", stage.open && stage.centre.z === 1500.02 && stage.half === 16 && stage.yaw === 0 && !g.paused);
   await s.close();
   check("close() gives it all back", given());
   await s.show([{ record: "Vehicle.x_car", size: { height: 1.4, width: 4.8 } }]);

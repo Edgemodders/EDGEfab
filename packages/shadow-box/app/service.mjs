@@ -61,7 +61,7 @@ export function remove(key) {
  * Turns what is in the Shadow Box round the middle of its floor.
  * @tool
  * @param {{ to?: number, by?: number }} turn to: an angle in degrees, 0 as it was shown. by: some degrees more.
- * @returns {{ open: boolean, yaw: number }} The box as it is now.
+ * @returns {{ open: boolean, yaw: number }} The box as it is now. Nothing in it moves: the view and the lamp go round it, so a car turns too, and so does what another package put there.
  */
 export function turn(turn) {
   return box.turn(turn);
@@ -119,7 +119,7 @@ export function state() {
 /**
  * Where the Shadow Box is, for a package that spawns its own objects in it, such as a person playing a clip or an effect: the middle of its floor in world metres, and the room's size. Show something first, or an empty box with open(). What such a package spawns is its own: it removes it when closed is sent.
  * @readonly
- * @returns {{ open: boolean, centre: { x: number, y: number, z: number }, half: number, height: number, yaw: number }} centre: the middle of the floor. half: metres from there to a wall. height: to the ceiling. yaw: how far the player has turned the box's own objects.
+ * @returns {{ open: boolean, centre: { x: number, y: number, z: number }, half: number, height: number, yaw: number }} centre: the middle of the floor. half: metres from there to a wall. height: to the ceiling. yaw: always 0. A turn takes the view and the lamp round, so what stands in the box, yours too, turns in the picture and stays where it was put.
  */
 export function stage() {
   return box.stage();

@@ -1,7 +1,7 @@
 // The Shadow Box's own game files (docs/plan.md, "The Shadow Box"), made from nothing of the game's but a template
 // mesh to import over, read through REDbridge when this runs:
 //
-//   edge\shadowbox\room.mesh   a black shell, 14 x 14 m and 7 m tall inside, its origin at the middle of its floor:
+//   edge\shadowbox\room.mesh   a black shell, 32 x 32 m and 12 m tall inside, its origin at the middle of its floor:
 //                              walls inside and out, so the sun's shadows see it from outside
 //   edge\shadowbox\room.ent    the shell, with a solid floor (a car falls without one)
 //   edge\shadowbox\lamp.ent    one spot lamp, shining along its +Y, with shadows
@@ -34,8 +34,9 @@ const Folder = "edge\\shadowbox";
 const inArchive = (gp) => path.join(archive, ...gp.split("\\"));
 const inRaw = (gp) => path.join(raw, ...gp.split("\\"));
 
-const Half = 7; // metres from the middle to a wall
-const Tall = 7;
+// As Room in app/box.mjs has them.
+const Half = 16; // metres from the middle to a wall
+const Tall = 12;
 const Thick = 0.3;
 
 const rp = (v) => ({ DepotPath: { $type: "ResourcePath", $storage: "string", $value: v }, Flags: "Default" });

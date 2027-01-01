@@ -33,8 +33,8 @@ const HUD_HIDDEN = 4;
 /** The height the room's floor stands at, in world metres: over every building in Night City and the Badlands. */
 export const AboveWorld = 1500;
 /** The room inside: metres from its middle to a wall, and its height. */
-export const Room = { half: 7, height: 7 };
-const Reach = 6.7; // the camera and the lamp stay this side of the walls
+export const Room = { half: 16, height: 12 };
+const Reach = 15.7; // the camera and the lamp stay this side of the walls
 const Lift = 0.02; // objects stand this far over the floor, so the two don't flicker
 const Fov = 40;
 /** The lamp's beam at first, in degrees: its outer angle, as the lamp's entity has it (make-assets.mjs). */
@@ -67,7 +67,11 @@ const box = {
   title: '',
   /** The middle of the room's floor, in the world. */
   centre: null,
-  /** Turned by the mouse: every object round the middle of the floor. */
+  /**
+   * How far what is in the box has been turned. Nothing in it moves: the view and the lamp go round the other way, which
+   * looks the same in a black room. Moving the objects didn't turn a car, a truck or a bike: the game's physics holds
+   * them where they stand (EDGEweb, 2026-12-31).
+   */
   yaw: 0,
   view: { around: 30, above: 12, distance: 3, height: 0.5, right: 0 },
   light: firstLight(),
@@ -112,7 +116,7 @@ export function stage() {
     centre: box.centre ? { x: box.centre.x, y: box.centre.y, z: box.centre.z + Lift } : { x: 0, y: 0, z: 0 },
     half: Room.half,
     height: Room.height,
-    yaw: box.yaw,
+    yaw: 0, // what stands in the box is never moved by a turn, so there is nothing for another package to follow
   };
 }
 
@@ -194,12 +198,19 @@ function lookAt(at, to, around = 0) {
   const cz = Math.cos(yaw / 2), sz = Math.sin(yaw / 2), cx = Math.cos(pitch / 2), sx = Math.sin(pitch / 2);
   return { i: cz * sx, j: sz * sx, k: sz * cx, r: cz * cx };
 }
-/** A point on a ball round `to`, kept inside the room, and the rotation that looks back at it. */
-function onBall({ around, above, distance }, to) {
-  const flat = Math.cos(rad(above)) * distance;
+/**
+ * A point on a ball round `to`, kept inside the room, and the rotation that looks back at it. `around` is as the player
+ * sees it: a turn of the objects takes it round the other way.
+ */
+function onBall({ around: seen, above, distance }, to) {
+  const around = seen - box.yaw;
+  const x = Math.cos(rad(around)), y = Math.sin(rad(around));
+  // Closer at a wall, never along it: the side it looks from stays.
+  const room = (d, from) => (Math.abs(d) < 1e-6 ? Infinity : (Reach - Math.sign(d) * from) / Math.abs(d));
+  const flat = Math.min(Math.cos(rad(above)) * distance, Math.max(0, room(x, to.x - box.centre.x)), Math.max(0, room(y, to.y - box.centre.y)));
   const at = {
-    x: clamp(to.x + Math.cos(rad(around)) * flat, box.centre.x - Reach, box.centre.x + Reach),
-    y: clamp(to.y + Math.sin(rad(around)) * flat, box.centre.y - Reach, box.centre.y + Reach),
+    x: to.x + x * flat,
+    y: to.y + y * flat,
     z: clamp(to.z + Math.sin(rad(above)) * distance, box.centre.z + 0.05, box.centre.z + Room.height - 0.3),
   };
   return { at, orientation: lookAt(at, to, around) };
@@ -209,21 +220,16 @@ function onBall({ around, above, distance }, to) {
  * of one candidate among several), at the view's height, moved sideways by a pan.
  */
 function target() {
-  const side = rad(box.view.around + 90);
+  const side = rad(box.view.around - box.yaw + 90);
   const o = box.view.object ? objects.get(box.view.object) : undefined;
   const base = o ? poseOf(o).at : box.centre;
   return { x: base.x + Math.cos(side) * box.view.right, y: base.y + Math.sin(side) * box.view.right, z: (o ? base.z : box.centre.z) + box.view.height };
 }
-/** Where an object stands now: its own place on the floor, turned with the box. */
+/** Where an object stands: its own place on the floor. */
 function poseOf(o) {
-  const t = rad(box.yaw);
-  const half = rad(box.yaw + o.yaw) / 2;
+  const half = rad(o.yaw) / 2;
   return {
-    at: {
-      x: box.centre.x + o.at.x * Math.cos(t) - o.at.y * Math.sin(t),
-      y: box.centre.y + o.at.x * Math.sin(t) + o.at.y * Math.cos(t),
-      z: box.centre.z + Lift + (o.lift ?? 0) + o.at.z,
-    },
+    at: { x: box.centre.x + o.at.x, y: box.centre.y + o.at.y, z: box.centre.z + Lift + (o.lift ?? 0) + o.at.z },
     orientation: { i: 0, j: 0, k: Math.sin(half), r: Math.cos(half) },
   };
 }
@@ -265,6 +271,8 @@ function move(...what) {
 
 // ---- objects -----------------------------------------------------------------------------------------------------------
 
+/** About how big a truck or an AV is, for the view's first distance when nobody says. */
+const Big = { height: 3.5, width: 9 };
 const gamePath = (p) => p.trim().replace(/\//g, '\\');
 const num = (x, fallback) => (Number.isFinite(x) ? x : fallback);
 
@@ -278,7 +286,7 @@ function readObject(o, by) {
   if (kind === 'entity' && !/\.ent$/i.test(value)) throw new Error(`${value} is not an .ent file.`);
   if (kind === 'mesh' && !/\.mesh$/i.test(value)) throw new Error(`${value} is not a .mesh file.`);
   const what = { [kind]: value, ...(o.appearance ? { appearance: String(o.appearance) } : {}) };
-  const guess = /^Vehicle\./.test(value) ? { height: 1.5, width: 4.8 } : /^Character\./.test(value) ? { height: 1.8, width: 0.8 } : { height: 1, width: 1 };
+  const guess = /^Vehicle\.av_/i.test(value) ? Big : /^Vehicle\./.test(value) ? { height: 1.5, width: 4.8 } : /^Character\./.test(value) ? { height: 1.8, width: 0.8 } : { height: 1, width: 1 };
   const title = String(o.title ?? (kind === 'record' ? value : path.win32.basename(value).replace(/\.\w+$/, '')));
   return {
     // By its file alone, whoever shows it: another look of it, or the same from another tool, takes its place and
@@ -290,6 +298,7 @@ function readObject(o, by) {
     what,
     at: { x: num(o.at?.x, 0), y: num(o.at?.y, 0), z: num(o.at?.z, 0) },
     yaw: num(o.yaw, 0),
+    sized: Number.isFinite(o.size?.height) || Number.isFinite(o.size?.width),
     size: { height: clamp(num(o.size?.height, guess.height), 0.01, Room.height), width: clamp(num(o.size?.width, guess.width), 0.01, Room.half * 2) },
     id: null,
   };
@@ -338,6 +347,7 @@ async function put(o) {
   const old = objects.get(o.key);
   if (!old && objects.size >= MostObjects) throw new Error(`The Shadow Box holds ${MostObjects} objects at most.`);
   o.lift = await tyres(o.what.record);
+  if (!o.sized && o.lift > 0.5) o.size = { ...Big }; // only a truck has tyres over half a metre
   const p = poseOf(o);
   let id;
   try {
@@ -588,11 +598,11 @@ export const remove = (key) =>
 const mustBeOpen = () => {
   if (!box.open) throw new Error('The Shadow Box is closed: show something in it first.');
 };
-/** The objects turned, in degrees: `to` an angle, or `by` some more. */
+/** What is in the box turned, in degrees: `to` an angle, or `by` some more. Time may be stopped or running. */
 export function turn({ to, by } = {}) {
   mustBeOpen();
   box.yaw = (((num(to, box.yaw + num(by, 0)) % 360) + 360) % 360);
-  move('objects');
+  move('view', 'light');
   changed();
   return state();
 }
@@ -612,7 +622,7 @@ export function look(v = {}) {
   box.view = {
     around: (((num(v.around, now.around) % 360) + 360) % 360),
     above: clamp(num(v.above, now.above), -60, 90),
-    distance: clamp(num(v.distance, now.distance), 0.05, Reach * 1.4),
+    distance: clamp(num(v.distance, now.distance), 0.05, Reach),
     height: clamp(num(v.height, now.height), 0, Room.height - 0.5),
     right: clamp(num(v.right, now.right), -5, 5),
     ...(now.object && !v.reset ? { object: now.object } : {}),
@@ -686,7 +696,7 @@ channel.on((m) => {
         case 'reset':
           if (!box.open) return;
           box.yaw = 0;
-          move('objects');
+          move('light');
           return look({ reset: true });
         case 'light':
           return light(m.light);
