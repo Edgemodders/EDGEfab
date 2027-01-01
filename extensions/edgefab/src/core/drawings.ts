@@ -15,9 +15,9 @@ import { onDisk } from "./gamePath";
 import { layIn, patchIn, placesOf } from "./drawnSpots";
 import { maskFile, type DrawnNow } from "./paintedOn";
 import { maskId } from "./paintSort";
-import { glbJson, partMaterialsDir, readPartMaterials, type SwappedDecal } from "./partMaterials";
+import { glbJson, partMaterialsDir, readPartMaterials, uvMask, type SwappedDecal } from "./partMaterials";
 import { bareLive, liveOf, overLive, withLive } from "./liveMaterial";
-import { blank, decode, encodePng, resize, type Pixels } from "./pixels";
+import { blank, decode, encodePng, nearestKnown, resize, takeFrom, type Pixels } from "./pixels";
 import { readPrepared } from "./prepare";
 import { quiet } from "./quiet";
 import { itemOf, readModel, type Model } from "./weather";
@@ -100,10 +100,31 @@ export function greyOf(p: Pixels, channel: number): Pixels {
   return { width: p.width, height: p.height, data };
 }
 
+/** Fills the gaps between the pieces of a part's texture from the nearest piece. */
+export type FillGaps = (p: Pixels) => Pixels;
+/** What fills them for a part, from the texture's places on its model. A model's own picture is black a few pixels off each piece. */
+export async function gapsOf(glb: string, material: string): Promise<FillGaps> {
+  const doc = await new NodeIO().setLogger(quiet).read(glb), tris: number[][] = [];
+  for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+    const uv = prim.getAttribute("TEXCOORD_0"), idx = prim.getIndices();
+    if (prim.getMaterial()?.getName() !== material || !uv || !idx) continue;
+    for (let t = 0; t + 2 < idx.getCount(); t += 3) tris.push([0, 1, 2].flatMap((k) => uv.getElement(idx.getScalar(t + k), [0, 0])));
+  }
+  // Pictures that repeat have no gaps to fill.
+  if (!tris.length || tris.some((t) => t.some((v) => v < -0.001 || v > 1.001))) return (p) => p;
+  const made = new Map<number, Int32Array | undefined>();
+  return (p) => {
+    if (p.width !== p.height) return p;
+    if (!made.has(p.width)) made.set(p.width, nearestKnown(uvMask(tris, p.width), p.width, p.width));
+    const from = made.get(p.width);
+    return from ? takeFrom(p, from) : p;
+  };
+}
+
 /** The part's picture, see-through where the drawing isn't. */
-export function drawingPicture(raw: string, d: Drawing, size = DrawingSize): Pixels {
-  const out = within(readPicture(raw, d.material), size), w = out.width, h = out.height;
-  const m = resize(readMask(raw, d), w, h);
+export function drawingPicture(raw: string, d: Drawing, size = DrawingSize, fill: FillGaps = (p) => p): Pixels {
+  const out = fill(within(readPicture(raw, d.material), size)), w = out.width, h = out.height;
+  const m = resize(fill(readMask(raw, d)), w, h);
   const data = Uint8Array.from(out.data);
   for (let i = 0; i < data.length; i += 4) data[i + 3] = m.data[i];
   return { width: w, height: h, data };
@@ -179,9 +200,10 @@ export function withDrawing(raw: string, material: string, r: RenderedMaterial, 
  * and metal. Answers the textures written; none when the model has no finish of its own, and the decal then takes the
  * game material's under it.
  */
-export async function giveFinish(raw: string, material: string, archive: string, mi: string | undefined, call: BridgeCall): Promise<string[]> {
-  const finish = mi && drawingFinish(raw, material);
-  if (!mi || !finish) return [];
+export async function giveFinish(raw: string, material: string, archive: string, mi: string | undefined, call: BridgeCall, fill: FillGaps = (p) => p): Promise<string[]> {
+  const own = mi && drawingFinish(raw, material);
+  if (!mi || !own) return [];
+  const finish = fill(own);
   const bridge = bridgeOver(call), base = mi.replace(/\.mi$/i, ""), file = onDisk(archive, mi);
   const rough = `${base}_r.xbm`, metal = `${base}_m.xbm`;
   const written = [...(await writeTexture(bridge, archive, rough, encodePng(greyOf(finish, 0)), "rough")), ...(await writeTexture(bridge, archive, metal, encodePng(greyOf(finish, 1)), "rough"))];

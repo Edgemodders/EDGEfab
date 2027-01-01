@@ -24,7 +24,7 @@ import type { AssetRecord } from "./make";
 import { readPrepared, type PrepareResult } from "./prepare";
 import { ChunkInvisible, glbWithDecals } from "./decal";
 import { normalOf } from "./matchBuild";
-import { canDrawOn, decalsOn, drawingPicture, drawingsOn, giveFinish, makeDecal, writeDrawingPatch, writeSwapPatch, type Drawing } from "./drawings";
+import { canDrawOn, decalsOn, drawingPicture, drawingsOn, gapsOf, giveFinish, makeDecal, writeDrawingPatch, writeSwapPatch, type Drawing } from "./drawings";
 import { encodePng } from "./pixels";
 import { onDisk } from "./gamePath";
 import { layersOf, putMasksUnder, putNormalUnder } from "./weatherOver";
@@ -812,9 +812,10 @@ async function addProp(req: AddRequest): Promise<AddResult> {
     log(`Making the drawing on ${partName(d.of.material)}`);
     const picture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "edgefab-drawing-")), "drawing.png");
     try {
-      fs.writeFileSync(picture, encodePng(drawingPicture(itemRaw, d.of)));
+      const fill = await gapsOf(prepared.glb, d.of.material);
+      fs.writeFileSync(picture, encodePng(drawingPicture(itemRaw, d.of, undefined, fill)));
       const r = await makeDecal(bridgeOver(req.call), req.project.archive, { from: { picture }, folder, name: d.entry });
-      const shine = await giveFinish(itemRaw, d.of.material, req.project.archive, r.written.find((f) => /\.mi$/i.test(f)), req.call);
+      const shine = await giveFinish(itemRaw, d.of.material, req.project.archive, r.written.find((f) => /\.mi$/i.test(f)), req.call, fill);
       for (const f of [...r.written, ...shine]) written.add(rel(onDisk(req.project.archive, f)));
     } finally {
       fs.rmSync(path.dirname(picture), { recursive: true, force: true });

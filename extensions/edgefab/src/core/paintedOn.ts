@@ -11,7 +11,7 @@ import * as path from "node:path";
 import { partPicture, WearBlend } from "./matchBuild";
 import { describeParts, type SwappedDecal } from "./partMaterials";
 import { isWear, maskId, PaintWords, sortPaint, Sorter, SortSize, type PaintKind, type Where } from "./paintSort";
-import { decode, encodePng, resize } from "./pixels";
+import { decode, encodePng, nearestKnown, resize, takeFrom } from "./pixels";
 import { itemOf, partOf } from "./weather";
 
 export class PaintedOnError extends Error {}
@@ -183,13 +183,33 @@ export function thinWear(mask: Buffer): Buffer {
 }
 
 /**
+ * The masks of what is on a part stop at the edges of its texture's pieces, some a pixel short: seen close in the game,
+ * the surface under them came through there as hairlines along every join. So each place none of them has goes with the
+ * nearest one that has it.
+ */
+function pastEdges(raw: string, p: PaintedOn): (mask: Buffer) => Buffer {
+  const all = decode(union(p.things.map((t) => fs.readFileSync(maskFile(raw, t.id)))), "image/png");
+  const known = new Uint8Array(all.width * all.height);
+  for (let i = 0; i < known.length; i++) known[i] = all.data[i * 4] > 127 ? 1 : 0;
+  return (mask) => {
+    const m = decode(mask, "image/png");
+    if (m.width !== all.width || m.height !== all.height) return mask;
+    // What was clicked to keep may have a place the sorting gave to nothing.
+    const mine = known.slice();
+    for (let i = 0; i < mine.length; i++) if (m.data[i * 4] > 127) mine[i] = 1;
+    const from = nearestKnown(mine, m.width, m.height);
+    return from ? encodePng(takeFrom(m, from)) : mask;
+  };
+}
+
+/**
  * The regions a part is matched as: the main surface, then each paint and each kind of wear over it. Drawings are left
  * out, so the main surface goes on under them. Undefined when there is nothing on it: the picture's own split does.
  */
 export function regionsOf(raw: string, p: PaintedOn | undefined, words?: string): PaintedRegion[] | undefined {
   const on = thingsOn(p);
   if (!p || !on.length) return undefined;
-  const mask = (t: PaintedThing) => fs.readFileSync(maskFile(raw, t.id));
+  const whole = pastEdges(raw, p), mask = (t: PaintedThing) => whole(fs.readFileSync(maskFile(raw, t.id)));
   const out: PaintedRegion[] = [{ mask: union(p.things.filter((t, i) => !i || t.kind === "base").map(mask)), painted: "base", kind: "paint", words }];
   const wear = new Map<PaintKind, PaintedThing[]>();
   for (const t of on) {
@@ -217,7 +237,8 @@ export interface DrawnNow { drawing?: Buffer; decals?: SwappedDecal[] }
 /** The drawings as they go on now, the swaps in place (decalSwap.ts). A swap counts while its drawing is still one. */
 export function drawnNow(raw: string, p: PaintedOn | undefined): DrawnNow {
   const all = drawingOf(raw, p);
-  if (!all || !p?.swaps?.length) return all ? { drawing: all } : {};
+  if (!all || !p) return {};
+  if (!p.swaps?.length) return { drawing: pastEdges(raw, p)(all) };
   const left = decode(all, "image/png");
   const decals: SwappedDecal[] = [];
   let swapped = false;
@@ -236,5 +257,5 @@ export function drawnNow(raw: string, p: PaintedOn | undefined): DrawnNow {
   if (swapped) for (const m of keptMasks(raw, p).map((b) => decode(b, "image/png"))) for (let i = 0; i < left.data.length; i += 4) if (m.data[i] > left.data[i]) left.data.fill(m.data[i], i, i + 3);
   let any = false;
   for (let i = 0; i < left.data.length && !any; i += 4) any = left.data[i] > 40;
-  return { ...(any ? { drawing: swapped ? encodePng(left) : all } : {}), ...(swapped ? { decals } : {}) };
+  return { ...(any ? { drawing: pastEdges(raw, p)(swapped ? encodePng(left) : all) } : {}), ...(swapped ? { decals } : {}) };
 }

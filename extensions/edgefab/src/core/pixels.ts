@@ -38,6 +38,30 @@ export function encodePng(img: Pixels): Buffer {
   return PNG.sync.write(p, { deflateLevel: 6 });
 }
 
+/**
+ * For each pixel of a picture, the nearest one of those `known` (by steps, sides first): what fills the gaps between the
+ * pieces of a texture, so neither smoothing nor a smaller copy of it (the game's mips) mixes in what is off a piece.
+ * Undefined when none is known.
+ */
+export function nearestKnown(known: Uint8Array, width: number, height: number): Int32Array | undefined {
+  const n = width * height, from = new Int32Array(n).fill(-1), queue = new Int32Array(n);
+  let end = 0;
+  for (let i = 0; i < n; i++) if (known[i]) { from[i] = i; queue[end++] = i; }
+  if (!end) return undefined;
+  for (let at = 0; at < end; at++) {
+    const i = queue[at], x = i % width;
+    for (const j of [x ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) if (j >= 0 && j < n && from[j] < 0) { from[j] = from[i]; queue[end++] = j; }
+  }
+  return from;
+}
+
+/** A picture with each pixel taken from another, as nearestKnown answers them. */
+export function takeFrom(img: Pixels, from: Int32Array): Pixels {
+  const data = new Uint8Array(img.data.length);
+  for (let i = 0; i < from.length; i++) for (let k = 0; k < 4; k++) data[i * 4 + k] = img.data[from[i] * 4 + k];
+  return { width: img.width, height: img.height, data };
+}
+
 /** A part of a picture, as its own picture. */
 export function crop(img: Pixels, x: number, y: number, width: number, height: number): Pixels {
   const out = new Uint8Array(width * height * 4);

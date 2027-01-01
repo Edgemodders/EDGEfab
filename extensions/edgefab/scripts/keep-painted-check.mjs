@@ -205,6 +205,12 @@ try {
   const values = Object.assign({}, ...JSON.parse((await bridge.call("cr2w.fileToJson", { file: path.join(folderOf, `${entry}.mi`) })).json).Data.RootChunk.values);
   const tex = (n) => path.join(dir, "source", "archive", ...(values[n]?.DepotPath.$value ?? "none").split("\\"));
   check("its gloss and metal in the decal's material", values.RoughnessMetalnessAlpha === 1 && fs.existsSync(tex("RoughnessTexture")) && fs.existsSync(tex("MetalnessTexture")), Object.keys(values).join(" "));
+  // The paper reaches the edge of both pieces of the texture, and its picture goes on past them: no join shows through.
+  const pic = PNG.sync.read(fs.readFileSync(path.join(dir, "source", "raw", ...values.DiffuseTexture.DepotPath.$value.replace(/xbm$/, "png").split("\\"))));
+  const shows = (u, v) => { const i = (Math.floor(v * pic.height) * pic.width + Math.floor(u * pic.width)) * 4; return [...pic.data.subarray(i, i + 4)]; };
+  // Along the join at x = 0, out over the left piece's right edge.
+  const px = 1 / pic.width, edge = [[(1 - Rim) * Cell, 0.5 + Notice.y]].flatMap(([u, b]) => [-1.5, -0.5, 0.5, 2.5, 5.5].map((o) => shows(u + o * px, (Rim + b * (1 - 2 * Rim)) * Cell)));
+  check("and nothing thins out at a join of the texture", edge.every(([r, g, b, a]) => a > 250 && r + g + b > 120), edge.map((c) => c.join(" ")).join(" | "));
   const out = await new NodeIO().read(added.raw);
   const patch = out.getRoot().listMeshes().find((m) => m.listPrimitives()[0].getMaterial().getName() === entry);
   const P = patch?.listPrimitives()[0].getAttribute("POSITION");

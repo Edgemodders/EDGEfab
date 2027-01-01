@@ -904,7 +904,7 @@ export async function iconOf(file: string, size: number): Promise<Pixels> {
 }
 
 /** The triangles a material's primitives cover in UV space, as a mask `size` square (1 where the part uses the texture). */
-function uvMask(tris: number[][], size: number): Uint8Array {
+export function uvMask(tris: number[][], size: number): Uint8Array {
   const mask = new Uint8Array(size * size);
   for (const [ax, ay, bx, by, cx, cy] of tris) {
     const p = [ax, ay, bx, by, cx, cy].map((v) => v * size);
