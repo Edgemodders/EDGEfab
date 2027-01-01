@@ -84,6 +84,8 @@ export interface PlaceBuildingResult extends CityPlace {
   pieces: number;
   /** Meshes of the building's own: weathered copies, and the solid. */
   meshes: number;
+  /** Of the weathered pieces' places, how many were in the project already as they should be, so they weren't made again. */
+  kept: number;
   base: number;
   /** Metres: how far from it the pieces are seen. */
   seen: number;
@@ -139,7 +141,19 @@ export interface PlacedBuilding extends CityPlace {
   pieces: Record<string, PieceAt>;
   files: string[];
   onRoad?: boolean;
+  /** Its weathered pieces as they were written, so the next placing makes only what changed. Left out before 2026-12-31. */
+  worn?: WornRecord;
   added: string;
+}
+
+type Worn = Parameters<typeof addLook>[3];
+interface WornRecord {
+  /** By `mesh@look@zone`: what it was baked from (WearPlan's key), its materials and their files. */
+  places: Record<string, { key: string; full?: boolean; worn: Worn; files: string[] }>;
+  /** By the copy's game path: what its looks were made from. */
+  meshes: Record<string, string>;
+  /** Each file's hash as written: one changed by hand or gone is made again. */
+  stamps: Record<string, string>;
 }
 
 // ---- places ----------------------------------------------------------------------------------------------------------
@@ -407,7 +421,13 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
     await req.call("cr2w.fromJson", { outFile: file, json: JSON.stringify(json) });
     written.add(rel(file));
   };
-  let meshes = 0;
+  let meshes = 0, kept = 0;
+  const wornNow: WornRecord = { places: {}, meshes: {}, stamps: {} }, before = last?.worn;
+  const stamp = (f: string) => {
+    const file = inProject(req.project, f);
+    return file && fs.existsSync(file) ? createHash("sha1").update(fs.readFileSync(file)).digest("hex") : undefined;
+  };
+  const asWritten = (files: string[]) => files.every((f) => !!before?.stamps[f] && stamp(f) === before.stamps[f]);
   try {
     // 4. The weathered pieces.
     const wears = new Map<string, { mesh: string; look: string }>();
@@ -422,7 +442,7 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
       };
       const plan = await wearPlan({ store, infos, lib }, b.parts, b.plan.weathering);
       placeOf = plan.placeOf;
-      const stems = new Map<string, string>(), json = new Map<string, Json>();
+      const stems = new Map<string, string>(), looks = new Map<string, { own: string; look: string; worn: Worn }[]>();
       const stemOf = (mesh: string) => {
         const has = stems.get(mesh);
         if (has) return has;
@@ -430,30 +450,52 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
         stems.set(mesh, n ? `${s}_v${n + 1}` : s);
         return stems.get(mesh)!;
       };
-      let n = 0, full = 0;
+      let n = 0, crowded = 0;
       for (const place of plan.groups.keys()) {
-        log(`weathering its pieces, ${++n} of ${plan.groups.size}`);
-        const { rep } = plan.of(place), stem = stemOf(rep.mesh), zone = place.slice(place.lastIndexOf("@") + 1);
+        n++;
+        const { rep, key } = plan.of(place), stem = stemOf(rep.mesh), zone = place.slice(place.lastIndexOf("@") + 1);
         const own = infos.get(rep.mesh)!.appearances.has(rep.look) ? rep.look : "default", look = slug(`worn_${own}_${zone}`, "worn");
-        const worn: Parameters<typeof addLook>[3] = [];
-        const did = await wearPiece({ bridge, lib, dir, store, infos, chunksOf }, plan, place, b.plan.weathering, async (m) => {
-          // Short: the name stands in the path twice, and Windows stops at 260 letters.
-          const file = `worn_${String(n).padStart(2, "0")}_${zone}${worn.length ? `_${worn.length + 1}` : ""}`, setup = toGame(folder, "materials", `${file}.mlsetup`), mask = toGame(folder, "materials", `${file}.mlmask`);
-          await write(setup, setupToJson(m.setup));
-          for (const f of await writeMasks(req, folder, file, m.masks.files)) written.add(rel(f));
-          worn.push({ entry: m.use.name, name: `${m.use.name}_${look}`, setup, mask });
-        });
-        if (did.full) full++;
+        // Named by what it is baked from, so it has the same name and can stay when other pieces come or go.
+        const stub = `${zone}_${key.slice(0, 6)}`, was = before?.places[place];
+        let worn: Worn = [], files: string[] = [], full = false;
+        if (was?.key === key && was.worn.every((w) => w.setup.startsWith(toGame(folder, "materials", stub))) && asWritten(was.files)) {
+          ({ worn, files, full = false } = was);
+          for (const f of files) written.add(f);
+          kept++;
+        } else {
+          log(`weathering its pieces, ${n} of ${plan.groups.size}`);
+          ({ full } = await wearPiece({ bridge, lib, dir, store, infos, chunksOf }, plan, place, b.plan.weathering, async (m) => {
+            // Short: the name stands in the path twice, and Windows stops at 260 letters.
+            const file = `${stub}${worn.length ? `_${worn.length + 1}` : ""}`, setup = toGame(folder, "materials", `${file}.mlsetup`), mask = toGame(folder, "materials", `${file}.mlmask`);
+            await write(setup, setupToJson(m.setup));
+            files.push(rel(onDisk(req.project.archive, setup)));
+            for (const f of await writeMasks(req, folder, file, m.masks.files)) {
+              written.add(rel(f));
+              files.push(rel(f));
+            }
+            worn.push({ entry: m.use.name, name: `${m.use.name}_${look}`, setup, mask });
+          }));
+        }
+        wornNow.places[place] = { key, ...(full ? { full } : {}), worn, files };
+        for (const f of files) wornNow.stamps[f] = stamp(f)!;
+        if (full) crowded++;
         if (!worn.length) continue;
-        if (!json.has(rep.mesh)) json.set(rep.mesh, await readGameJson(req.call, rep.mesh, work));
-        addLook(json.get(rep.mesh), own, look, worn);
+        looks.set(rep.mesh, [...(looks.get(rep.mesh) ?? []), { own, look, worn }]);
         wears.set(place, { mesh: toGame(folder, `${stem}.mesh`), look });
       }
-      for (const [mesh, j] of json) {
-        await write(toGame(folder, `${stems.get(mesh)}.mesh`), j);
+      for (const [mesh, list] of looks) {
+        const to = toGame(folder, `${stems.get(mesh)}.mesh`), file = rel(onDisk(req.project.archive, to)), from = createHash("sha1").update(JSON.stringify([mesh, list])).digest("hex");
+        if (before?.meshes[to] === from && asWritten([file])) written.add(file);
+        else {
+          const json = await readGameJson(req.call, mesh, work);
+          for (const l of list) addLook(json, l.own, l.look, l.worn);
+          await write(to, json);
+        }
+        wornNow.meshes[to] = from;
+        wornNow.stamps[file] = stamp(file)!;
         meshes++;
       }
-      if (full) notes.push(`${full} of its pieces had no room for every kind of weathering: a game material holds 20 layers.`);
+      if (crowded) notes.push(`${crowded} of its pieces had no room for every kind of weathering: a game material holds 20 layers.`);
     }
 
     // 5. The solid.
@@ -552,7 +594,7 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
     const files = [...written, rel(recordFile)];
     const record: PlacedBuilding = {
       kind: "building", format: 1, name, asset: { id: asset.id, name: title, ...(asset.license ? { license: asset.license } : {}) }, words: b.words, plan: b.plan, at, turn, base,
-      scene: rel(sceneFile), ...(sector ? { sector } : {}), ...(onRoad === undefined ? {} : { onRoad }), pieces: Object.fromEntries(mine.map((o) => [o.id, fromMiddle(o, { at: middle, turn })])), files, added: new Date().toISOString(),
+      scene: rel(sceneFile), ...(sector ? { sector } : {}), ...(onRoad === undefined ? {} : { onRoad }), pieces: Object.fromEntries(mine.map((o) => [o.id, fromMiddle(o, { at: middle, turn })])), files, ...(b.plan.weathering ? { worn: wornNow } : {}), added: new Date().toISOString(),
     };
     fs.mkdirSync(path.dirname(recordFile), { recursive: true });
     fs.writeFileSync(recordFile, JSON.stringify(record, null, 1));
@@ -561,7 +603,7 @@ export async function placeBuilding(req: PlaceBuildingRequest): Promise<PlaceBui
       const file = keep.has(f.toLowerCase()) ? undefined : inProject(req.project, f);
       if (file) fs.rmSync(file, { force: true });
     }
-    return { name, title, at, turn, scene: sceneFile, record: recordFile, sector, files, pieces: mine.length - 1, meshes, base, seen, replaced: !!last, ...(onRoad === undefined ? {} : { onRoad }), notes };
+    return { name, title, at, turn, scene: sceneFile, record: recordFile, sector, files, pieces: mine.length - 1, meshes, kept, base, seen, replaced: !!last, ...(onRoad === undefined ? {} : { onRoad }), notes };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

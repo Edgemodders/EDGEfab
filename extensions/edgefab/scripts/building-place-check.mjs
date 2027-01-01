@@ -8,6 +8,7 @@
 // folder, for a look or a pack.
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -128,6 +129,22 @@ try {
     const record = JSON.parse(fs.readFileSync(path.join(project.raw, "edgebuilder", "place_check.bake.json"), "utf8"));
     check("and its Bake tab would know this bake as current", c.scene?.hash === record.hash, `${c.scene?.hash} ${record.hash}`);
   } else console.log(`     EDGEbuilder's checkout isn't at ${builder}: its checks left out`);
+
+  // ---- placed again as it is: only what changed is made again
+  const hashes = () => Object.fromEntries(everything().filter((f) => /\/buildings\//.test(f) && !/_solid\.|\.edgefab\.json$/.test(f)).map((f) => [f, createHash("sha1").update(fs.readFileSync(path.join(dir, f))).digest("hex")]));
+  const first = hashes(), places = Object.keys(JSON.parse(fs.readFileSync(r.record, "utf8")).worn.places).length;
+  let lines = [];
+  t = Date.now();
+  const same = await go({ log: (l) => lines.push(l) });
+  check("placed again with nothing changed, no piece is weathered again", same.kept === places && !lines.some((l) => /^weathering/.test(l)) && JSON.stringify(hashes()) === JSON.stringify(first) && same.files.length === r.files.length, `${same.kept} of ${places} kept, ${seconds(t)}`);
+  const setupFile = Object.keys(first).find((f) => /\.mlsetup$/.test(f)), maskFile = Object.keys(first).filter((f) => /\.mlmask$/.test(f)).at(-1), meshFile = Object.keys(first).find((f) => /\.mesh$/.test(f));
+  fs.appendFileSync(path.join(dir, setupFile), "x");
+  fs.rmSync(path.join(dir, maskFile));
+  fs.writeFileSync(path.join(dir, meshFile), "broken");
+  t = Date.now();
+  const mended = await go({}), after = hashes();
+  const setupOf = (f) => f.split("/").pop().replace(/\.\w+$/, ""), two = new Set([setupOf(setupFile), setupOf(maskFile)]).size;
+  check("one changed by hand, one gone, a broken mesh: those are made again, the rest kept", mended.kept >= places - two && mended.kept < places && Object.keys(first).every((f) => f in after) && [setupFile, maskFile, meshFile].every((f) => after[f] === first[f]), `${mended.kept} of ${places} kept, ${seconds(t)}`);
 
   // ---- by hand, then again
   const turnedBy = (o, by, shift) => {
