@@ -258,7 +258,7 @@ export async function connect(a: Assistant, run: Run, runner: { command: string;
     const extra = removeLines(a);
     if (!extra.length) return { ok: false, line, removed: [], said: `The EDGE plugin already connects EDGEfab to ${a.name} (${a.connected.plugin}). A registration of EDGEfab's own beside it would run every tool twice, so none was added.` };
     return {
-      // One line each, joined by a line break: Windows PowerShell 5.1 refuses && (EDGEweb's run).
+      // One line each, joined by a line break: Windows' own shell (5.1) refuses && (EDGEweb's run).
       ok: false, line, removed: [], copy: extra.join('\n'),
       said: `EDGEfab is connected to ${a.name} twice: by the EDGE plugin (${a.connected.plugin}) and by an entry of its own${a.connected.user ? '' : ' in this folder'}, so every tool runs twice. Nothing was changed. To keep only the plugin's, run ${extra.length > 1 ? 'these two lines' : 'this'}: ${extra.join(', then ')}${a.connected.here ? ' (the local one in this folder)' : ''}. Keep your own only if you mean to, such as a newer server than the plugin's.`,
     };

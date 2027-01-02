@@ -262,7 +262,7 @@ export class ModelBuilder {
   }
 }
 
-/** The same from a model already read; `lod` a prepared model's level of detail, "1" the full one. */
+/** The same from a model already read; `lod` a prepared model's level of detail, "1" the full one. @internal: glTF-Transform's types stay out of the core package's. */
 export function readModel(doc: Document, material: PartPick, needUv = true, label = typeof material === "string" ? material : "part", lod = "1"): Model {
   const made = new ModelBuilder();
   let partFound = false;
