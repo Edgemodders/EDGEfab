@@ -50,6 +50,8 @@ try {
   fs.mkdirSync(desk, { recursive: true });
   const item = path.join(desk, path.basename(source));
   fs.cpSync(source, item, { recursive: true });
+  // The prop as made: game materials chosen on the Desk (Match Materials) would count as its own here.
+  for (const raw of fs.readdirSync(path.join(item, "source", "raw"))) fs.rmSync(path.join(item, "source", "raw", raw, "game_materials"), { recursive: true, force: true });
   const proj = path.join(data, "proj");
   fs.mkdirSync(path.join(proj, "source", "archive"), { recursive: true });
   fs.mkdirSync(path.join(proj, "source", "raw"), { recursive: true });
