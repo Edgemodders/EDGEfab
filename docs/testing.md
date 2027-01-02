@@ -73,16 +73,16 @@ Earlier: **FM started 2026-12-06** (the owner's go): three of its four checks ra
 | [Check: Game materials on a prop's parts](#f1-check-game-materials-on-a-props-parts) | Prepared by Claude through MCP; in the game by the owner | F1 (may join 0.1.0) | 2026-11-17 | **Passed** (owner, in the game) |
 | [The extension in VS Code (the owner's pass)](#f1-the-extension-in-vs-code-the-owners-pass) | By hand in VS Code: scripted by the EDGEweb session, then the owner | F1 | 2026-11-15 | **Pass** (with fixes) |
 | [The phase test, props placed with EDGEbuilder (EDGEfab #2)](#f1-the-phase-test-props-placed-with-edgebuilder-edgefab-2) | In the game, with EDGEbuilder: scripted, then the owner | F1 | 2026-11-15 | **Pass**. The phase test; EDGEfab #2 closed |
-| [Prepare a model (smoke test, without VS Code)](#f1-prepare-a-model-smoke-test-without-vs-code) | Automated, with REDbridge | F1 | 2026-12-02 | **Pass** on the build for 0.2.1, and on main after the normals fix (Run 11, step 1) |
+| [Prepare a model (smoke test, without VS Code)](#f1-prepare-a-model-smoke-test-without-vs-code) | Automated, with REDbridge | F1 | 2027-01-01 | **Pass** on the build for 0.2.2 (Run 12) |
 | [Add to Project (without the game)](#f1-add-to-project-without-the-game) | Automated, with REDbridge | F1 | 2026-11-15 | Pass (normal maps' green flipped) |
 | [Add to Project again (without the game)](#f1-add-to-project-again-without-the-game) | Automated, with REDbridge | F1 | 2026-11-18 | **Pass**, again 2026-12-30: unchanged materials, textures and swapped parts kept |
-| [Add to Project again, with EDGEmat's parts (without the game)](#f1-add-to-project-again-with-edgemats-parts-without-the-game) | Automated, with REDbridge and EDGEmat's build | F1 | 2026-11-18 | **Pass**: parts swapped by EDGEmat's own tools kept, and back again |
+| [Add to Project again, with EDGEmat's parts (without the game)](#f1-add-to-project-again-with-edgemats-parts-without-the-game) | Automated, with REDbridge and EDGEmat's build | F1 | 2027-01-01 | **Pass**: parts swapped by EDGEmat's own tools kept, and back again (17 checks; on the build for 0.2.2 after the check itself was mended) |
 | [Add to Project again and Open in EDGEmat, in VS Code](#f1-add-to-project-again-and-open-in-edgemat-in-vs-code-the-owner) | By hand in VS Code, both tools' builds: the owner | F1 | 2026-11-18 | **Pass** (owner), after Open in EDGEmat and Reveal in REDcode were added; step 8 **pass** (EDGEweb by script, 2026-12-30) |
 | [The Library (without the game)](#f1-the-library-without-the-game) | Automated, a scratch Library | F1 | 2026-11-13 | Pass, after a fix |
 | [An item's record, asset.json's from](#an-items-record-assetjsons-from) | Automated, nothing needed | F1 | 2026-12-30 | **Pass**: a game path or nothing, older items read and put right |
 | [Rename, and copied items (without the game)](#f1-rename-and-copied-items-without-the-game) | Automated, with REDbridge for `--add` | F1 | 2026-11-17 | **Pass**: the files inside take the name too |
-| [The core package (EDGEfab #5)](#f1-the-core-package-edgefab-5) | By Claude, a scratch project | F1 | 2026-11-25 | **Pass** on the build for 0.2.1 |
-| [Keys in VS Code's secret storage (EDGEfab #4)](#f1-keys-in-vs-codes-secret-storage-edgefab-4) | Package check by Claude; VS Code steps by the owner | F1 | 2026-11-17 | **Pass**; step 1 on the final build for 0.1.0. Step 1 reruns before each release |
+| [The core package (EDGEfab #5)](#f1-the-core-package-edgefab-5) | By Claude, a scratch project | F1 | 2027-01-01 | **Pass** on the build for 0.2.2, after a fix |
+| [Keys in VS Code's secret storage (EDGEfab #4)](#f1-keys-in-vs-codes-secret-storage-edgefab-4) | Package check by Claude; VS Code steps by the owner | F1 | 2027-01-01 | **Pass**; step 1 on the build for 0.2.2. Step 1 reruns before each release |
 | [Picture first and parts (without the game)](#f1-picture-first-and-parts-without-the-game) | Automated, with OpenAI and Tripo keys | F1 | 2026-11-10 | Pass, after a fix |
 | [The glow on a Desk item (without the game)](#f1-the-glow-on-a-desk-item-without-the-game) | Automated | F1 | 2026-11-05 | Pass |
 | [Check: An added prop in the game](#f1-check-an-added-prop-in-the-game) | In the game | F1 | 2026-11-09 | Pass: both collisions solid, the facing right, glow strength 3 |
@@ -2768,6 +2768,23 @@ After the keys moved to REDcode's Keys (EDGEfab #10; core's key messages changed
 
 After normals made for a model without them changed (smooth, sharp past 30°; [its own test](#normals-made-for-a-model-without-them)). Step 1 on the same two Desk models, read in place, into the session's scratch folder: `ok` both (70 pieces into 6 parts, back faces on 5, the quarter turn, the size-unknown note). Tripo's models carry normals, so they don't take the new path.
 
+### Run 12, 2027-01-01: passed, the build for 0.2.2
+
+On the branch `release-0.2.2` with EDGEmat's packed edgemat-core 0.6.0 (not on npm yet). Step 1 on a copy of `neon_vending_box2`: `ok`. **Every other check script in `extensions/edgefab/scripts` that runs without the modder ran on the same build, and passed:**
+
+| Checks | Result |
+|---|---|
+| The quick ones, 21 scripts (wiki, annotations, connect, view query, names, normals, parts, front, recipe, record, motion, project view, match live, keys, keys' reasons, bridge environment, Game Assets search, decal seams, the Shadow Box's install, the cars' unlock script, and more) | All passed |
+| Props: pictures 28, weathering 36, Add to Project again 19, kept textures 14, rename 32, decals 36, looks into a project 30, a game prop 78, the Shadow Box's previews 22, weathering over a material 14, motion 40 | All passed |
+| Game materials: by hand 46, Match Materials 25, Edit in EDGEmat 33, Painted On 42, drawings for decals 26, Keep as Painted 29 | All passed |
+| Cars: open 27, looks 49, weathering 33, decals 23, into a project 34 | All passed |
+| Buildings: kits 30, a building 83, weathering 37, in the city 38 | All passed |
+| Worn things: Fit on Body 33, the item 101 | All passed |
+| Blender: files 47, Fix Mesh 35, Edit in Blender 53 | All passed |
+| EDGEmat's swapped parts | **8 failed at first, the check's own fault:** the prop it copied had matched materials chosen on the Desk since 2026-12-25, which it took for its own. It starts from the prop as made now: 17 of 17 |
+
+EDGEmat packed its core again the same evening (the small picture of a surface's bumps only). EDGEfab was built on it, and the smoke test, the swapped parts, game materials by hand, Match Materials and eight quick checks passed again. Left for the release itself: the lock file and these tests once more, when edgemat-core 0.6.0 is on npm.
+
 ## F1: Add to Project (without the game)
 
 A Desk item becomes a prop in a WolvenKit project, through the bundled core, the MCP server's `fab_add` and (not yet tried) the extension's Add to Project. Run after every change to `addToProject.ts`.
@@ -3022,6 +3039,10 @@ On the 0.2.0 build (after the keys moved to REDcode's Keys and lip sync left). 2
 
 On the 0.2.1 build (EDGEFAB_REDBRIDGE for game files). 21 files, 781 kB packed (`LICENSE` copied in for the pack, as the workflow does); 4 packages installed in an empty folder; `tsc --noEmit --strict` without `skipLibCheck`: no errors; one esbuild bundle, no plugins (1.6 MB). The drum in parts: 18 submeshes over 3 levels, 1.00 m, set to 1.75 m, added as `coretestpropscore_test_drumcore_test_drum.ent`, physical, 34 files. Unbundled: 88 exports, all of #5's.
 
+### Run 6, 2027-01-01: passed, the build for 0.2.2, after a fix
+
+On the branch `release-0.2.2`, with EDGEmat's core from its packed 0.6.0 (not on npm yet), so step 2 installed both tarballs. **Found by step 3:** the types needed `@gltf-transform/core`, through `readModel` in `weather.ts`; a tool building with strict types would have failed. It is marked internal now, and internal functions are left out of the types. Then: 77 files, 1.6 MB packed; `tsc --noEmit --strict` without `skipLibCheck`: no errors; one esbuild bundle, no plugins (2.7 MB). The vending machine in 6 parts, set to 1.75 m, added as `coretest\props\core_test_drum\core_test_drum.ent`, physical, 32 files. 435 exports, none of 0.2.1's 88 missing.
+
 ## F1 check: an added prop in the game
 
 With [which collision is solid](#f0-check-which-collision-is-solid-in-the-game), in the same game session. **Run 1 passed, 2026-11-09**, except the normal maps' green (below).
@@ -3196,6 +3217,11 @@ On main `2f04616`, after the Pictures tab, and again on `8d0c9ed` after Rename w
 ### Run 4, 2026-11-22: step 1 passed, with the keys in REDcode's Keys
 
 Step 1 on main with EDGEfab #10 built (`dist/edgefab-0.1.0.vsix` of 2026-11-22 06:27, 1,010,544 bytes, 12 files): **no match** for `ConvertTo-SecureString`, `SecureStringToBSTR` or `powershell`, no files named like `keys` (the REDbridge key client is inside `extension.js` and the server). Step 2 is part A of [Keys in REDcode's Keys](#keys-in-redcodes-keys-edgefab-10).
+
+### Run 6, 2027-01-01: step 1 passed, the build for 0.2.2
+
+`edgefab-0.2.2.vsix` from the branch `release-0.2.2`, 1,767,228 bytes, 14 files: **no match** for `ConvertTo-SecureString`, `SecureStringToBSTR` or `powershell`, no key files, and no folder or name of this PC. The word `powershell` was in it once, in a code comment; the comment says it another way now.
+
 ## F1: picture first and parts (without the game)
 
 Generate from Words as built (core `picture.ts`, `parts.ts`, Tripo's multiview with `generate_parts` and the texture step, Set Size), through the MCP server as an assistant uses it. A release test: rerun before F1's release.
