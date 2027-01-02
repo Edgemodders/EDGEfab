@@ -33,7 +33,7 @@ fs.writeFileSync(
   path.join(stage, "README.txt"),
   [
     `EDGEfab ${version}: the EDGE asset maker for Cyberpunk 2077, a VS Code extension.`,
-    "A preview: it turns a textured 3D model, your own or made from your words, into a prop for the game.",
+    "A preview: it makes props from a 3D model, buildings, looks for the game's cars, and things V wears.",
     "",
     "This is a VS Code extension, not a game mod. Do not install it with Vortex.",
     "",
@@ -44,7 +44,7 @@ fs.writeFileSync(
     "  1. In VS Code (or VSCodium, or EDGEkit), open the Extensions view (Ctrl+Shift+X).",
     "  2. Click ... at its top, choose Install from VSIX..., and pick",
     `     edgefab-${version}.vsix from this folder.`,
-    "  3. Click the EDGEfab icon in the activity bar, then Import a GLB...",
+    "  3. Click the EDGEfab icon in the activity bar, then Import a Model...",
     "",
     "Or from a terminal:",
     `  code --install-extension edgefab-${version}.vsix`,

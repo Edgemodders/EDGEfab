@@ -1,9 +1,9 @@
 {
   "name": "edgefab",
   "displayName": "EDGEfab",
-  "description": "The EDGE asset maker for Cyberpunk 2077: turn a textured 3D model, your own or made by Tripo from your words, into a prop the game can use.",
+  "description": "The EDGE asset maker for Cyberpunk 2077: props from a 3D model or your words, buildings, looks for the game's cars, and things V wears.",
   "publisher": "edgemodders",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "license": "MIT",
   "preview": true,
   "galleryBanner": {

@@ -1,13 +1,13 @@
 [center][img]https://raw.githubusercontent.com/Edgemodders/EDGEfab/main/docs/assets/brand/banner.png[/img][/center]
 
-[center][size=5][b][color=#fcee0a]Turn a 3D model into a prop you can place in Night City.[/color][/b][/size][/center]
+[center][size=5][b][color=#fcee0a]Make props, buildings, car looks and things V wears.[/color][/b][/size][/center]
 
-[center][size=3]EDGEfab is the EDGE asset maker for Cyberpunk 2077, in VS Code. Bring a textured model of your own. EDGEfab gets it ready for the game (real size, levels of detail, materials, collision) and puts it into your mod project, ready to place with EDGEbuilder or spawn.[/size][/center]
+[center][size=3]EDGEfab is the EDGE asset maker for Cyberpunk 2077, in VS Code. Bring a 3D model of your own, open something of the game's, or say what building you want. EDGEfab gets it ready for the game (real size, levels of detail, materials, collision) and puts it into your mod project.[/size][/center]
 
 [line]
 
 [quote][size=4][b][color=#fcee0a]STATUS: PREVIEW[/color][/b][/size]
-Version 0.2.1 makes props: objects that stand in the world, such as a vending machine, a crate or a lamp. Clothing and animated props come in later versions. Everything on this page is built and tested on the developer's PC, with game version 2.5.
+Version 0.2.2 makes props (a vending machine, a crate, a lamp), buildings, new looks for the game's cars, and things V wears (a watch, glasses, a hat, a pouch). Clothing and animated props come in later versions. Everything on this page is built and tested on the developer's PC, with game version 2.5.
 [b]This is a VS Code extension, not a game mod.[/b] It never changes your game's files: it writes into a WolvenKit project, which REDcode packs into a mod. Do not install it with Vortex.[/quote]
 [line]
 
@@ -30,9 +30,10 @@ EDGEfab is built by [url=https://edgemodders.ai/]EDGEmodders[/url], a modding co
 
 
 [size=4][b][color=#19f3ff]From a model of your own[/color][/b][/size]
-[b]Import a GLB[/b] takes a textured model from Blender, a store or anywhere else. Right-click a [i].glb[/i] in VS Code's Explorer and choose [b]Make a Prop[/b], the same thing.
+[b]Import a Model[/b] takes a textured model from Blender, a store or anywhere else: GLB, or [i].blend[/i], FBX and OBJ with Blender on your PC. Right-click the file in VS Code's Explorer and choose [b]Make a Prop[/b], the same thing.
+[b]Fix Mesh[/b] tidies its shape: doubled vertices, flipped faces, small holes, loose bits. [b]Edit in Blender[/b] opens it there by hand, and each save comes back ready for the game. Both have an Undo.
 
-[size=4][b][color=#19f3ff]Ready for the game, without Blender[/color][/b][/size]
+[size=4][b][color=#19f3ff]Ready for the game[/color][/b][/size]
 EDGEfab does the work a game prop needs:
 [list]
 [*][b]Its real size[/b], standing on its base. [b]Set Size[/b] changes it any time.[/*]
@@ -41,6 +42,24 @@ EDGEfab does the work a game prop needs:
 [*][b]Not see-through[/b]: thin panels and open shells get back faces.[/*]
 [/list][b][size=4][color=#19f3ff]Painted lights that really glow[/color][/size][/b]
 Many models have their lights painted on. [b]Make the Painted Lights Glow[/b] finds the bright, strongly colored areas and makes them glow in the game, from a deep color to white-hot, your choice per part. It works offline. A model that already glows (from Blender or a store) keeps its glow.
+
+[size=4][b][color=#19f3ff]The game's own materials on your model[/color][/b][/size]
+[b]Match Materials[/b] gives each part one of the game's own surfaces, matched to the colors of its texture, while you watch in 3D. Screens and labels keep their pictures. Or pick a part's material yourself, and change it in EDGEmat.
+
+[size=4][b][color=#19f3ff]Rust, dust, decals and motion[/color][/b][/size]
+[b]Weather a Part[/b] puts rust, grime, dust or worn edges where the part's shape would have them. [b]Put a Decal On[/b] adds the game's own graffiti, brands and signs. Each is a new look beside the original. [b]Add Motion[/b] makes a prop or a part of it spin, swing, bob or slide by itself.
+
+[size=4][b][color=#19f3ff]The game's own props and cars[/color][/b][/size]
+[b]Open a Game Prop[/b] puts one of the game's props on your Desk to give it a look of your own. [b]Open a Game Car[/b] does it for a car: paint by words, stickers and stripes on or off, weathering, decals. Your look goes into the game as a car of its own, and the game's stays as it was.
+
+[size=4][b][color=#19f3ff]Buildings from words[/color][/b][/size]
+Say "a four-storey Kabuki corner block with a shop on the ground floor" and [b]Make a Building[/b] puts it together from the city's own walls, windows, balconies and roofs, in any of 22 styles. Change it by words, weather it, and [b]Place in the City[/b] stands it at a spot you name, solid.
+
+[size=4][b][color=#19f3ff]Things V wears[/color][/b][/size]
+[b]Fit on Body[/b] shows V's female and male body from the game. Put a watch on the wrist, glasses on the eyes, a pouch on the hip, and try the inventory's movements. Add to Project makes it an item V equips, in the game's own slots or Equipment-EX's.
+
+[size=4][b][color=#19f3ff]The Shadow Box[/color][/b][/size]
+See one object alone in the running game: a black room, one lamp, time stopped. Turn it with the mouse and come as close as you like, before it goes into a mod. Needs REDnode.
 
 [size=4][b][color=#19f3ff]See it in 3D[/color][/b][/size]
 Click a prop on the Desk and it turns in REDcode's 3D viewer, with its textures, its parts to show or hide, and a picker for its levels of detail.
@@ -52,7 +71,7 @@ The prop goes into your open REDcode project as the files the game uses: its mes
 The Library is one folder that every EDGE tool shares, outside any project, in folders you name yourself. [b]Add to Library[/b] keeps a prop there with its game files made, ready for any mod. Change it later, add it again, and the Library's copy goes up a version; [b]Refresh Project from Library[/b] brings your projects up to date. Optional: without it, everything else works the same.
 
 [size=4][b][color=#19f3ff]For AI assistants[/color][/b][/size]
-EDGEfab carries an MCP server, so an AI coding assistant can do the same steps: make a prop from a model, set its size, make its lights glow, and add it to your project.
+EDGEfab carries an MCP server, so an AI coding assistant can do the same steps: make a prop from a model, match its materials, weather it, put up a building, and add it all to your project.
 
 [size=5][b][color=#fcee0a]Whose model is it[/color][/b][/size]
 Before you release a mod, make sure you may use the model in it. EDGEfab keeps a note of where each prop came from, and it goes into your project with it: write its source and license there.
@@ -61,13 +80,15 @@ Before you release a mod, make sure you may use the model in it. EDGEfab keeps a
 [list]
 [*]Windows 10 or 11, 64-bit, and VS Code 1.70 or later (or VSCodium, or EDGEkit).[/*]
 [*][url=https://www.nexusmods.com/cyberpunk2077/mods/35421]REDcode[/url] 0.10.16 or later, for Add to Project, packing the mod and the 3D view. It brings REDbridge, which reads and writes the game's files.[/*]
+[*]In the game: ArchiveXL for buildings, cars and worn items; TweakXL and redscript too for cars and worn items.[/*]
+[*]Blender, for its files, Fix Mesh and Edit in Blender.[/*]
 [*]To place props in the game: [url=https://www.nexusmods.com/cyberpunk2077/mods/36627]EDGEbuilder[/url] (on REDnode).[/*]
 [/list][b][size=5][color=#fcee0a]Install[/color][/size][/b]
 The easy way: search for [b]EDGEfab[/b] in VS Code's Extensions view (Ctrl+Shift+X) and click Install. It updates itself from then on.
 Or download the file here, extract it, and in VS Code's Extensions view click [b]...[/b], [b]Install from VSIX...[/b], and pick the [i].vsix[/i]. The zip's README.txt says how to connect the MCP server to an assistant by hand.
 
 [size=5][b][color=#fcee0a]Coming next[/color][/b][/size]
-FBX and Blender files, animated props, and clothing fitted to the body. The plan: [url=https://edgemodders.github.io/EDGEfab/plan.html]the build plan[/url].
+Clothing fitted to the body, and animated props. The plan: [url=https://edgemodders.github.io/EDGEfab/plan.html]the build plan[/url].
 
 [line]
 

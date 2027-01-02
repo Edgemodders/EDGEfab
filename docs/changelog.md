@@ -10,6 +10,25 @@ With the rename, write the section's **Nexus summary** under its heading: an HTM
 
 ## Unreleased
 
+## 0.2.2 (2027-01-02)
+
+<!-- nexus
+New: Import Blender, FBX and OBJ files. Fix Mesh and Edit in Blender on any prop, each with Undo
+New: Buildings from words: 22 of the city's styles, weathered, solid, placed in the city from your project
+New: Fit on Body: watches, glasses, hats and pouches V can equip, with Equipment-EX slots too
+New: Game cars: a look of your own with paint, weathering and decals, added as a car of its own
+New: Use a Game Material and Match Materials: the game's own surfaces on a prop's parts
+New: Weather a Part and Put a Decal On: rust, dust and the game's decals, as new looks
+New: Open a Game Prop: one of the game's own props, weathered, into your project as a copy
+New: Add Motion: a prop or a part of it spins, swings, bobs or slides by itself
+New: Shadow Box: see one object alone in the running game, under a lamp, with time stopped
+New: Project and Game Assets views, with Filter and Search
+Fixed: Models face forward, and long-named props added again keep each part's own pictures
+Needs: ArchiveXL for buildings, cars and worn items; TweakXL and redscript too for cars and worn items
+-->
+
+Past props: buildings, cars, and things V wears. Blender and FBX files come in, the game's own materials go on, and an object can be seen alone in the running game before it goes into a mod.
+
 **New**
 
 - **Props from Blender, FBX and OBJ files.** Import a Model (it was Import a GLB), Make a Prop in the Explorer and in the Library, and the MCP server's `fab_make` now take `.blend`, `.fbx` and `.obj` files as well as GLB. EDGEfab opens the file in Blender in the background and exports its visible meshes as one model, with modifiers applied and object names kept as part names. From there it is the same path into the game as a GLB. Blender runs with its factory settings, so a `.blend` file's own scripts never run. You're told what was left out (armatures, animation, shape keys, cameras, lights, hidden objects), which materials are made from nodes with no picture (the game gets their plain color), and which texture files are missing.
@@ -55,38 +74,27 @@ With the rename, write the section's **Nexus summary** under its heading: an HTM
 - **Search and Filter, the same in every view, as in the other EDGE tools.** **Filter...** narrows what a view shows and keeps its tree: every word you type must be in a name or path, in any order (or a pattern with `*` and `?`). **Search...** finds by loose words over more than names: on the Desk, a prop by the words it was made from, its parts, looks and materials; in the Library, the same for its items and a recipe's weathering. Both show in the view's header, with one **Clear** button that takes off the filter first, then the search, and an empty list says which one emptied it. The Desk, Project and Library views get Filter; the Desk and the Library get Search too; Game Assets keeps its Filter.
 - **Connect an Assistant (MCP)...** is in the Desk view's **...** menu too, as in the other EDGE tools. It has a row for each assistant found on your PC (Claude Code, Codex, Claude Desktop, Gemini CLI, Cursor, Windsurf and OpenCode), which says whether EDGEfab is connected already. The last five are connected by EDGEfab's entry in the app's own settings file: only when you pick its row, after a copy of the file is kept beside it, with everything else in it left as it is (close Claude Desktop first: it keeps its own settings in that file). No key is put there. When the EDGE plugin for Claude Code brings EDGEfab's tools, it says so and adds nothing; when they are connected twice, it gives you the line that removes the extra one.
 - **The Pictures tab's buttons answer as the other EDGE tools' do:** yellow when pointed at, and a short flash on each click.
-- **A decal lies flat over a seam.** Put a Decal On (and `fab_decal`) now lays a decal flat over the groove or small step between two flat panels, as a sticker would, instead of leaving a gap along the seam. A curved surface keeps its shape. And when something of the part's own stands in front of the spot (a shelf, its lip, the cans in a vending machine), the decal isn't put on it, and a warning says how much of the decal it hides, so you can pick a spot higher or lower.
 - **A model of a few named pieces keeps their names as parts.** A model with up to ten pieces and more than one material, from Blender or a GLB from anywhere, gets one part per material, named after its object (`body`, `lid`), else after its material, so each can take a game material in EDGEmat. Before, only Tripo's models came in named parts, and these came as `crate_00`, `crate_01` and so on. Made-up names such as `Cube.001` don't count: such a part is named by where it sits (`top`, `left`), and the others keep theirs. A part set apart from the rest is named by the side it is on, so a box on the floor beside a tall prop is `left` or `right`, not `base_2` next to the prop's own base. Pieces that share a material become one part.
 - **Models from Blender, and GLBs from anywhere, are turned to face forward.** Their front (the side Blender's Front view shows, glTF's own front) used to land at the back of the game's object, so a placed prop showed its back. EDGEfab now turns them half round, and says so. A game mesh exported by WolvenKit or REDcode, also after an edit in Blender, already faces the game's way and is left as it is. Tripo's models are turned a quarter, as before.
 - **A part too detailed for the game is named, in plain words.** A model with a part over the game's 65,535 vertices used to be refused with `submesh_00_LOD_1 has 99946 vertices after tangents`. Now it says which part is too detailed, by how much, and how to make it lighter (a lower subdivision level, or Blender's Decimate modifier). The Desk's note on a part simplified to fit names the part too ("Part front was simplified from 150,216 to 69,238 triangles..."), where it said "Part 1" and wrote its numbers without separators.
-
 - **Codex runs EDGEfab's reads and local work without asking** (EDGEfab #12). Every tool of the MCP server now says what it does (MCP tool annotations): `fab_desk` and `fab_library` only read; the tools that change the Desk, a project or the Library stay on this PC; `fab_picture`, `fab_make` and `fab_tripo` can reach OpenAI or Tripo, billed to your key, so Codex asks before each of those.
 - **An item's record says where it came from as the other EDGE tools' do:** `from` in `asset.json` is the game path of the game file it was made from, and `madeFrom` has the rest. Props and cars made before still open.
 
 **Fixed**
 
+- **Open in 3D brings a prop's open tab forward** in its own pane, as left from the last session too, instead of opening it again in another pane.
 - **Adding a prop with a long name to a project again no longer mixes up its parts' pictures.** When a part had changed and the prop's name was long (about 40 letters with the part's), another part could come out wearing its picture. Add the prop to the project again to put it right: its materials are made again once.
 - **A model split into parts keeps its parts.** A model divided into parts on Tripo's site (a building with its shutters, curtain, sign and screen, 27 in all) came in as two: EDGEfab joined every piece with under 4% of the surface to the big one. A model of up to 32 pieces with their own materials now keeps each as a part, named by where it sits (`base_front`, `top_front_left`), with its own texture, to match, lock or change by itself. Above 32 pieces they are still grouped into at most ten, and more of the larger ones beside a big shell stay parts. A prop you made before: import its file again.
 - **A `.gltf` with its textures and data in files beside it can be imported.** Only the `.gltf` itself was copied, so the import failed. A missing file is now named.
 - **A model exported on Tripo's site faces forward.** Its front is on another side than that of the models EDGEfab generates, so it was turned to face sideways.
 - **A large closed part keeps more of its detail.** Once made lighter for the game, it could be taken for an open one and given back faces it doesn't need, up to twice the triangles.
-- **The Shadow Box's lamp suits the object's size.** Small objects came out nearly white, since the lamp stood closer with the same strength. Its brightness now follows its distance until you set one, its slider is finer at the low end, and each opening starts with the lamp as at first (Shadow Box 0.1.14).
-- **A car stands on its tyres in the Shadow Box**, not half a wheel deep in the floor (Shadow Box 0.1.15).
-- **A car, truck or bike turns in the Shadow Box.** Dragging it changed nothing, since the game's physics held it in place. The room is bigger too, so a truck or an AV fits in the picture (Shadow Box 0.1.16).
-- **Trucks, AVs and bikes in the Shadow Box.** The lamp stands further off and brighter for a truck or an AV, so its far end isn't dark, and a bike fills the picture (Shadow Box 0.1.17).
 - **REDbridge is no longer left running by an assistant.** EDGEfab's MCP server kept about 1 GB for as long as the assistant was open. It now ends REDbridge after 15 minutes without use and starts it again when it's needed, and REDcode's **Stop REDbridge** reaches it too.
-- **The Shadow Box no longer shows an object twice** when it is shown again right after its files were swapped into the running game (Shadow Box 0.1.12).
-- **Use a Game Material draws in seconds.** Drawing a big Tripo prop in its game materials took minutes the first time (almost 11 for a vending machine), since its own textures were made into game files first. They no longer are until the prop goes into a project or the Shadow Box.
-- **A mesh already open stays where it is.** A click on a mesh in Game Assets, or Open in 3D on a Desk prop, brings its open tab forward in its own pane, as left from the last session too, instead of opening it again in another pane.
-- **A development build leaves your assistant's EDGEfab alone.** EDGEfab run from its source (for testing) no longer replaces the MCP server your assistant uses each time it starts; **Connect an Assistant (MCP)...** still puts that build's server in place when you mean it to. The installed extension keeps your assistant's server up to date as before.
-- **A folder left open stays open after a filter.** A Library or Game Assets folder, a prop on the Desk or a Project group you had open came back folded once a filter or search had hidden it and was cleared; now it comes back as you left it, open or closed. One you fold while a filter or search is on stays folded, through other words and after Clear, until a new filter or search finds something in it.
-- **The funnel is filled while a filter is on**, in every view, **and the magnifier while a search is on**, on the Desk, the Library and Game Assets.
-- **The command palette tells the views' Clear commands apart:** "EDGEfab Desk: Clear the Search", "EDGEfab Library: Clear the Filter" and so on, where several read the same.
-- **A game car's or a game prop's 3D tab says its name**, and a car's look, not `view.glb`.
-- **EDGEfab on Linux, the first stage** (EDGEfab #14; for testing, not released): the game's files opened through REDbridge's Linux build land in real folders, so opening a game prop or a car, decals and Add to Project work there; REDbridge is found as `REDbridge`, for the game's files and for REDcode's Keys. A `linux-x64` package is built with each run of the release workflow and kept there.
-- **Weathering a game prop whose own layers couldn't be read** now says so and offers a base surface, where it silently put the weathering in their place.
 - **A model without normals comes out smooth, and a dense one is no longer refused.** For a GLB that carries no normals, EDGEfab made flat ones: every triangle its own three corners, so curved surfaces looked faceted and a part over about 16,000 triangles was refused as too detailed, since its corners couldn't be joined or simplified. Now it makes them as Blender's Auto Smooth does: smooth, with edges sharper than 30° kept sharp (a box stays a box), and a dense part is simplified to fit like any other.
 
+**Other**
+
+- **A development build leaves your assistant's EDGEfab alone.** EDGEfab run from its source (for testing) no longer replaces the MCP server your assistant uses each time it starts; **Connect an Assistant (MCP)...** still puts that build's server in place when you mean it to. The installed extension keeps your assistant's server up to date as before.
+- **EDGEfab on Linux, the first stage** (EDGEfab #14; for testing, not released): the game's files opened through REDbridge's Linux build land in real folders, so opening a game prop or a car, decals and Add to Project work there; REDbridge is found as `REDbridge`, for the game's files and for REDcode's Keys. A `linux-x64` package is built with each run of the release workflow and kept there.
 
 ## 0.2.1 (2026-11-25)
 
